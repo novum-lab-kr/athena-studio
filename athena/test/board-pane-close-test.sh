@@ -59,7 +59,7 @@ rsync -a --exclude .git --exclude node_modules --exclude /repos --exclude /plans
   "$SRC/" "$CORE/"
 mkdir -p "$CORE/issues" "$CORE/plans/task" "$CORE/testpack"
 printf '{ "pack": "./testpack" }\n' > "$CORE/athena.config.json"
-printf '{ "id": "acme", "name": "acme", "github": { "org": "acme" }, "repos": [ { "name": "demo", "branch": "main", "prBase": "main", "kind": "single", "agents": ["demo-fe"] } ] }\n' > "$CORE/testpack/pack.json"
+printf '{ "id": "acme", "name": "acme", "github": { "org": "acme" }, "repos": [ { "name": "demo", "branch": "main", "prBase": "main", "kind": "single", "agents": ["demo-fe"] }, { "name": "api", "branch": "main", "prBase": "main", "kind": "single", "agents": ["api-be"] } ] }\n' > "$CORE/testpack/pack.json"
 
 # pane 이 쓰는 폴더 — 깨끗한 git 레포 하나 · 미커밋 레포 하나
 for name in clean dirty; do
@@ -67,9 +67,17 @@ for name in clean dirty; do
 done
 echo 고침 > "$TMP/dirty/new.txt"
 # 한 계획서에 pane 여럿 — pane 마다 자기 워크트리 브랜치(p17 머지 · p18 열림 · p19 머지됐지만 그 브랜치를 가리키는 빈 칸 · p20 PR 없음 · p21 떨어진 HEAD)
-for name in a b c d e; do
-  git init -q "$TMP/wt-$name" && git -C "$TMP/wt-$name" checkout -q -b "feat/multi-$name" && git -C "$TMP/wt-$name" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+# 여러 레포(PR #390 리뷰) — p22 는 api 레포 워크트리인데 브랜치 이름이 demo 의 머지된 feat/multi-a 와 같다(api PR 없음) · p23 은 팩 레포가 아닌 git 레포의 같은 브랜치
+mkdir -p "$CORE/repos"
+for repo in demo api; do
+  git init -q -b main "$TMP/main-$repo" && git -C "$TMP/main-$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+  ln -s "$TMP/main-$repo" "$CORE/repos/$repo"
 done
+for name in a b c d e; do
+  git -C "$TMP/main-demo" worktree add -q -b "feat/multi-$name" "$TMP/wt-$name"
+done
+git -C "$TMP/main-api" worktree add -q -b feat/multi-a "$TMP/wt-f"
+git init -q "$TMP/wt-g" && git -C "$TMP/wt-g" checkout -q -b feat/multi-a && git -C "$TMP/wt-g" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 git -C "$TMP/wt-e" checkout -q --detach
 echo 고침 > "$TMP/wt-b/new.txt"   # 같은 계획서의 다른 pane 워크트리 미커밋 — p17 을 막지 않는다
 
@@ -92,7 +100,7 @@ plan 20261112-race p16 7 '- [x] 구현'
 # 정식 계획서처럼 — 남은 단계 칸이 있어 계획서 전체는 안 끝났다. PR 줄은 ship.sh 모양 (<브랜치> → <base>, …) · p21 브랜치는 PR 7 줄에 있지만 HEAD 가 떨어졌다
 printf '%s\n' '# 여러 pane' '' '## Checkpoint' '- Status: in_progress' '- Agent: demo-fe' '- Lead pane: p1' \
   "- Work ref: $TMP/wt-a · 🌿 feat/multi-a · pane p17 (fe)" "- Work ref: $TMP/wt-b · 🌿 feat/multi-b · pane p18 (fe)" "- Work ref: $TMP/wt-c · 🌿 feat/multi-c · pane p19 (fe)" \
-  "- Work ref: $TMP/wt-d · 🌿 feat/multi-d · pane p20 (fe)" "- Work ref: $TMP/wt-e · 🌿 feat/multi-e · pane p21 (fe)" \
+  "- Work ref: $TMP/wt-d · 🌿 feat/multi-d · pane p20 (fe)" "- Work ref: $TMP/wt-e · 🌿 feat/multi-e · pane p21 (fe)" "- Work ref: $TMP/wt-f · 🌿 feat/multi-a · pane p22 (be)" "- Work ref: $TMP/wt-g · 🌿 feat/multi-a · pane p23 (be)" \
   '- PR: https://github.com/acme/demo/pull/7 (feat/multi-a → main, draft · 2026-11-30 00:10)' \
   '- PR: https://github.com/acme/demo/pull/9 (feat/multi-b → main, draft · 2026-11-30 00:11)' \
   '- PR: https://github.com/acme/demo/pull/8 (feat/multi-c → main, draft · 2026-11-30 00:12)' \
@@ -123,7 +131,7 @@ add('p13', {})
 add('p14', {})
 add('p15', {})
 add('p16', {})
-for (const [id, name] of [['p17', 'a'], ['p18', 'b'], ['p19', 'c'], ['p20', 'd'], ['p21', 'e']]) add(id, { cwd: `${tmp}/wt-${name}`, foreground_cwd: `${tmp}/wt-${name}` })
+for (const [id, name] of [['p17', 'a'], ['p18', 'b'], ['p19', 'c'], ['p20', 'd'], ['p21', 'e'], ['p22', 'f'], ['p23', 'g']]) add(id, { cwd: `${tmp}/wt-${name}`, foreground_cwd: `${tmp}/wt-${name}` })
 fs.writeFileSync(file, JSON.stringify(fixture))
 FIXTURE
 SCREEN_LOG="$TMP/screen.log"
@@ -161,7 +169,7 @@ const notes = calls.filter((args) => args[1] === 'pane' && args[2] === 'run' && 
 check('닫은 pane 알림을 아테나 pane 에 넣지 않는다(할 일 없는 알림)', notes.length === 0, JSON.stringify(notes))
 check('닫은 것은 묶인 계획서 Checkpoint 에 한 줄(- Pane closed:)', /^- Pane closed: p6 — 맡은 일이 끝남\(.+\)$/m.test(read(join(core, 'plans/task/20261112-merged.md'))), read(join(core, 'plans/task/20261112-merged.md')))
 check('계획서는 안 끝났어도 자기 브랜치 PR 이 모두 머지 → 그 pane 만 닫음(p17 · 다른 pane 워크트리의 미커밋은 막지 않는다)', closed.has('p17'), log)
-for (const [pane, why] of [['p18', '자기 브랜치 PR 열림'], ['p19', '자기 브랜치를 가리키는 빈 칸'], ['p20', '자기 브랜치 PR 없음 — 계획서 전체 기준'], ['p21', '브랜치를 못 읽음(떨어진 HEAD)']]) {
+for (const [pane, why] of [['p18', '자기 브랜치 PR 열림'], ['p19', '자기 브랜치를 가리키는 빈 칸'], ['p20', '자기 브랜치 PR 없음 — 계획서 전체 기준'], ['p21', '브랜치를 못 읽음(떨어진 HEAD)'], ['p22', '다른 레포의 같은 이름 브랜치만 머지 — 자기 레포 PR 없음'], ['p23', '팩 레포가 아닌 워크트리 — 레포 모름']]) {
   check(`${why} → 안 닫음(${pane})`, !closed.has(pane), [...closed].join(' '))
 }
 check('자기 브랜치로 닫은 것도 Checkpoint 에 한 줄', /^- Pane closed: p17 — 자기 브랜치 feat\/multi-a PR 머지됨\(.+\)$/m.test(read(join(core, 'plans/task/20261130-multi.md'))), read(join(core, 'plans/task/20261130-multi.md')))

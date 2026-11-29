@@ -501,25 +501,33 @@ const gitLine = (dir, args) =>
   new Promise((resolve) => {
     execFile('git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 5000 }, (error, stdout) => resolve(error ? '' : String(stdout).trim()))
   })
-// pane 작업 자리 — cwd · foreground_cwd 의 워크트리 맨 위 폴더 · 브랜치. 폴더가 없거나 · git 이 아니거나 · 떨어진 HEAD 거나 · 둘이 다른 브랜치면 모르니 null
+// 워크트리 폴더 → 팩 레포 이름 — 공통 .git 의 메인 체크아웃이 repos/<이름> 과 같은 곳(repoOfMain 과 같은 대응 · 레포 이름 = PR 줄의 GitHub 레포 이름). 못 찾으면 ''
+const realOrEmpty = (path) => { try { return realpathSync(path) } catch { return '' } }
+const packRepoOf = async (dir) => {
+  const common = await gitLine(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+  if (!common) return ''
+  const main = realOrEmpty(basename(common) === '.git' ? dirname(common) : common)
+  return (main && config.repos.find((entry) => realOrEmpty(join(ROOT, 'repos', entry.name)) === main)?.name) || ''
+}
+// pane 작업 자리 — cwd · foreground_cwd 의 워크트리 팩 레포 · 맨 위 폴더 · 브랜치. 폴더가 없거나 · git 이 아니거나 · 팩 레포가 아니거나 · 떨어진 HEAD 거나 · 둘이 다른 레포 · 브랜치면 모르니 null
 const paneWorktree = async (raw) => {
   const dirs = [...new Set([raw.foreground_cwd, raw.cwd].filter(Boolean))]
   if (!dirs.length || !dirs.every((dir) => existsSync(dir))) return null
-  const seen = await Promise.all(dirs.map(async (dir) => ({ top: await gitLine(dir, ['rev-parse', '--show-toplevel']), branch: await gitLine(dir, ['symbolic-ref', '--short', '-q', 'HEAD']) })))
-  if (seen.some((item) => !item.top || !item.branch) || new Set(seen.map((item) => item.branch)).size !== 1) return null
-  return { branch: seen[0].branch, tops: [...new Set(seen.map((item) => item.top))] }
+  const seen = await Promise.all(dirs.map(async (dir) => ({ repo: await packRepoOf(dir), top: await gitLine(dir, ['rev-parse', '--show-toplevel']), branch: await gitLine(dir, ['symbolic-ref', '--short', '-q', 'HEAD']) })))
+  if (seen.some((item) => !item.repo || !item.top || !item.branch) || new Set(seen.map((item) => `${item.repo}@${item.branch}`)).size !== 1) return null
+  return { repo: seen[0].repo, branch: seen[0].branch, tops: [...new Set(seen.map((item) => item.top))] }
 }
 // 안 끝난 계획서 중 이 pane 자기 브랜치 몫이 모두 끝났나(pane-close.mjs branchFinished) — 진행 중 · 리뷰 계획서만.
 // PR 상태(prInfo 캐시)를 먼저 보고 머지된 PR 이 없으면 git 을 읽지 않는다. 끝났으면 그 브랜치 · 워크트리 · 아니면 null
 const paneBranchDone = async (open, raw) => {
   if (!open.every((plan) => plan.status === 'in_progress' || plan.status === 'ready_for_review')) return null
-  const prsOf = await Promise.all(open.map((plan) => Promise.all(prBranchesOf(plan.pr, ORG).map(async (entry) => ({ branch: entry.branch, state: (await prInfo(...entry.link.split('#'))).state })))))
+  const prsOf = await Promise.all(open.map((plan) => Promise.all(prBranchesOf(plan.pr, ORG).map(async (entry) => ({ repo: entry.repo, branch: entry.branch, state: (await prInfo(...entry.link.split('#'))).state })))))
   if (!prsOf.every((prs) => prs.some((pr) => pr.branch && pr.state === 'MERGED'))) return null
   const worktree = await paneWorktree(raw)
   if (!worktree) return null
   const refs = [worktree.branch, ...worktree.tops, ...worktree.tops.map((top) => basename(top))]
   const done = open.every((plan, index) =>
-    branchFinished({ branch: worktree.branch, prs: prsOf[index], openSteps: openStepsFor(section(checkpointOf(readText(join(ROOT, plan.id)) || ''), 'Progress'), refs) }))
+    branchFinished({ repo: worktree.repo, branch: worktree.branch, prs: prsOf[index], openSteps: openStepsFor(section(checkpointOf(readText(join(ROOT, plan.id)) || ''), 'Progress'), refs) }))
   return done ? worktree : null
 }
 // 닫기 직전 다시 보기 — pane 목록 · 화면을 새로 읽어 앞이 쉬는지 · 보고 있지 않은지 · 선택 창 · 입력칸 초안을 다시 판정한다.
