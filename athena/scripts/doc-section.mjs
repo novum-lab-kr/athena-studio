@@ -72,8 +72,9 @@ export const pick = (list, query) => {
 /** @param {Heading} heading */
 const listLine = (heading) => `${String(heading.line).padStart(5)}  ${'  '.repeat(heading.level - 1)}${'#'.repeat(heading.level)} ${heading.title}  (${heading.chars.toLocaleString('en-US')}자)`
 
+// 함수 선언이어야 tsc 가 never 로 보고 뒤에서 file · query 를 string 으로 좁힌다(화살표 함수 const 는 좁히지 않는다)
 /** @returns {never} */
-const usage = () => {
+function usage() {
   console.error('사용: node scripts/doc-section.mjs <md 파일> "<절 제목>"   ·   node scripts/doc-section.mjs <md 파일> --list')
   process.exit(2)
 }
