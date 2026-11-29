@@ -1,4 +1,5 @@
 {
+  "Add big-file read notice for delegated agents — points to reading only the needed section": "新增委派代理整读大文件提醒 — 提示只读取所需章节",
   "Add status filter to the Board issue list \u2014 All, To do, In progress, Done": "看板 Issue 列表新增状态筛选 — 全部 · 待办 · 进行中 · 已结束",
   "Add server problem alerts — Mac notification and phone push, checked every 5 minutes": "新增服务器问题通知 — Mac 通知和手机推送 · 每 5 分钟检查",
   "Add phone connection to the released Mac app — production relay only": "发布版 Mac 应用新增手机连接 — 仅限正式 relay",

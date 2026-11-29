@@ -46,6 +46,7 @@ knowledge 전체를 미리 읽지 않는다. 대신 아래는 작업이 아무�
 - 대상 repo/app/worktree 확인(`git status --short --branch`) · 아테나 **자체** 작업(`repo: athena-studio` · `athena`)이면 `docs/knowledge/athena/gotchas.md`
 - 레포 규칙 문서는 `delegate.sh` 로 띄운 세션에 `# 레포 규칙 문서` 절로 실린다 — 절 끝 "먼저 읽어라" 목록이 있으면 그 파일을 읽는다. 위임 없이 일하는 도구(Codex 등)는 팩 `ruleDocs` 를 직접 읽는다
 - `docs/knowledge/**` 는 자동으로 실리지 않는다 — 직접 읽는다(자동으로 실리는 것 · 읽는 법 `docs/knowledge/common/context.md` · 코드 규칙 요약이 안 실리는 도구는 `coding.md`)
+- 규칙이 큰 문서의 절을 가리키면("`pr-auto.md` '바로 머지 앞의 리뷰'" 처럼) 그 절만 읽어도 된다 — `node scripts/doc-section.mjs <md 파일> "<절 제목>"`(제목 목록 `--list` · 맞는 제목이 없거나 여럿이면 후보만 찍는다). 위의 "전체" 읽기(`gotchas.md` 등)는 그대로
 
 ### 2.3 그다음은 작업 유형에 따라 필요한 절만
 | 작업 유형 | 추가로 읽을 것 |

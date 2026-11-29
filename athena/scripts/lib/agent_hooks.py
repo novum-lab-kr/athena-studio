@@ -20,10 +20,11 @@ def hook(hermes, rel, args=""):
 
 
 def pre_tool_use(hermes, agent):
-    """Bash 보호 훅(commit-guard · secret-guard · process-guard · server-guard) + 고르기 질문 → 요청(ask-to-request) — reviewer 는 secret · process · server 만"""
+    """Bash 보호 훅(commit-guard · secret-guard · process-guard · server-guard) + 고르기 질문 → 요청(ask-to-request) — reviewer 는 secret · process · server 만.
+    큰 파일 통째 읽기 알림(big-read-notice · Read)은 reviewer 포함 모든 위임 에이전트 — 막지 않고 알리기만 한다(아테나 본체 세션 .claude/settings.json 에는 걸지 않는다)"""
     bash_hooks = [] if agent == "reviewer" else [hook(hermes, "scripts/hooks/commit-guard.py")]
     bash_hooks += [hook(hermes, "scripts/hooks/secret-guard.py"), hook(hermes, "scripts/hooks/process-guard.py"), hook(hermes, "scripts/hooks/server-guard.py")]
-    entries = [{"matcher": "Bash", "hooks": bash_hooks}]
+    entries = [{"matcher": "Bash", "hooks": bash_hooks}, {"matcher": "Read", "hooks": [hook(hermes, "scripts/hooks/big-read-notice.py")]}]
     if agent != "reviewer":
         entries.append({"matcher": "AskUserQuestion", "hooks": [hook(hermes, "scripts/hooks/ask-to-request.py")]})
     return entries

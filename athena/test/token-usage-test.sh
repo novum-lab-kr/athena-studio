@@ -5,7 +5,7 @@
 #
 # 보는 것: 역할 가르기(작업자 머리 · 리뷰어 머리 · 본체 루트 = 아테나 · 본체 하위 폴더 = 기타 · 워크트리 = 작업자) · 한 응답이 여러 줄이어도 한 턴 ·
 # 이어 쓰기로 복사된 응답 · 받은 글은 한 번만 · 기간 밖 줄 빼기 · Bash 하나만 턴과 종류(lead-log · sleep · pane 읽기) · 답 끝 📝 줄 리드 기록 ·
-# 받은 글(바로 받음 + 대기열)과 끝 알림 · 서브에이전트는 부모 역할 · 가중 비용 비중 · 예상 절감 네 갈래 셈 · 대화 본문을 찍지 않음
+# 받은 글(바로 받음 + 대기열)과 끝 알림 · 범위 없는 큰 Read 횟수 · 서브에이전트는 부모 역할 · 가중 비용 비중 · 예상 절감 네 갈래 셈 · 대화 본문을 찍지 않음
 . "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -23,6 +23,8 @@ const ts = (day, hour) => new Date(at(day, hour)).toISOString()   // 이 컴퓨�
 const usage = (input, write, read, output, write1h = 0) => ({ input_tokens: input, cache_creation_input_tokens: write, cache_read_input_tokens: read, output_tokens: output, cache_creation: { ephemeral_1h_input_tokens: write1h, ephemeral_5m_input_tokens: write - write1h } })
 const user = (cwd, text, day, uuid) => ({ type: 'user', cwd, uuid, timestamp: ts(day), message: { role: 'user', content: text } })
 const reply = (cwd, id, day, use, tools = [], text = '') => ({ type: 'assistant', cwd, timestamp: ts(day), message: { id, role: 'assistant', usage: use, content: [...(text ? [{ type: 'text', text }] : []), ...tools.map((command, index) => ({ type: 'tool_use', id: `${id}-${index}`, name: command === 'READ' ? 'Read' : 'Bash', input: { command } }))] } })
+const readReply = (cwd, id, day, range) => ({ type: 'assistant', cwd, timestamp: ts(day), message: { id, role: 'assistant', usage: usage(0, 0, 0, 10), content: [{ type: 'tool_use', id: `${id}-0`, name: 'Read', input: { file_path: '/x/big.md', ...range } }] } })
+const readResult = (cwd, id, day, content) => ({ type: 'user', cwd, uuid: `${id}-r`, timestamp: ts(day), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `${id}-0`, content }] } })
 const queued = (cwd, text, day, uuid) => ({ type: 'attachment', cwd, uuid, timestamp: ts(day), attachment: { type: 'queued_command', prompt: text } })
 const write = (path, rows) => { mkdirSync(join(path, '..'), { recursive: true }); writeFileSync(path, rows.map((row) => JSON.stringify(row)).join('\n') + '\n') }
 // 아테나 — 본체 루트 · 응답 L1 은 두 줄(같은 id · 마지막 줄 usage 가 최종) · L2 lead-log · L3 sleep · L4 pane 읽기 · L5 Bash 둘 · L6 기간 밖
@@ -60,6 +62,10 @@ write(join(proj, 'worker/s-w1.jsonl'), [
   user(body, `이 작업의 계획서: ${body}/plans/task/a.md — 먼저 읽고`, 20, 'w0'),
   reply(body, 'W1', 20, usage(0, 0, 0, 100), ['sleep 10 && echo ok']),
   reply(body, 'W2', 20, usage(0, 0, 0, 100), ['npm test']),
+  // 큰 통째 읽기 — W4 범위 없는 Read · 결과 2만 1자(센다) · W5 offset 있는 Read · 큰 결과(안 센다) · W6 범위 없는 Read · 작은 결과(배열 글 · 안 센다)
+  readReply(body, 'W4', 20, {}), readResult(body, 'W4', 20, 'x'.repeat(20001)),
+  readReply(body, 'W5', 20, { offset: 10, limit: 50 }), readResult(body, 'W5', 20, 'x'.repeat(30000)),
+  readReply(body, 'W6', 20, {}), readResult(body, 'W6', 20, [{ type: 'text', text: '짧다' }]),
 ])
 write(join(proj, 'worker/s-r1.jsonl'), [
   user(tree, `리뷰할 계획서: ${body}/plans/task/a.md — 읽기 전용으로`, 20, 'v0'),
@@ -83,7 +89,7 @@ check() {   # check '<설명>' '<JS 식 — r 이 결과>'
 }
 echo "▶ 역할 가르기"
 check "아테나 세션 2 · 턴 12(L1 두 줄은 한 턴 · 복사된 L1 한 번 · 기간 밖 L6 뺌 · 서브에이전트 S1 포함)" "r.roles.lead.sessions === 2 && r.roles.lead.turns === 12"
-check "작업자 = 머리 있는 세션(cwd 가 본체여도) + 머리 없는 워크트리 세션 · 턴 3" "r.roles.worker.sessions === 2 && r.roles.worker.turns === 3"
+check "작업자 = 머리 있는 세션(cwd 가 본체여도) + 머리 없는 워크트리 세션 · 턴 6" "r.roles.worker.sessions === 2 && r.roles.worker.turns === 6"
 check "리뷰어 머리 → 리뷰어" "r.roles.reviewer.sessions === 1 && r.roles.reviewer.turns === 1"
 check "본체 하위 폴더 · 스튜디오 밖 → 기타" "r.roles.other.sessions === 2 && r.roles.other.turns === 2"
 echo "▶ 토큰 · 비용"
@@ -92,6 +98,8 @@ check "비용 비중 합 ≈ 100 · 기간 11-19 ~ 11-22" "Math.abs(Object.value
 echo "▶ 단독 턴"
 check "아테나 Bash 하나만 7 = lead-log 1 · sleep 2 · pane 읽기 3(Bash 둘인 L5 는 아님)" "r.roles.lead.bashOnly.turns === 7 && r.roles.lead.bashOnlyKinds.leadLog.turns === 1 && r.roles.lead.bashOnlyKinds.sleep.turns === 2 && r.roles.lead.bashOnlyKinds.paneRead.turns === 3"
 check "작업자 Bash 하나만 3 · 그중 sleep 1(sleep 10 && …)" "r.roles.worker.bashOnly.turns === 3 && r.roles.worker.bashOnlyKinds.sleep.turns === 1"
+echo "▶ 큰 통째 읽기"
+check "범위 없는 Read · 결과 2만 자 넘음만 1(offset 있는 W5 · 작은 W6 · 아테나 READ 는 아님)" "r.roles.worker.bigReads === 1 && r.roles.lead.bigReads === 0 && r.roles.reviewer.bigReads === 0"
 echo "▶ 받은 글"
 check "아테나가 받은 글 3(바로 받음 r1 · r4 · 대기열 r2 · 복사된 r1 한 번 · 기간 밖 r3 뺌) · 끝 알림 2" "r.roles.lead.received === 3 && r.roles.lead.doneNotices === 2"
 check "답 끝 📝 줄 리드 기록 2(코드 블록 · 모르는 종류 빼고) · 작업자 답의 📝 줄은 안 센다" "r.roles.lead.replyLogs === 2 && r.roles.worker.replyLogs === 0"
@@ -105,6 +113,6 @@ check "남의 pane 읽기 1(p9z1 · 알림 받은 p1l4 는 아님) = 200" "r.sav
 check "합 · 비중" "r.savings.estimate === true && r.savings.weighted === Object.values(r.savings.kinds).reduce((a, x) => a + x.weighted, 0) && r.savings.shareOfLead > r.savings.shareOfAll"
 echo "▶ 출력"
 if printf '%s\n%s' "$JSON" "$TABLE" | grep -q 'SECRET-TEXT\|요약: x\|lead-log.mjs 사실\|고쳐\|금요일 배포'; then bad "대화 본문 · 명령 글이 출력에 나옴"; else ok "대화 본문 · 명령 글을 찍지 않음"; fi
-printf '%s' "$TABLE" | grep -q '^| 아테나 | 2 | 12 |' && printf '%s' "$TABLE" | grep -q '아테나가 받은 글 3건 · 그중 끝 알림 2건' && printf '%s' "$TABLE" | grep -q '답 끝 📝 줄로 남긴 리드 기록 2줄' && printf '%s' "$TABLE" | grep -q '덜 씀 — 추정' && ok "표 줄" || bad "표 줄: $TABLE"
+printf '%s' "$TABLE" | grep -q '^| 아테나 | 2 | 12 |' && printf '%s' "$TABLE" | grep -q '아테나가 받은 글 3건 · 그중 끝 알림 2건' && printf '%s' "$TABLE" | grep -q '답 끝 📝 줄로 남긴 리드 기록 2줄' && printf '%s' "$TABLE" | grep -q '덜 씀 — 추정' && printf '%s' "$TABLE" | grep -q '2만 자 넘는 범위 없는 Read — 아테나 0 · 작업자 1 · 리뷰어 0 · 기타 0회' && ok "표 줄" || bad "표 줄: $TABLE"
 node "$SRC/scripts/token-usage.mjs" --since 2026-11-22 --until 2026-11-19 --projects "$PROJ" >/dev/null 2>&1; [ $? -eq 2 ] && ok "기간이 거꾸로면 종료 2" || bad "기간 거꾸로 종료 코드"
 exit $FAIL

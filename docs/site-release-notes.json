@@ -1,4 +1,13 @@
 {
+  "0.74": [
+    {
+      "tag": "new",
+      "en": "Add big-file read notice for delegated agents — points to reading only the needed section",
+      "ko": "위임 에이전트 큰 파일 통째 읽기 알림 추가 — 필요한 절만 읽는 길 안내",
+      "ja": "委任エージェントの大きなファイル丸ごと読み込み通知を追加 — 必要な節だけ読む方法を案内",
+      "zh": "新增委派代理整读大文件提醒 — 提示只读取所需章节"
+    }
+  ],
   "0.73": [
     {
       "tag": "new",
