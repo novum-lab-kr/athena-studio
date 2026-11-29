@@ -39,9 +39,9 @@ for agent in ("fe", "reviewer"):
         name in commands(config["hooks"]["UserPromptSubmit"]) + commands(config["hooks"]["SessionStart"])
         for config in (inline, outside) for name in ["pane-session.py"]))
 pre = commands(settings("inline", "fe")["hooks"]["PreToolUse"])
-check("fe — commit-guard · secret-guard · process-guard · server-guard · ask-to-request", pre == ["commit-guard.py", "secret-guard.py", "process-guard.py", "server-guard.py", "ask-to-request.py"], pre)
+check("fe — commit-guard · secret-guard · process-guard · server-guard · big-read-notice · ask-to-request", pre == ["commit-guard.py", "secret-guard.py", "process-guard.py", "server-guard.py", "big-read-notice.py", "ask-to-request.py"], pre)
 pre = commands(settings("inline", "reviewer")["hooks"]["PreToolUse"])
-check("reviewer — secret-guard · process-guard · server-guard 만(commit-guard · ask-to-request 없음)", pre == ["secret-guard.py", "process-guard.py", "server-guard.py"], pre)
+check("reviewer — secret-guard · process-guard · server-guard · big-read-notice 만(commit-guard · ask-to-request 없음)", pre == ["secret-guard.py", "process-guard.py", "server-guard.py", "big-read-notice.py"], pre)
 reviewer = settings("inline", "reviewer")
 # 계획서 결정 D2 — reviewer 도 끝 알림을 보낸다(자동 압축은 여전히 없음)
 check("reviewer — 끝 알림(stop) 있음 · 자동 압축 없음", any(c.startswith("agent-done-notify") for c in commands(reviewer["hooks"].get("Stop", []))) and "autoCompactWindow" not in reviewer, reviewer["hooks"].get("Stop"))
@@ -106,6 +106,49 @@ for name, denied, allowed in (
         check(f"Codex 입력 — {name} {expected=}", result is not None and result.returncode == expected)
         if expected == 2:
             check(f"Codex 입력 — {name} 차단 이유는 stderr", result is not None and bool(result.stderr.strip()))
+# 큰 파일 통째 읽기 알림(big-read-notice) — 설정에 실린 명령 그대로 돌린다 · 막지 않는다(항상 0) · 알림은 additionalContext 로만
+pathlib.Path(body, "scripts/hooks").mkdir(exist_ok=True)
+shutil.copyfile(f"{src}/scripts/hooks/big-read-notice.py", pathlib.Path(body, "scripts/hooks/big-read-notice.py"))
+read_entries = [entry for entry in fe["hooks"]["PreToolUse"] if entry.get("matcher") == "Read"]
+check("fe — Read 매처에 big-read-notice 하나", [commands([entry]) for entry in read_entries] == [["big-read-notice.py"]], read_entries)
+check("reviewer — Read 매처에도 big-read-notice", any(entry.get("matcher") == "Read" for entry in reviewer["hooks"]["PreToolUse"]))
+check("아테나 세션 — 프로젝트 설정에는 big-read-notice 없음", "big-read-notice" not in json.dumps(project))
+read_command = next(hook["command"] for entry in read_entries for hook in entry["hooks"]) if read_entries else "false"
+files = pathlib.Path(tmp, "files"); (files / "gotchas").mkdir(parents=True)
+big = "가" * 10 + "x" * 20100
+for name in ("big.md", "big.mjs", "gotchas.md", "gotchas/screen.md", "shot.png"):
+    (files / name).write_text(big, encoding="utf-8")
+(files / "small.md").write_text("작은 문서\n", encoding="utf-8")
+(files / "wide.md").write_text("가" * 15000, encoding="utf-8")   # 45,000 바이트지만 1만 5천 자 — 글자 수로 센다
+def notice_of(file_input, agent="fe", raw=None):
+    env = {key: value for key, value in os.environ.items() if key != "ATHENA_AGENT"}
+    if agent:
+        env["ATHENA_AGENT"] = agent
+    payload = raw if raw is not None else json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Read", "cwd": str(files), "tool_input": file_input})
+    result = subprocess.run(read_command, shell=True, input=payload, text=True, capture_output=True, env=env)
+    text = result.stdout.strip()
+    return result.returncode, (json.loads(text)["hookSpecificOutput"] if text else None)
+code, out = notice_of({"file_path": str(files / "big.md")})
+check("큰 md 범위 없이 → 알림(doc-section · --list · 전체 읽어도 된다) · 종료 0", code == 0 and out is not None and out.get("hookEventName") == "PreToolUse"
+      and "doc-section.mjs" in out.get("additionalContext", "") and "--list" in out["additionalContext"] and "그대로 읽어도 된다" in out["additionalContext"]
+      and "permissionDecision" not in out, (code, out))
+code, out = notice_of({"file_path": "big.mjs"})
+check("큰 코드(상대 경로 · cwd 기준) → grep · offset 알림", code == 0 and out is not None and "grep -n" in out["additionalContext"] and "doc-section" not in out["additionalContext"], (code, out))
+for label, file_input, agent in (
+    ("offset 있음", {"file_path": str(files / "big.md"), "offset": 1}, "fe"),
+    ("limit 있음", {"file_path": str(files / "big.md"), "limit": 50}, "fe"),
+    ("gotchas.md(전체 읽기 규칙)", {"file_path": str(files / "gotchas.md")}, "fe"),
+    ("gotchas/<폴더>.md", {"file_path": str(files / "gotchas/screen.md")}, "fe"),
+    ("이미지", {"file_path": str(files / "shot.png")}, "fe"),
+    ("작은 파일", {"file_path": str(files / "small.md")}, "fe"),
+    ("바이트는 크지만 2만 자 이하", {"file_path": str(files / "wide.md")}, "fe"),
+    ("없는 파일", {"file_path": str(files / "none.md")}, "fe"),
+    ("아테나 본체(ATHENA_AGENT 없음)", {"file_path": str(files / "big.md")}, None),
+):
+    code, out = notice_of(file_input, agent)
+    check(f"알림 없음 — {label} · 종료 0", code == 0 and out is None, (code, out))
+code, out = notice_of(None, raw="깨진 입력")
+check("깨진 입력 → 알림 없음 · 종료 0(읽기를 막지 않는다)", code == 0 and out is None, (code, out))
 sys.exit(fail)
 PY
 status=$?

@@ -15,6 +15,7 @@
 //   - 서브에이전트 기록(<세션>/subagents/*.jsonl)은 부모 세션의 역할로 센다
 // 턴 = 응답 하나(message.id) — 한 응답이 여러 줄로 나뉘어 적히니 id 로 묶고, 이어 쓰기(--resume)로 다른 파일에 복사된 줄은 한 번만 센다
 // 비용 비중 = 가중 토큰(입력 1 · 캐시 쓰기 5분 1.25 · 1시간 2 · 캐시 읽기 0.1 · 출력 5 — 입력 단가에 대한 배수)의 몫. 모델마다 단가가 다른 것은 넣지 않는다
+// 큰 통째 읽기 = 범위(offset · limit · pages) 없이 부른 Read 중 돌려받은 글이 2만 자 넘는 것 — 큰 파일 알림 훅(scripts/hooks/big-read-notice.py) 적용 전 · 후 비교용
 // 받은 글 = 아테나 세션에 들어온 "[<누구> → 아테나] …" 글(바로 받은 user 줄 + 일하는 중 대기열로 받은 queued_command) · 끝 알림 = 그중 "→ 아테나] 끝 ·"
 import { createReadStream, existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -29,6 +30,7 @@ const ROLES = ['lead', 'worker', 'reviewer', 'other']
 const ROLE_NAME = { lead: '아테나', worker: '작업자', reviewer: '리뷰어', other: '기타' }
 const RECEIVED = /^\s*\[[^\]\n]{1,80}→ 아테나\]/
 const DONE_NOTICE = /→ 아테나\] 끝 ·/
+const BIG_READ_CHARS = 20000
 // pane 번호(p1l4 · p12 모양 — 2026-11-26 아테나 기록의 pane read · send-text 인자 실측)
 const PANE_ID = /\bp\d[0-9a-z]{1,4}\b/g
 // 이 세션이 그 pane 에 보냈거나 이어 띄운 명령의 pane 번호
@@ -124,10 +126,10 @@ const emptyTotals = () => ({
   bashOnly: 0, bashOnlyWeighted: 0,
   /** @type {Record<string, { turns: number, weighted: number }>} */
   bashOnlyKinds: { leadLog: { turns: 0, weighted: 0 }, sleep: { turns: 0, weighted: 0 }, paneRead: { turns: 0, weighted: 0 } },
-  received: 0, doneNotices: 0, replyLogs: 0,
+  received: 0, doneNotices: 0, replyLogs: 0, bigReads: 0,
 })
 
-/** @typedef {{ usage: any, tools: Map<string, { name: string, command: string }>, at: number, replyLogs: number }} Answer */
+/** @typedef {{ usage: any, tools: Map<string, { name: string, command: string, wholeRead: boolean }>, at: number, replyLogs: number, bigReads: number }} Answer */
 /** @typedef {{ kind: 'turn', id: string } | { kind: 'notice', uuid: string, done: boolean, waking: boolean, chars: number } | { kind: 'human' } | { kind: 'compact' }} Moment */
 
 /**
@@ -177,7 +179,9 @@ const readSession = async (path, range) => {
         const answer = answers.get(toolOwner.get(String(block.tool_use_id)) ?? '')
         if (!answer) continue
         const text = typeof block.content === 'string' ? block.content : (Array.isArray(block.content) ? block.content.map((/** @type {any} */ item) => item?.text ?? '').join('\n') : '')
-        const command = answer.tools.get(String(block.tool_use_id))?.command ?? ''
+        const tool = answer.tools.get(String(block.tool_use_id))
+        const command = tool?.command ?? ''
+        if (tool?.wholeRead && text.length > BIG_READ_CHARS) answer.bigReads += 1
         if (/\bdelegate\.sh\b/.test(command)) for (const match of text.matchAll(PANE_ID)) ownPanes.add(match[0])
       }
       if (entry.isMeta) continue
@@ -200,7 +204,7 @@ const readSession = async (path, range) => {
     if (typeof id !== 'string' || !inRange(at)) continue
     let answer = answers.get(id)
     if (!answer) {
-      answer = { usage: null, tools: new Map(), at, replyLogs: 0 }
+      answer = { usage: null, tools: new Map(), at, replyLogs: 0, bigReads: 0 }
       answers.set(id, answer)
       timeline.push({ kind: 'turn', id })
     }
@@ -209,7 +213,8 @@ const readSession = async (path, range) => {
       if (block?.type === 'text' && typeof block.text === 'string') answer.replyLogs += replyLogCount(block.text)
       if (block?.type !== 'tool_use') continue
       const command = String(block.input?.command ?? '')
-      answer.tools.set(String(block.id ?? answer.tools.size), { name: String(block.name ?? ''), command })
+      const wholeRead = block.name === 'Read' && ['offset', 'limit', 'pages'].every((key) => block.input?.[key] == null)
+      answer.tools.set(String(block.id ?? answer.tools.size), { name: String(block.name ?? ''), command, wholeRead })
       toolOwner.set(String(block.id), id)
       for (const match of command.matchAll(OWN_PANE)) if (match[1]) ownPanes.add(match[1])
     }
@@ -365,6 +370,7 @@ export const measure = async ({ from, to, projectsDir, studioDir }) => {
       sum.output += Number(answer.usage.output_tokens ?? 0)
       sum.weighted += weighted
       if (role === 'lead') sum.replyLogs += answer.replyLogs
+      sum.bigReads += answer.bigReads
       const tools = [...answer.tools.values()]
       if (tools.length !== 1 || tools[0]?.name !== 'Bash') continue
       sum.bashOnly += 1
@@ -430,6 +436,7 @@ export const measure = async ({ from, to, projectsDir, studioDir }) => {
       received: sum.received,
       doneNotices: sum.doneNotices,
       replyLogs: sum.replyLogs,
+      bigReads: sum.bigReads,
     }]
   }))
   const savedTotal = SAVING_KINDS.reduce((acc, kind) => acc + (saved[kind]?.weighted ?? 0), 0)
@@ -459,6 +466,8 @@ const printTable = (result) => {
     if (!row) continue
     console.log(`| ${ROLE_NAME[role]} | ${num(row.sessions)} | ${num(row.turns)} | ${num(row.input)} | ${num(row.cacheWrite)} | ${num(row.cacheRead)} | ${num(row.output)} | ${row.costShare}% | ${num(row.contextPerTurn)} |`)
   }
+  console.log('')
+  console.log(`2만 자 넘는 범위 없는 Read — ${ROLES.map((role) => `${ROLE_NAME[role]} ${num(roles[role]?.bigReads ?? 0)}`).join(' · ')}회`)
   const lead = roles.lead
   const worker = roles.worker
   if (lead && worker) {
