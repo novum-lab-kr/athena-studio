@@ -82,5 +82,42 @@ run "$DOC"
 [ $CODE -eq 2 ] && ok "제목 없이 → 종료 2" || bad "사용법 종료 코드 $CODE"
 run "$TMP/none.md" "흐름"
 [ $CODE -eq 2 ] && printf '%s' "$ERR" | grep -q '읽지 못했다' && ok "없는 파일 → 종료 2" || bad "없는 파일: $CODE $ERR"
+echo "▶ 펜스 안 펜스"
+# ```markdown 안의 ```js · ``` 는 닫는 펜스가 아니다(닫는 펜스 = 같은 문자 · 같거나 긴 길이 · 뒤에 공백만)
+cat > "$TMP/nest.md" <<'MD'
+# 문서
+
+## 쓰는 법
+
+````markdown
+```js
+## 예시
+```
+````
+
+## 진짜 제목
+
+진짜 본문
+MD
+run "$TMP/nest.md" --list
+[ $CODE -eq 0 ] && [ "$(printf '%s\n' "$OUT" | grep -c .)" -eq 3 ] && printf '%s' "$OUT" | grep -q '## 진짜 제목' && ! printf '%s' "$OUT" | grep -q '예시' \
+  && ok "--list — 펜스 안 펜스의 ## 는 제목 아님 · 뒤 진짜 제목은 나옴" || bad "펜스 안 펜스 --list: $OUT"
+cat > "$TMP/nest3.md" <<'MD'
+# 문서
+
+```markdown
+```js
+## 예시
+```
+
+## 진짜 제목
+
+진짜 본문
+MD
+run "$TMP/nest3.md" --list
+[ $CODE -eq 0 ] && ! printf '%s' "$OUT" | grep -q '예시' && printf '%s' "$OUT" | grep -q '## 진짜 제목' \
+  && ok "\`\`\`markdown 안 \`\`\`js 는 여는 펜스가 아니라 글 — 첫 \`\`\` 에서 닫힘" || bad "같은 길이 펜스 --list: $OUT"
+run "$TMP/nest.md" "진짜 제목"
+[ $CODE -eq 0 ] && printf '%s' "$OUT" | grep -q '진짜 본문' && ok "펜스 뒤 진짜 절을 찍는다" || bad "펜스 뒤 절: $CODE $OUT"
 [ $FAIL -eq 0 ] && echo "✅ 통과" || echo "❌ 실패"
 exit $FAIL

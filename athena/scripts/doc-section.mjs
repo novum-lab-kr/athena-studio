@@ -35,7 +35,8 @@ export const headings = (text) => {
     if (fenceMatch?.[1]) {
       const mark = fenceMatch[1]
       if (!fence) fence = mark
-      else if (mark[0] === fence[0] && mark.length >= fence.length) fence = ''
+      // 닫는 펜스 = 같은 문자 · 같거나 긴 길이 · 뒤에 공백만(```js 처럼 글이 붙으면 펜스 안의 글이다)
+      else if (mark[0] === fence[0] && mark.length >= fence.length && !row.slice(fenceMatch[0].length).trim()) fence = ''
       return
     }
     if (fence) return
