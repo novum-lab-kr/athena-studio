@@ -1,4 +1,13 @@
 {
+  "0.73": [
+    {
+      "tag": "new",
+      "en": "Add status filter to the Board issue list — All, To do, In progress, Done",
+      "ko": "현황판 이슈 목록 상태 거르기 추가 — 전체 · 할 일 · 진행 중 · 끝",
+      "ja": "ボードのイシュー一覧に状態フィルターを追加 — すべて・やること・進行中・完了",
+      "zh": "看板 Issue 列表新增状态筛选 — 全部 · 待办 · 进行中 · 已结束"
+    }
+  ],
   "0.72": [
     {
       "tag": "new",
