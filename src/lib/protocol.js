@@ -39,7 +39,8 @@ const PROTOCOL = 7
 // 16 — 터미널 지난 출력(scrollback) 5000 → 10000줄(src/daemon/pane.mts SCROLLBACK)
 // 17 — scrollback 되돌림 5000줄(16 의 10000 은 Claude Code 전체 화면 모드에서 쓸모가 없었다 · 이미 16 인 데몬도 5000 으로 교체)
 // 18 — 다시 붙을 때 스냅숏에 OSC 8 링크를 싣는다(src/daemon/pane.mts serializeWithLinks — 폰 · 맥 화면에서 링크가 죽던 것)
-const DAEMON_CODE = 18
+// 19 — 앱이 그리지 않는 숨은 탭도 분할 · 종료 때 트리대로 크기를 맞추고 탭 크기를 같은 본체 탭에 같이 둔다(숨은 탭에 덧붙인 pane 이 폭 2칸으로 잘리던 것)
+const DAEMON_CODE = 19
 
 const ERROR_CODES = ['usage', 'not_found', 'timeout', 'unavailable', 'internal']
 
