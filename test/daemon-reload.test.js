@@ -118,7 +118,7 @@ test('교체: pid · 입출력 · 연결 · 배치 유지, 크기 신호 없음,
 
     daemon.edit('lib/protocol.js', `const DAEMON_CODE = ${protocol.DAEMON_CODE}`, `const DAEMON_CODE = ${protocol.DAEMON_CODE + 1}`)
     daemon.edit('daemon/daemon.mts', "pane.resize(Math.max(2, rect.width), Math.max(2, rect.height))", "pane.resize(50, 11)")
-    daemon.edit('daemon/daemon.mts', "if ([...this.clients].some((client) => client.attached && !client.socket.destroyed && this.sees(client.body, body))) return\n", '')
+    daemon.edit('daemon/daemon.mts', "if (this.tabShown(tab)) return\n", '')
     const reloaded = await app.call('daemon reload')
     assert.deepEqual(reloaded.result, { ok: true, codeVersion: protocol.DAEMON_CODE + 1 })
 

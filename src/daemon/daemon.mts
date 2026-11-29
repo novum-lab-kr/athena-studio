@@ -546,7 +546,10 @@ export class Daemon {
   }
 
   addTab({ key, workspace, label, cwd, cols, rows }: { key: string; workspace: Workspace; label?: string | null; cwd: string; cols?: number; rows?: number }): { tab: Tab; pane: Pane } {
-    const tab: Tab = { id: this.ids.next('t'), workspaceId: workspace.id, label: label || null, tree: null, size: sizeOr({ cols, rows }) }
+    // 크기를 안 주면(CLI workspace create) 같은 본체 탭 크기 — 같은 창의 pane 칸에 그려진다. 기본값(120x36)으로 두면 숨은 채 나눌 때 실제 칸과 어긋난다
+    const sameBody = this.tabs.find((entry) => this.workspaceBody(entry.workspaceId) === workspace.body)
+    const size = !((cols as number) > 1 && (rows as number) > 1) && sameBody ? { ...sameBody.size } : sizeOr({ cols, rows })
+    const tab: Tab = { id: this.ids.next('t'), workspaceId: workspace.id, label: label || null, tree: null, size }
     this.tabs.push(tab) // pane 환경(ATHENA_STUDIO_WORKSPACE_ID)이 탭을 찾을 수 있게 먼저 넣는다
     const pane = this.spawnPane({ tabId: tab.id, cwd, cols: tab.size.cols, rows: tab.size.rows })
     tab.tree = layout.leaf(pane.id)
@@ -603,15 +606,27 @@ export class Daemon {
     const tree = layout.movePane(tab.tree, pane.id, target.id, side)
     if (!tree) throw failure('usage', `옮길 수 없다: ${paneId} → ${targetId} ${String(side)}`)
     tab.tree = tree
-    this.fitTab(tab, this.paneBody(pane) || null)
+    this.fitTab(tab)
     this.broadcastState()
     return undefined
   }
 
+  // 앱은 보이는 탭 크기만 알린다 — 같은 본체의 탭은 모두 같은 창의 pane 칸에 그려지니 숨은 탭도 같은 크기로(숨은 채 나눌 때 fitTab 이 이 크기로 나눈다)
   setTabSize(tabId: string, cols: number, rows: number): undefined {
     const tab = this.tabOf(tabId)
-    if (cols > 1 && rows > 1) tab.size = { cols, rows }
+    if (!(cols > 1 && rows > 1)) return undefined
+    const body = this.workspaceBody(tab.workspaceId)
+    for (const entry of this.tabs) if (entry === tab || this.workspaceBody(entry.workspaceId) === body) entry.size = { cols, rows }
     return undefined
+  }
+
+  // 앱 창이 지금 그리는 탭인가 — 그 본체를 보는 앱 연결의 보는 자리가 이 작업 공간이고 작업 공간의 활성 탭이 이 탭
+  tabShown(tab: Tab): boolean {
+    const workspace = this.workspaces.find((entry) => entry.id === tab.workspaceId)
+    if (!workspace || workspace.activeTab !== tab.id) return false
+    return [...this.clients].some(
+      (client) => client.attached && !client.socket.destroyed && this.sees(client.body, workspace.body) && this.view(this.viewKeyOf(client.body)).activeWorkspace === workspace.id,
+    )
   }
 
   tabOf(tabId: string | undefined): Tab {
@@ -631,18 +646,19 @@ export class Daemon {
     const tab = this.tabOf(base.tabId as string)
     const pane = this.spawnPane({ tabId: tab.id, cwd: cwd || base.cwd, env, ...base.size })
     tab.tree = layout.splitPane(tab.tree, base.id, pane.id, direction, ratio)
-    this.fitTab(tab, this.paneBody(base) || null)
+    this.fitTab(tab)
     // 나눈 pane 의 본체 보는 자리로(부른 쪽이 다른 본체를 볼 수는 없다 — paneIn 이 막는다)
     if (focus !== false) this.activate(this.paneBody(base) || this.viewKeyOf(scope), tab, pane.id)
     this.broadcastState()
     return { pane: (await this.flatPanes([pane]))[0] }
   }
 
-  // 앱이 없을 때도 크기가 맞게 탭 크기를 트리대로 나눠 pty 크기를 정한다.
-  // 그 탭의 본체를 보는 앱이 붙어 있으면 건드리지 않는다 — 어림(머리 줄 · gap 을 안 뺀 크기)이 실제 칸과 달라, 크기가 안 바뀐 옆 pane 의 pty 가
-  // 어림 → 원래 크기로 흔들려 Claude Code 같은 프로그램이 다시 그리다 화면이 깨진다. 앱이 바뀐 칸마다 실제 크기를 알린다
-  fitTab(tab: Tab, body: string | null = null): void {
-    if ([...this.clients].some((client) => client.attached && !client.socket.destroyed && this.sees(client.body, body))) return
+  // 앱이 그리지 않는 탭(앱 없음 · 숨은 탭)도 크기가 맞게 탭 크기를 트리대로 나눠 pty 크기를 정한다.
+  // 앱이 그 탭을 그리는 중이면 건드리지 않는다 — 어림(머리 줄 · gap 을 안 뺀 크기)이 실제 칸과 달라, 크기가 안 바뀐 옆 pane 의 pty 가
+  // 어림 → 원래 크기로 흔들려 Claude Code 같은 프로그램이 다시 그리다 화면이 깨진다. 앱이 바뀐 칸마다 실제 크기를 알린다.
+  // 숨은 탭까지 건너뛰면 나눈 pane 이 모두 처음 크기로 남아 delegate.sh 가 같은 pane 을 계속 반으로 잘랐다(2026-11-30 폭 2칸 pane) — 보일 때 앱이 실제 크기로 다시 맞춘다
+  fitTab(tab: Tab): void {
+    if (this.tabShown(tab)) return
     const rects = layout.computeRects(tab.tree, { x: 0, y: 0, width: tab.size.cols, height: tab.size.rows }, 1)
     for (const [paneId, rect] of Object.entries(rects)) {
       const pane = this.panes.get(paneId)
@@ -694,7 +710,7 @@ export class Daemon {
     const tab = this.tabs.find((entry) => entry.id === pane.tabId)
     if (tab) {
       tab.tree = layout.removePane(tab.tree, paneId)
-      if (tab.tree) this.fitTab(tab, this.paneBody(pane) || null)
+      if (tab.tree) this.fitTab(tab)
       else this.removeTab(tab)
     }
     // 보는 자리마다 — 포커스가 사라졌으면 그 본체 안에서 다시 고른다

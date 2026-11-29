@@ -537,6 +537,50 @@ test('앱이 붙어 있으면 분할 · pane 종료가 옆 pane 의 pty 크기�
   }
 })
 
+// 2026-11-30 — 앱이 아테나 탭을 보는 동안 숨은 workspace 탭에 delegate.sh 가 pane 을 덧붙이면 크기가 갱신되지 않아(앱은 보이는 탭만 알린다 · 데몬은 앱이 붙어 있으면 건너뛰었다)
+// 같은 pane 만 계속 오른쪽으로 잘려 폭 2칸 pane 이 생겼다. 숨은 탭은 데몬이 트리대로 맞추고 탭 크기는 같은 본체 탭에 같이 둔다 — 고르기는 delegate.sh 와 같은 모듈
+test('숨은 탭에 delegate 고르기로 8번 덧붙여도 데몬 크기가 실제 칸과 같고 모두 폭 40칸 이상(바둑판) · 보이는 탭은 그대로', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+  const dir = workDir()
+  const daemon = startDaemon(dir)
+  try {
+    const { pickSplit } = await import(path.join(ROOT, 'athena', 'scripts', 'pane-split-pick.mjs'))
+    const layout = await import(path.join(ROOT, 'src', 'lib', 'layout.mts'))
+    await waitForSocket(daemon.socket, '데몬 소켓')
+    const app = await connect(daemon.socket)
+    await app.call('hello', { protocol: protocol.PROTOCOL })
+    const athena = (await app.call('tab new', { label: 'athena', cwd: dir, cols: 181, rows: 67 })).result
+    await app.call('attach')
+    await app.call('tab size', { tab: athena.tab, cols: 181, rows: 67 })
+    const created = await cli(daemon.socket, ['workspace', 'create', '--label', 'syung', '--cwd', dir, '--no-focus'])
+    assert.equal(created.code, 0, created.stderr)
+    const tab = JSON.parse((await cli(daemon.socket, ['tab', 'list', '--workspace', JSON.parse(created.stdout).workspace.id])).stdout).tabs[0].id
+    const listed = async () => JSON.parse((await cli(daemon.socket, ['pane', 'list'])).stdout).panes
+    for (let count = 0; count < 8; count++) {
+      const picked = pickSplit((await listed()).filter((pane) => pane.tab_id === tab))
+      assert.ok(picked, `${count + 2}번째에 나눌 자리가 없다`)
+      const split = await cli(daemon.socket, ['pane', 'split', '--target', picked.pane, '--direction', picked.direction, '--ratio', '0.5', '--no-focus'])
+      assert.equal(split.code, 0, split.stderr)
+    }
+    const panes = (await listed()).filter((pane) => pane.tab_id === tab)
+    const tree = (await app.call('attach')).result.state.tabs.find((entry) => entry.id === tab).tree
+    const rects = layout.computeRects(tree, { x: 0, y: 0, width: 181, height: 67 }, 1)
+    assert.equal(panes.length, 9)
+    for (const pane of panes) {
+      assert.deepEqual([pane.cols, pane.rows], [rects[pane.id].width, rects[pane.id].height], `${pane.id} 데몬 크기 ≠ 실제 칸`)
+      assert.ok(pane.cols >= 40, `${pane.id} 폭 ${pane.cols}`)
+    }
+    // 앱이 그리는 탭은 건드리지 않는다(앱이 실제 칸 크기를 알린다)
+    const shown = (await listed()).find((pane) => pane.id === athena.pane)
+    assert.deepEqual([shown.cols, shown.rows], [181, 67])
+    app.close()
+  } finally {
+    try {
+      process.kill(daemon.pid, 'SIGTERM')
+    } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 // 맥 pty 는 시스템 전체 한도(kern.tty.ptmx_max)가 있다 — 닫은 pane 의 /dev/ptmx 를 데몬이 쥐고 있으면 쌓여 posix_spawnp failed(2026-11-10)
 // node-pty 1.1.0 맥 pty_posix_spawn 이 pane 마다 여분 ptmx 를 하나 남겼다. 닫기 · 셸 종료 · 탭 닫기 · 코드 교체 뒤 띄우기 모두 원래 개수로 돌아오는지
 test('pane 을 열고 닫으면 데몬의 /dev/ptmx 가 원래 개수로 돌아온다(pane 닫기 · exit · 탭 닫기 · 코드 교체 뒤)', { skip: ptyMissing || (process.platform !== 'darwin' && 'lsof 로 ptmx 를 세는 맥 전용') || false, timeout: 60000 }, async () => {

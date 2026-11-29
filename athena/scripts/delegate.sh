@@ -411,22 +411,11 @@ import sys, json
 try: print(json.load(sys.stdin)['workspace']['active_tab_id'])
 except Exception: pass
 ")"
-    # 나눌 자리 — 그 탭에서 가장 큰 pane(cols×rows)을 긴 쪽으로 반 나눈다. 늘 첫 pane 만 오른쪽으로 쪼개면
-    # 맨 왼쪽만 가늘어지고 아래가 빈다(2026-10-28). 글자 칸은 세로가 가로의 약 2배라(터미널 13px · 줄 높이 1 —
-    # D2Coding 반각 0.5em ≈ 6.5px × 줄 ≈ 15px · SF Mono 0.6em ≈ 7.8px) 화면에서 가로가 긴지는 cols 와 rows×2 로 본다.
-    # 2개면 좌우 · 3~4개면 바둑판에 가깝다. --down 을 주면 방향은 그것 · 크기를 모르면(옛 데몬) 예전처럼 첫 pane 을 오른쪽으로
-    PICK="$("$SCREEN" pane list 2>/dev/null | python3 -c "
-import sys, json
-try: panes = [p for p in json.load(sys.stdin)['panes'] if p.get('tab_id') == '$TAB']
-except Exception: sys.exit()
-if not panes: sys.exit()
-size = lambda p: (p.get('cols'), p.get('rows'))
-known = all(isinstance(c, int) and isinstance(r, int) and c > 0 and r > 0 for c, r in map(size, panes))
-if not known:
-    print(panes[0]['id'], ''); sys.exit()
-best = max(panes, key=lambda p: p['cols'] * p['rows'])   # 같으면 앞의 것
-print(best['id'], 'right' if best['cols'] >= best['rows'] * 2 else 'down')
-")"
+    # 나눌 자리 — 그 탭의 큰 pane 부터 긴 쪽으로 반(2개면 좌우 · 3~4개면 바둑판에 가깝다 · --down 을 주면 그 방향만).
+    # 나눈 쪽이 폭 40칸 · 높이 10줄보다 작아지는 자르기는 하지 않고, 자리가 없으면 아래 "현재 탭" 길로(규칙 scripts/pane-split-pick.mjs)
+    PICK_DIR=(); [ "$DIR_GIVEN" = 1 ] && PICK_DIR=(--direction "$DIR")
+    PICK="$("$SCREEN" pane list 2>/dev/null | node "$ATHENA_DIR/scripts/pane-split-pick.mjs" --tab "$TAB" "${PICK_DIR[@]+"${PICK_DIR[@]}"}" 2>/dev/null)"
+    [ -n "$TAB" ] && [ -z "$PICK" ] && echo "workspace '$REPO_NAME' 탭에 쓸 만한 폭으로 나눌 자리가 없어 현재 탭에 띄운다" >&2
     BASE="${PICK%% *}"; AUTO_DIR="${PICK#* }"
     [ "$DIR_GIVEN" = 0 ] && [ -n "$AUTO_DIR" ] && DIR="$AUTO_DIR"
     if [ -n "$BASE" ]; then

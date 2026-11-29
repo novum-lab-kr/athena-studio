@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add big-file read notice for delegated agents — points to reading only the needed section
 
+### Fixed
+- Fix agent panes added to a repo workspace splitting only sideways — grid, at least 40 columns
+
 ## 0.73 (v0.73.0 – · Nov 29, 2026)
 
 ### New
