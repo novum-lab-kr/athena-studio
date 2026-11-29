@@ -340,6 +340,15 @@ export function createCoreRunner({ app, shell, changelog, changelogVersions, say
     fs.mkdir(path.dirname(packLogFile()), { recursive: true }, () => fs.appendFile(packLogFile(), `\n── ${new Date().toISOString()} studio-core ${line}\n`, () => {}))
   }
 
+  // 본체가 묶인 팩 id — 팩 본체의 .pack-data 링크 끝(<데이터>/packs/<id>). 주 본체 · 옛 본체는 링크가 없어 null
+  function bodyPackId(dir: string): string | null {
+    try {
+      return path.basename(fs.readlinkSync(path.join(dir, '.pack-data')))
+    } catch {
+      return null
+    }
+  }
+
   // ── 회사 팩 — 본체 명령(공용) ────────────────────────────────
   // 셸을 거치지 않고 실행 · progress 줄은 그때그때 화면에 · 원문(stderr)은 화면에 넘기지 않고 pack.log 에만
   // 본체 명령 — `athena.mjs <argv…> --json`. 약속 번호를 알린다(ATHENA_CONTRACT — 다르면 본체가 contract-mismatch).
@@ -377,12 +386,16 @@ export function createCoreRunner({ app, shell, changelog, changelogVersions, say
       let rest = ''
       let errors = ''
       let settled = false
-      const finish = (result: PackResult) => {
+      const startedAt = Date.now()
+      const finish = (result: PackResult, exit: number | string | null = null) => {
         if (settled) return
         settled = true
         clearTimeout(timer)
         clearInterval(timer)
-        if (errors.trim()) fs.appendFile(packLogFile(), `\n── ${new Date().toISOString()} ${argv.slice(0, 2).join(' ')}\n${errors.slice(-20000)}`, () => {})
+        // 성공도 한 줄(시각 · 명령 이름 · 팩 id · 종료 코드 · 걸린 시간 — 자주 도는 읽기 명령만 빼고) · 원문(stderr)이 있으면 그 아래에
+        const line = packModel.packLogged(argv) ? `\n${packModel.packLogLine({ at: new Date().toISOString(), argv, packId: packModel.packLogPackId(argv) || bodyPackId(dir), exit, result, ms: Date.now() - startedAt })}\n` : ''
+        const detail = errors.trim() ? `\n── ${new Date().toISOString()} ${argv.slice(0, 2).join(' ')}\n${errors.slice(-20000)}` : ''
+        if (line || detail) fs.mkdir(path.dirname(packLogFile()), { recursive: true }, () => fs.appendFile(packLogFile(), line + detail, () => {}))
         resolve(result)
       }
       // 시간 초과 · 취소는 SIGTERM — 본체가 임시본을 지우거나 되돌리고 끝낸다. 결과는 프로세스가 실제로 끝난 뒤에(그 전에 다음 단계로 가지 않게).
@@ -417,10 +430,10 @@ export function createCoreRunner({ app, shell, changelog, changelogVersions, say
       child.stderr!.setEncoding('utf8')
       child.stderr!.on('data', (chunk: string) => (errors += chunk))
       child.on('error', (error) => finish({ ok: false, error: 'bad-output', message: error.message }))
-      child.on('close', () => {
+      child.on('close', (code, signal) => {
         const parsed = packModel.parsePackOutput(output, say)
         if (!forced && parsed.result.error === 'bad-output' && parsed.raw) errors += `\n[JSON 이 아닌 마지막 줄] ${parsed.raw}`
-        finish(forced || parsed.result)
+        finish(forced || parsed.result, code ?? signal)
       })
     })
   }

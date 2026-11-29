@@ -60,6 +60,7 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 - Fix server reboot and env dump commands running unconfirmed — systemctl isolate reboot.target, set
 - Fix PR auto review not re-running after deleting the plan's Auto review line
 - Fix PR · merge setting changes leaving no trace — recorded in the event log
+- Fix successful pack commands missing from pack.log — command, pack, exit code, duration
 
 ## 0.71 (v0.71.0 – · Nov 21, 2026)
 
