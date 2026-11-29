@@ -493,6 +493,12 @@
 <main id="view-now">
   <section>
     <h2 class="issue-head"><span data-i18n="issues.heading">해결할 이슈</span> <span class="count" id="issue-count"></span></h2>
+    <div id="issue-filter" class="view-switch memory-filter" role="group" aria-label="이슈 상태" data-i18n-aria="issues.filter">
+      <button type="button" data-issue-filter="all" aria-pressed="true" data-i18n="common.all">전체</button>
+      <button type="button" data-issue-filter="open" aria-pressed="false" data-i18n="issues.filter.open">할 일</button>
+      <button type="button" data-issue-filter="doing" aria-pressed="false" data-i18n="issues.filter.doing">진행 중</button>
+      <button type="button" data-issue-filter="done" aria-pressed="false" data-i18n="issues.filter.done">끝</button>
+    </div>
     <div id="issues" class="issue-list"></div>
   </section>
 </main>
@@ -2115,11 +2121,19 @@
   };
   const originChip = (source) => { const origin = issueOrigin(source); return origin ? `<span class="chip" title="${esc(source)}">${origin.icon} ${esc(origin.label)}</span>` : ''; };
   // ── 해결할 이슈 목록 ───────────────────────────────────────────────
-  // 학습 후보(kind: knowledge · -learn- 파일)는 [학습] 탭 몫이라 뺀다. 끝난 것(done · wontfix)은 목록에 두지 않는다
-  const isOpenIssue = (card) => card.kind === 'issue' && card.type !== 'knowledge' && !['done', 'wontfix'].includes(card.status);
+  // 학습 후보(kind: knowledge · -learn- 파일)는 [학습] 탭 몫이라 뺀다. 끝난 것(done · wontfix)은 [끝] 거르기로 본다(자동 보관되면 [기록] 탭으로)
+  const isListIssue = (card) => card.kind === 'issue' && card.type !== 'knowledge';
+  const isFinished = (card) => ['done', 'wontfix'].includes(card.status);
+  // 상태 거르기 — 할 일 = open · 진행 중 = planned · in_progress · 끝 = done · wontfix
+  const ISSUE_FILTER = { open: (card) => card.status === 'open', doing: (card) => ['planned', 'in_progress'].includes(card.status), done: isFinished };
+  let issueFilter = 'all';
   const SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
-  // 진행 중인 것 먼저, 그다음 중요도 · 최근 등록 순
-  const issueRank = (card) => [card.status === 'open' ? 1 : 0, SEVERITY_RANK[card.severity] ?? 3, -(card.created || card.mtime || 0)];
+  // 진행 중인 것 먼저, 그다음 열린 것 · 끝난 것, 그 안은 중요도 · 최근 등록 순
+  const statusRank = (card) => {
+    if (isFinished(card)) return 2;
+    return card.status === 'open' ? 1 : 0;
+  };
+  const issueRank = (card) => [statusRank(card), SEVERITY_RANK[card.severity] ?? 3, -(card.created || card.mtime || 0)];
   const byRank = (left, right) => {
     const leftRank = issueRank(left);
     const rightRank = issueRank(right);
@@ -2132,6 +2146,8 @@
       const actions = actionsFor(card).map(([label], index) => `<button class="btn primary" data-act="${index}" data-id="${esc(card.id)}">${esc(label)}</button>`).join('');
       return `${actions}<button class="btn danger" data-delete="${esc(card.id)}" title="${esc(t('issue.trashTitle'))}">${t('common.delete')}</button>`;
     }
+    // 끝난 이슈 — 완료 · 안 함 표시만(진행 중 · pane 표시는 하지 않는다)
+    if (isFinished(card)) return `<span class="pill">${esc(CHIP_STATUS[card.status])}</span>`;
     const plan = card.linkedPlan;
     const running = (plan?.agents || []).map((id) => panes.find((pane) => pane.id === id)).filter(Boolean);
     const pills = [`<span class="pill working">${t('issue.working')}</span>`];
@@ -2147,7 +2163,7 @@
   const issueRow = (card, panes) => {
     const created = card.created || card.mtime;
     const origin = issueOrigin(card.source);
-    return `<div class="issue-row${card.status === 'open' ? '' : ' started'}" data-key="${esc(card.id)}" data-severity="${esc(card.severity || '')}">
+    return `<div class="issue-row${card.status === 'open' || isFinished(card) ? '' : ' started'}" data-key="${esc(card.id)}" data-severity="${esc(card.severity || '')}">
       <div class="title" title="${esc(t('issue.titleHint'))}">${formalMark(card.linkedPlan)}${esc(card.title)}</div>
       <div class="state">${issueState(card, panes)}</div>
       <div class="sub">
@@ -2177,11 +2193,12 @@
   const render = (state) => {
     lastState = state;
     const panes = state.panes || [];
-    const issues = (state.cards || []).filter(isOpenIssue).sort(byRank);
+    const issues = (state.cards || []).filter(isListIssue).filter((card) => issueFilter === 'all' || ISSUE_FILTER[issueFilter](card)).sort(byRank);
+    document.querySelectorAll('[data-issue-filter]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.issueFilter === issueFilter)));
     document.getElementById('issue-count').textContent = issues.length ? String(issues.length) : '';
     document.getElementById('issues').innerHTML = issues.length
       ? issueGroups(issues).map(([repo, cards]) => repoGroup(repo, cards, panes)).join('')
-      : `<div class="empty">${t('issues.empty')}</div>`;
+      : `<div class="empty">${t(issueFilter === 'all' ? 'issues.empty' : 'issues.emptyFiltered')}</div>`;
 
     // 바뀐 줄만 잠깐 반짝인다
     const next = new Map(issues.map((card) => [card.id, JSON.stringify(card)]));
@@ -2231,6 +2248,14 @@
     document.getElementById('updated').textContent = t('live.updated', { time: new Date(state.updatedAt).toLocaleTimeString(LOCALE) });
     document.getElementById('sync').textContent = state.header?.sync ? t('live.sync', { time: new Date(state.header.sync).toLocaleString(LOCALE) }) : '';
   };
+  // 상태 거르기 — 고르면 지금 상태로 다시 그린다. 거르기를 바꿔 새로 보이는 줄은 반짝이지 않게 지난 목록을 비운다
+  document.querySelectorAll('[data-issue-filter]').forEach((button) => {
+    button.onclick = () => {
+      issueFilter = button.dataset.issueFilter;
+      previous = new Map();
+      if (lastState) render(lastState);
+    };
+  });
 
   // ── AI 사용량 게이지 — 설치된 CLI 마다 한 묶음 ──────────────────────
   // 값은 그 CLI 를 쓸 때만 갱신된다 — 10분 넘게 새 값이 없으면 흐리게 보여 준다
