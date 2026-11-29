@@ -1,5 +1,7 @@
 // @ts-check
 import { readFileSync } from 'node:fs'
+import { prLinkPattern } from '../lib/config.mjs'
+import { isTemplatePlaceholder } from './plan-bind.mjs'
 // 끝난 에이전트 pane 자동 닫기(2026-11-12 사용자 요청 — 맡은 일이 끝나고 더 할 일이 없으면 clear 가 아니라 pane 을 닫는다).
 // 현황판(server.mjs closeFinishedPanes)이 수집마다 부른다. 여기는 판정만 — 화면 · git · 요청은 server.mjs 가 읽어 넘긴다.
 //   닫는 pane: 에이전트 pane(delegate.sh 가 띄운 🤖 — 리뷰어 포함 · 아테나 pane 은 아니다) 중 묶인 계획서가 모두 끝났고
@@ -9,6 +11,11 @@ import { readFileSync } from 'node:fs'
 //   자동 완료는 묶인 pane 이 모두 닫혀야 돈다(#217 — 살아 있는 pane 은 후속 일을 할 수 있다) — 그래서 "끝남" 은 자동 완료 전 조건
 //   (PR 이 모두 머지 · 바로 머지 끝 · 남은 단계 칸 없음)이나 Status done 이다. pane 이 닫히면 다음 수집에 자동 완료 → 보관 · 워크트리 정리가 이어진다
 //   기다리는 동안 아테나가 이어 일을 시키면 쉼이 끊겨 처음부터 다시 센다
+//   pane 단위(2026-11-30 사용자 승인 — 정식 계획서 하나에 pane 여럿이 묶이면 각자 일이 끝나도 계획서 전체가 끝날 때까지 쌓였다):
+//   계획서 전체가 안 끝났어도 그 pane 자기 작업 브랜치(pane cwd · foreground_cwd 워크트리의 팩 레포 · 브랜치 ↔ PR 줄의 레포 · `(<브랜치> → …)`)의 PR 이
+//   모두 머지됐고 그 브랜치 · 워크트리를 가리키는 빈 칸이 없으면 그 계획서는 이 pane 몫이 끝난 것으로 본다(branchFinished).
+//   여러 레포 계획서는 레포까지 같아야 자기 PR 이다(다른 레포의 같은 이름 브랜치 PR 로 닫지 않는다 · PR #390 리뷰).
+//   자기 브랜치 PR 이 없거나 레포 · 브랜치를 못 읽으면 계획서 전체 기준 그대로(닫지 않는 쪽)
 
 /** 끝나고 이만큼 계속 쉬어야 닫는다 — 머지 직후 아테나가 이어 시킬 틈(ATHENA_BOARD_PANE_CLOSE_MS 로 바꾼다 · 시험) */
 export const CLOSE_AFTER_MS = 10 * 60 * 1000
@@ -71,6 +78,38 @@ export const closeBlock = ({ raw, plansDone, menu, draft, request, dirty }) => {
   if (request) return 'request'
   if (dirty) return 'dirty'
   return ''
+}
+
+/** 계획서 PR 줄 → PR 마다 { link: '<레포>#<번호>', repo, branch } — ship.sh 가 쓰는 `- PR: <주소> (<브랜치> → <base>, …)` 모양.
+ * 브랜치를 못 읽은 줄은 branch ''(자기 브랜치 판정에 쓰지 않는다) · 같은 PR · 브랜치는 한 번만
+ * @param {string} prText 계획서 PR 줄들(줄바꿈으로 이은 것) @param {string} org GitHub 조직(비면 아무 조직) */
+export const prBranchesOf = (prText, org) => {
+  /** @type {Map<string, { link: string, repo: string, branch: string }>} */
+  const entries = new Map()
+  for (const line of String(prText ?? '').split('\n')) {
+    const hit = [...line.matchAll(prLinkPattern(org))][0]
+    if (!hit) continue
+    const link = `${hit[1]}#${hit[2]}`
+    const branch = line.slice((hit.index ?? 0) + hit[0].length).match(/^\s*\((\S+) → /)?.[1] ?? ''
+    entries.set(`${link}@${branch}`, { link, repo: hit[1] ?? '', branch })
+  }
+  return [...entries.values()]
+}
+
+/** Progress 의 빈 칸(`- [ ]` · 들여 쓴 칸 포함) 중 refs(브랜치 · 워크트리 경로 · 폴더 이름) 하나라도 들어 있는 칸 수 — 고치지 않은 템플릿 자리 줄은 세지 않는다
+ * @param {string} progress Progress 절 글 @param {string[]} refs */
+export const openStepsFor = (progress, refs) => {
+  const marks = refs.filter(Boolean)
+  return String(progress ?? '').split('\n').filter((line) => /^[ \t]*- \[ \]/.test(line) && !isTemplatePlaceholder(line) && marks.some((mark) => line.includes(mark))).length
+}
+
+/** 이 계획서에서 pane 자기 브랜치 몫이 끝났나 — 자기 PR(레포 · 브랜치가 모두 같은 것 · 머지 없이 닫힌 것은 빼고 하나 이상)이 모두 MERGED · 그 브랜치를 가리키는 빈 칸 없음.
+ * 레포 · 브랜치를 못 읽었거나('') 자기 PR 이 없으면 false(계획서 전체 기준으로 돌아간다)
+ * @param {{ repo: string, branch: string, prs: { repo: string, branch: string, state: string }[], openSteps: number }} input */
+export const branchFinished = ({ repo, branch, prs, openSteps }) => {
+  if (!repo || !branch || openSteps) return false
+  const own = prs.filter((pr) => pr.repo === repo && pr.branch === branch && pr.state !== 'CLOSED')
+  return own.length > 0 && own.every((pr) => pr.state === 'MERGED')
 }
 
 /** 쉼이 이어진 때를 센다 — pane 마다 처음 닫을 수 있게 된 시각. 막히면 지운다(다시 처음부터)

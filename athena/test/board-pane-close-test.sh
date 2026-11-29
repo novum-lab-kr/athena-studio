@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 끝난 에이전트 pane 자동 닫기 — 진짜 현황판 서버(scripts/board/server.mjs closeFinishedPanes · scripts/board/pane-close.mjs) 한 주기.
 # 판정 함수는 board-auto-test.sh 가 보고 여기서는 서버가 화면에 넣는 것(pane close · 아테나 알림)을 본다. 임시 코어 사본 · 가짜 gh · 가짜 화면 CLI · 몇 초
-#   닫음: PR 머지 + 쉼 · 뒤 셸만 돌고 앞은 쉼 / 안 닫음: 사용자가 봄 · 미커밋 · 앞이 일함 · PR 열림 · 남은 단계 칸 · 열린 요청 · 입력칸 초안 · 화면 못 읽음 · 닫기 직전에 초안이 생김 · 아테나 pane
+#   닫음: PR 머지 + 쉼 · 뒤 셸만 돌고 앞은 쉼 · 계획서는 안 끝났어도 자기 브랜치 PR 이 모두 머지(pane 여럿 한 계획서) / 안 닫음: 사용자가 봄 · 미커밋 · 앞이 일함 · PR 열림 · 남은 단계 칸 · 열린 요청 · 입력칸 초안 · 화면 못 읽음 · 닫기 직전에 초안이 생김 · 아테나 pane ·
+#     자기 브랜치 PR 열림 · 자기 브랜치를 가리키는 빈 칸 · 자기 브랜치 PR 없음 · 브랜치를 못 읽음(떨어진 HEAD)
 #
 # 사용: test/board-pane-close-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
 . "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
@@ -58,13 +59,27 @@ rsync -a --exclude .git --exclude node_modules --exclude /repos --exclude /plans
   "$SRC/" "$CORE/"
 mkdir -p "$CORE/issues" "$CORE/plans/task" "$CORE/testpack"
 printf '{ "pack": "./testpack" }\n' > "$CORE/athena.config.json"
-printf '{ "id": "acme", "name": "acme", "github": { "org": "acme" }, "repos": [ { "name": "demo", "branch": "main", "prBase": "main", "kind": "single", "agents": ["demo-fe"] } ] }\n' > "$CORE/testpack/pack.json"
+printf '{ "id": "acme", "name": "acme", "github": { "org": "acme" }, "repos": [ { "name": "demo", "branch": "main", "prBase": "main", "kind": "single", "agents": ["demo-fe"] }, { "name": "api", "branch": "main", "prBase": "main", "kind": "single", "agents": ["api-be"] } ] }\n' > "$CORE/testpack/pack.json"
 
 # pane 이 쓰는 폴더 — 깨끗한 git 레포 하나 · 미커밋 레포 하나
 for name in clean dirty; do
   git init -q "$TMP/$name" && git -C "$TMP/$name" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 done
 echo 고침 > "$TMP/dirty/new.txt"
+# 한 계획서에 pane 여럿 — pane 마다 자기 워크트리 브랜치(p17 머지 · p18 열림 · p19 머지됐지만 그 브랜치를 가리키는 빈 칸 · p20 PR 없음 · p21 떨어진 HEAD)
+# 여러 레포(PR #390 리뷰) — p22 는 api 레포 워크트리인데 브랜치 이름이 demo 의 머지된 feat/multi-a 와 같다(api PR 없음) · p23 은 팩 레포가 아닌 git 레포의 같은 브랜치
+mkdir -p "$CORE/repos"
+for repo in demo api; do
+  git init -q -b main "$TMP/main-$repo" && git -C "$TMP/main-$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+  ln -s "$TMP/main-$repo" "$CORE/repos/$repo"
+done
+for name in a b c d e; do
+  git -C "$TMP/main-demo" worktree add -q -b "feat/multi-$name" "$TMP/wt-$name"
+done
+git -C "$TMP/main-api" worktree add -q -b feat/multi-a "$TMP/wt-f"
+git init -q "$TMP/wt-g" && git -C "$TMP/wt-g" checkout -q -b feat/multi-a && git -C "$TMP/wt-g" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+git -C "$TMP/wt-e" checkout -q --detach
+echo 고침 > "$TMP/wt-b/new.txt"   # 같은 계획서의 다른 pane 워크트리 미커밋 — p17 을 막지 않는다
 
 # 계획서 — 이름 · pane · PR 번호 · Progress
 plan() {
@@ -82,6 +97,15 @@ plan 20261112-asked p13 7 '- [x] 구현'
 plan 20261112-draft p14 7 '- [x] 구현'
 plan 20261112-unread p15 7 '- [x] 구현'
 plan 20261112-race p16 7 '- [x] 구현'
+# 정식 계획서처럼 — 남은 단계 칸이 있어 계획서 전체는 안 끝났다. PR 줄은 ship.sh 모양 (<브랜치> → <base>, …) · p21 브랜치는 PR 7 줄에 있지만 HEAD 가 떨어졌다
+printf '%s\n' '# 여러 pane' '' '## Checkpoint' '- Status: in_progress' '- Agent: demo-fe' '- Lead pane: p1' \
+  "- Work ref: $TMP/wt-a · 🌿 feat/multi-a · pane p17 (fe)" "- Work ref: $TMP/wt-b · 🌿 feat/multi-b · pane p18 (fe)" "- Work ref: $TMP/wt-c · 🌿 feat/multi-c · pane p19 (fe)" \
+  "- Work ref: $TMP/wt-d · 🌿 feat/multi-d · pane p20 (fe)" "- Work ref: $TMP/wt-e · 🌿 feat/multi-e · pane p21 (fe)" "- Work ref: $TMP/wt-f · 🌿 feat/multi-a · pane p22 (be)" "- Work ref: $TMP/wt-g · 🌿 feat/multi-a · pane p23 (be)" \
+  '- PR: https://github.com/acme/demo/pull/7 (feat/multi-a → main, draft · 2026-11-30 00:10)' \
+  '- PR: https://github.com/acme/demo/pull/9 (feat/multi-b → main, draft · 2026-11-30 00:11)' \
+  '- PR: https://github.com/acme/demo/pull/8 (feat/multi-c → main, draft · 2026-11-30 00:12)' \
+  '- PR: https://github.com/acme/demo/pull/10 (feat/multi-e → main, draft · 2026-11-30 00:13)' \
+  '' '### Progress' '- [x] 1단계 a' '- [ ] 2단계 마무리' '- [ ] feat/multi-c 후속 배포' > "$CORE/plans/task/20261130-multi.md"
 (cd "$CORE" && node --input-type=module -e "
 import { openRequest } from './scripts/lib/requests.mjs'
 openRequest(process.cwd(), { kind: 'question', title: '물음', links: { plan: 'plans/task/20261112-asked.md' }, pane: 'p13' })
@@ -107,6 +131,7 @@ add('p13', {})
 add('p14', {})
 add('p15', {})
 add('p16', {})
+for (const [id, name] of [['p17', 'a'], ['p18', 'b'], ['p19', 'c'], ['p20', 'd'], ['p21', 'e'], ['p22', 'f'], ['p23', 'g']]) add(id, { cwd: `${tmp}/wt-${name}`, foreground_cwd: `${tmp}/wt-${name}` })
 fs.writeFileSync(file, JSON.stringify(fixture))
 FIXTURE
 SCREEN_LOG="$TMP/screen.log"
@@ -121,7 +146,7 @@ SERVER_PID=$!
 athena_test_guard "$SERVER_PID"
 # 두 주기 — 가짜 화면은 닫아도 pane 이 목록에 남으니 두 번째 주기에도 같은 판정을 한 번 더 본다
 for _ in $(seq 1 100); do
-  [ "$(grep -c '끝난 pane 닫음' "$TMP/server.log" 2>/dev/null)" -ge 4 ] && break
+  [ "$(grep -c '끝난 pane 닫음' "$TMP/server.log" 2>/dev/null)" -ge 6 ] && break
   sleep 0.2
 done
 
@@ -143,6 +168,11 @@ for (const [pane, why] of [['p8', '사용자가 봄'], ['p9', '미커밋 변경'
 const notes = calls.filter((args) => args[1] === 'pane' && args[2] === 'run' && String(args[4]).includes('🚪'))
 check('닫은 pane 알림을 아테나 pane 에 넣지 않는다(할 일 없는 알림)', notes.length === 0, JSON.stringify(notes))
 check('닫은 것은 묶인 계획서 Checkpoint 에 한 줄(- Pane closed:)', /^- Pane closed: p6 — 맡은 일이 끝남\(.+\)$/m.test(read(join(core, 'plans/task/20261112-merged.md'))), read(join(core, 'plans/task/20261112-merged.md')))
+check('계획서는 안 끝났어도 자기 브랜치 PR 이 모두 머지 → 그 pane 만 닫음(p17 · 다른 pane 워크트리의 미커밋은 막지 않는다)', closed.has('p17'), log)
+for (const [pane, why] of [['p18', '자기 브랜치 PR 열림'], ['p19', '자기 브랜치를 가리키는 빈 칸'], ['p20', '자기 브랜치 PR 없음 — 계획서 전체 기준'], ['p21', '브랜치를 못 읽음(떨어진 HEAD)'], ['p22', '다른 레포의 같은 이름 브랜치만 머지 — 자기 레포 PR 없음'], ['p23', '팩 레포가 아닌 워크트리 — 레포 모름']]) {
+  check(`${why} → 안 닫음(${pane})`, !closed.has(pane), [...closed].join(' '))
+}
+check('자기 브랜치로 닫은 것도 Checkpoint 에 한 줄', /^- Pane closed: p17 — 자기 브랜치 feat\/multi-a PR 머지됨\(.+\)$/m.test(read(join(core, 'plans/task/20261130-multi.md'))), read(join(core, 'plans/task/20261130-multi.md')))
 check('닫기 직전에 다시 본다(p16 — 취소 기록)', /닫기 취소/.test(log) && log.includes('p16'), log)
 check('pane 안 프로그램을 끄는 키는 넣지 않는다(C-c 없음)', !calls.some((args) => args[2] === 'send-keys'), JSON.stringify(calls.filter((args) => args[2] === 'send-keys')))
 console.log()
