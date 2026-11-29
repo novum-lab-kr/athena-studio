@@ -1,3 +1,4 @@
+// @ts-check
 // pack.log — 앱이 부른 팩 명령은 성공해도 한 줄(시각 · 명령 이름 · 팩 id · 종료 코드 · 걸린 시간) · 인자 값은 적지 않는다
 const test = require('node:test')
 const assert = require('node:assert/strict')
@@ -28,15 +29,16 @@ function setup() {
     changelogVersions: '',
     say: (key) => key,
     language: () => 'ko',
-    studio: { root, core: path.join(root, 'core'), data: path.join(root, 'data') },
+    studio: { root, core: path.join(root, 'core'), bodies: path.join(root, 'bodies'), data: path.join(root, 'data'), endpoint: path.join(root, 'endpoint.json') },
     coreBundle: '',
-    daemonPaths: () => ({ socket: '', endpoint: '' }),
+    daemonPaths: () => ({ socket: '', log: '', endpoint: '' }),
     packLogFile: () => logFile,
   })
   return { root, body, logFile, runner }
 }
 
 // 로그 쓰기는 기다리지 않는 appendFile — 줄이 나올 때까지 잠깐 본다
+/** @param {string} file @param {number} count */
 async function readLog(file, count) {
   for (let tries = 0; tries < 50; tries += 1) {
     const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
@@ -72,8 +74,11 @@ test('pack.log — 자주 도는 읽기 명령은 성공 줄을 적지 않는다
     await runner.runPack(['status'], { dir: body })
     await runner.runCore(['request', 'list'], { dir: body })
     await runner.runPack(['open', 'globex'], { dir: body })
-    const text = await readLog(logFile, 1)
-    assert.doesNotMatch(text, /pack status|request list/)
+    // 읽기 명령도 실패하면 줄을 남긴다(원문 stderr 이 없어도 — 시간 초과 등)
+    await runner.runCore(['request', 'list', 'fail'], { dir: body })
+    const text = await readLog(logFile, 3)
+    assert.doesNotMatch(text, /pack status|request list acme exit=0/)
+    assert.match(text, /^── \S+Z request list acme exit=1 error=not-found \d+ms$/m)
     // open · delete 는 인자의 팩 id(주 본체에서 부를 때 본체 링크가 그 팩이 아니다)
     assert.match(text, /^── \S+Z pack open globex exit=0 ok \d+ms$/m)
   } finally {

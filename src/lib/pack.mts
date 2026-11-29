@@ -240,7 +240,7 @@ export function coreTooOld(argv: string[] | null | undefined, versionResult: Pac
 // 인자에는 주소 · 경로 · 이름처럼 비밀값이 섞일 수 있어 명령 이름(앞 두 낱말 중 이름 모양인 것)과 팩 id 만 적는다
 const LOG_WORD = /^[a-z][a-z0-9-]*$/
 const LOG_PACK_ID = /^\w[\w.-]*$/
-// 자주 도는 읽기 명령 — 성공 줄을 적지 않는다(요청 목록은 몇 초마다 · 상태 · 바쁨은 주기 확인). 실패 원문(stderr)은 그대로 남는다
+// 자주 도는 읽기 명령 — 성공 줄을 적지 않는다(요청 목록은 몇 초마다 · 상태 · 바쁨은 주기 확인). 실패는 줄 · 원문 모두 남는다(부르는 쪽 core-runner)
 const QUIET_COMMANDS = ['version', 'request list', 'pack list', 'pack status', 'pack busy', 'pack board-token', 'server hosts']
 // 둘째 낱말은 하위 명령이 있는 묶음 뒤에서만 — 다른 명령의 첫 인자는 값일 수 있다
 const LOG_GROUPS = ['pack', 'repo', 'server', 'request']

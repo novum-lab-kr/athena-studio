@@ -392,8 +392,8 @@ export function createCoreRunner({ app, shell, changelog, changelogVersions, say
         settled = true
         clearTimeout(timer)
         clearInterval(timer)
-        // 성공도 한 줄(시각 · 명령 이름 · 팩 id · 종료 코드 · 걸린 시간 — 자주 도는 읽기 명령만 빼고) · 원문(stderr)이 있으면 그 아래에
-        const line = packModel.packLogged(argv) ? `\n${packModel.packLogLine({ at: new Date().toISOString(), argv, packId: packModel.packLogPackId(argv) || bodyPackId(dir), exit, result, ms: Date.now() - startedAt })}\n` : ''
+        // 성공도 한 줄(시각 · 명령 이름 · 팩 id · 종료 코드 · 걸린 시간 — 자주 도는 읽기 명령의 성공만 빼고 · 실패는 늘) · 원문(stderr)이 있으면 그 아래에
+        const line = result.ok !== true || packModel.packLogged(argv) ? `\n${packModel.packLogLine({ at: new Date().toISOString(), argv, packId: packModel.packLogPackId(argv) || bodyPackId(dir), exit, result, ms: Date.now() - startedAt })}\n` : ''
         const detail = errors.trim() ? `\n── ${new Date().toISOString()} ${argv.slice(0, 2).join(' ')}\n${errors.slice(-20000)}` : ''
         if (line || detail) fs.mkdir(path.dirname(packLogFile()), { recursive: true }, () => fs.appendFile(packLogFile(), line + detail, () => {}))
         resolve(result)
