@@ -572,6 +572,13 @@ test('숨은 탭에 delegate 고르기로 8번 덧붙여도 데몬 크기가 실
     // 앱이 그리는 탭은 건드리지 않는다(앱이 실제 칸 크기를 알린다)
     const shown = (await listed()).find((pane) => pane.id === athena.pane)
     assert.deepEqual([shown.cols, shown.rows], [181, 67])
+    // 창이 줄어 보이는 탭 크기를 알리면 숨은 탭 pane 도 바로 그 폭으로 — 목록에 옛 폭이 남으면 고르기가 실제로는 좁은 pane 을 자른다
+    await app.call('tab size', { tab: athena.tab, cols: 80, rows: 67 })
+    const narrow = layout.computeRects(tree, { x: 0, y: 0, width: 80, height: 67 }, 1)
+    for (const pane of (await listed()).filter((entry) => entry.tab_id === tab)) {
+      assert.deepEqual([pane.cols, pane.rows], [Math.max(2, narrow[pane.id].width), Math.max(2, narrow[pane.id].height)], `${pane.id} 창이 준 뒤 크기`)
+    }
+    assert.equal(pickSplit((await listed()).filter((pane) => pane.tab_id === tab)), null, '폭 40칸 미만이 되는 자르기는 없다')
     app.close()
   } finally {
     try {

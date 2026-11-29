@@ -616,7 +616,13 @@ export class Daemon {
     const tab = this.tabOf(tabId)
     if (!(cols > 1 && rows > 1)) return undefined
     const body = this.workspaceBody(tab.workspaceId)
-    for (const entry of this.tabs) if (entry === tab || this.workspaceBody(entry.workspaceId) === body) entry.size = { cols, rows }
+    for (const entry of this.tabs) {
+      if (entry !== tab && this.workspaceBody(entry.workspaceId) !== body) continue
+      const changed = entry.size.cols !== cols || entry.size.rows !== rows
+      entry.size = { cols, rows }
+      // 숨은 탭 pane 도 바로 새 크기로(창이 줄었는데 pane 목록에 옛 폭이 남으면 delegate 고르기가 실제로는 좁은 pane 을 자른다) — 보이는 탭은 fitTab 이 건너뛴다
+      if (changed && entry.tree) this.fitTab(entry)
+    }
     return undefined
   }
 
