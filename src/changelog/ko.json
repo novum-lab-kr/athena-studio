@@ -296,5 +296,6 @@
   "Fix the dev app core update stopping after a branch is squash-merged — bundles merged commits only": "브랜치를 squash 머지한 뒤 개발 앱 코어 업데이트가 멈추던 것 수정 — 머지된 커밋만 번들에 담음",
   "Fix server reboot and env dump commands running unconfirmed — systemctl isolate reboot.target, set": "서버 재부팅 · 환경 변수 출력 명령이 확인 없이 돌던 것 수정",
   "Fix PR auto review not re-running after deleting the plan's Auto review line": "계획서 Auto review 줄을 지워도 자동 리뷰가 다시 안 돌던 것 수정",
-  "Fix PR · merge setting changes leaving no trace — recorded in the event log": "PR · 머지 설정이 흔적 없이 바뀌던 것 수정 — 사건 기록에 남김"
+  "Fix PR · merge setting changes leaving no trace — recorded in the event log": "PR · 머지 설정이 흔적 없이 바뀌던 것 수정 — 사건 기록에 남김",
+  "Fix successful pack commands missing from pack.log — command, pack, exit code, duration": "성공한 팩 명령이 pack.log 에 안 남던 것 수정 — 명령 · 팩 · 종료 코드 · 시간"
 }

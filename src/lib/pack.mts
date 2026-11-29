@@ -236,6 +236,35 @@ export function coreTooOld(argv: string[] | null | undefined, versionResult: Pac
   return Boolean(needed) && !capabilities.includes(needed)
 }
 
+// ── pack.log 한 줄 — 앱이 부른 코어 명령(성공 · 실패 모두) ─────────────
+// 인자에는 주소 · 경로 · 이름처럼 비밀값이 섞일 수 있어 명령 이름(앞 두 낱말 중 이름 모양인 것)과 팩 id 만 적는다
+const LOG_WORD = /^[a-z][a-z0-9-]*$/
+const LOG_PACK_ID = /^\w[\w.-]*$/
+// 자주 도는 읽기 명령 — 성공 줄을 적지 않는다(요청 목록은 몇 초마다 · 상태 · 바쁨은 주기 확인). 실패는 줄 · 원문 모두 남는다(부르는 쪽 core-runner)
+const QUIET_COMMANDS = ['version', 'request list', 'pack list', 'pack status', 'pack busy', 'pack board-token', 'server hosts']
+// 둘째 낱말은 하위 명령이 있는 묶음 뒤에서만 — 다른 명령의 첫 인자는 값일 수 있다
+const LOG_GROUPS = ['pack', 'repo', 'server', 'request']
+export function packLogCommand(argv: string[]): string {
+  const words = LOG_GROUPS.includes(argv[0] ?? '') ? argv.slice(0, 2) : argv.slice(0, 1)
+  return words.filter((word) => LOG_WORD.test(word)).join(' ') || '-'
+}
+export function packLogged(argv: string[]): boolean {
+  if (argv[0] === 'pack' && argv[1] === 'restore-work' && argv.includes('--dry-run')) return false
+  return !QUIET_COMMANDS.includes(packLogCommand(argv))
+}
+// 인자로 팩을 고른 명령의 팩 id — `--id <id>` · pack open · delete 의 첫 인자. 없으면 null(부르는 쪽이 본체의 팩으로)
+export function packLogPackId(argv: string[]): string | null {
+  const flag = argv.indexOf('--id')
+  let picked = flag >= 0 ? argv[flag + 1] : undefined
+  if (flag < 0 && argv[0] === 'pack' && (argv[1] === 'open' || argv[1] === 'delete')) picked = argv[2]
+  return picked && LOG_PACK_ID.test(picked) ? picked : null
+}
+export function packLogLine({ at, argv, packId, exit, result, ms }: { at: string; argv: string[]; packId: string | null; exit: number | string | null; result: PackResult; ms: number }): string {
+  const error = typeof result.error === 'string' && LOG_WORD.test(result.error) ? result.error : 'failed'
+  const outcome = result.ok === true ? 'ok' : `error=${error}`
+  return `── ${at} ${packLogCommand(argv)} ${packId && LOG_PACK_ID.test(packId) ? packId : '-'} exit=${exit ?? '-'} ${outcome} ${Math.round(ms)}ms`
+}
+
 // 화면에 보일 팩 이름 — 표시 이름(pack set-name) → 이름 → id
 export function packLabel(pack: { displayName?: unknown; name?: unknown; id?: unknown } | null | undefined): unknown {
   return (pack && (pack.displayName || pack.name || pack.id)) || ''
