@@ -42,6 +42,11 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.75 (v0.75.0 – · Nov 30, 2026)
+
+### Improved
+- Improve finished agent pane auto-close per pane — closes once its own branch PRs are merged
+
 ## 0.74 (v0.74.0 – · Nov 29, 2026)
 
 ### New

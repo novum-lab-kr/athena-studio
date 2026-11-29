@@ -65,7 +65,7 @@ import { codexMemorySources } from './codex-memory.mjs'
 import { createGithubIssueWatch, GITHUB_ISSUES_EVERY_MS, watchedRepos } from './github-issues.mjs'
 import { frontValue } from '../lib/front-value.mjs'
 import { cleanupWorktree, withCleanupLine, worktreePathsOf } from './worktree-cleanup.mjs'
-import { CLOSE_AFTER_MS, closeBlock, createCloseTimer, hasDraft } from './pane-close.mjs'
+import { branchFinished, CLOSE_AFTER_MS, closeBlock, createCloseTimer, hasDraft, openStepsFor, paneIdle, prBranchesOf } from './pane-close.mjs'
 import { languageOf, readDictionaries, translate } from './i18n.mjs'
 import { autoDoneDone, autoReopenedFor, clearReopened, needsAutoReopen, reopenLines, boardPaneOf, boundPaneIds, checkpointOf, DONE_KEEP_DAYS, field, followUpDue, followUpIssue, hasOpenSteps, issueLinksOf, nextPaneWatch, plain, TEMPLATE_PLACEHOLDER_LINES, planFiles, planRefs, progressOf, PROTECTED_BRANCH, readPaneSessions, statusOf } from './plan-bind.mjs'
 
@@ -465,7 +465,7 @@ const autoDonePlans = async (plans, panesAvailable) => {
 }
 
 // ── 끝난 에이전트 pane 자동 닫기(pane-close.mjs · 2026-11-12 사용자 요청) ──
-// 묶인 계획서가 모두 끝나고(planFinished) 쉬는 상태가 CLOSE_AFTER_MS 이어지면 scripts/screen pane close 로 닫는다(pane 안 프로그램을 끄지 않는다).
+// 묶인 계획서가 모두 끝나고(planFinished — 안 끝난 계획서는 그 pane 자기 브랜치 몫이 끝났으면 끝난 것으로 · paneBranchDone) 쉬는 상태가 CLOSE_AFTER_MS 이어지면 scripts/screen pane close 로 닫는다(pane 안 프로그램을 끄지 않는다).
 // 닫히면 다음 수집에 자동 완료 → 보관 · 워크트리 정리가 이어진다. 닫은 것은 묶인 계획서 Checkpoint 의 `- Pane closed:` 줄에만 적는다 — 아테나 pane 에는 넣지 않는다(할 일 없는 알림 · 2026-11-26)
 const closeAfterEnv = Number(process.env.ATHENA_BOARD_PANE_CLOSE_MS)
 const closeTimer = createCloseTimer(process.env.ATHENA_BOARD_PANE_CLOSE_MS && closeAfterEnv >= 0 ? closeAfterEnv : CLOSE_AFTER_MS)
@@ -496,6 +496,32 @@ const gitDirty = (dir) =>
       resolve(Boolean(stdout.trim()))
     })
   })
+// git 한 줄 출력 — 실패하면 ''
+const gitLine = (dir, args) =>
+  new Promise((resolve) => {
+    execFile('git', ['-C', dir, ...args], { encoding: 'utf8', timeout: 5000 }, (error, stdout) => resolve(error ? '' : String(stdout).trim()))
+  })
+// pane 작업 자리 — cwd · foreground_cwd 의 워크트리 맨 위 폴더 · 브랜치. 폴더가 없거나 · git 이 아니거나 · 떨어진 HEAD 거나 · 둘이 다른 브랜치면 모르니 null
+const paneWorktree = async (raw) => {
+  const dirs = [...new Set([raw.foreground_cwd, raw.cwd].filter(Boolean))]
+  if (!dirs.length || !dirs.every((dir) => existsSync(dir))) return null
+  const seen = await Promise.all(dirs.map(async (dir) => ({ top: await gitLine(dir, ['rev-parse', '--show-toplevel']), branch: await gitLine(dir, ['symbolic-ref', '--short', '-q', 'HEAD']) })))
+  if (seen.some((item) => !item.top || !item.branch) || new Set(seen.map((item) => item.branch)).size !== 1) return null
+  return { branch: seen[0].branch, tops: [...new Set(seen.map((item) => item.top))] }
+}
+// 안 끝난 계획서 중 이 pane 자기 브랜치 몫이 모두 끝났나(pane-close.mjs branchFinished) — 진행 중 · 리뷰 계획서만.
+// PR 상태(prInfo 캐시)를 먼저 보고 머지된 PR 이 없으면 git 을 읽지 않는다. 끝났으면 그 브랜치 · 워크트리 · 아니면 null
+const paneBranchDone = async (open, raw) => {
+  if (!open.every((plan) => plan.status === 'in_progress' || plan.status === 'ready_for_review')) return null
+  const prsOf = await Promise.all(open.map((plan) => Promise.all(prBranchesOf(plan.pr, ORG).map(async (entry) => ({ branch: entry.branch, state: (await prInfo(...entry.link.split('#'))).state })))))
+  if (!prsOf.every((prs) => prs.some((pr) => pr.branch && pr.state === 'MERGED'))) return null
+  const worktree = await paneWorktree(raw)
+  if (!worktree) return null
+  const refs = [worktree.branch, ...worktree.tops, ...worktree.tops.map((top) => basename(top))]
+  const done = open.every((plan, index) =>
+    branchFinished({ branch: worktree.branch, prs: prsOf[index], openSteps: openStepsFor(section(checkpointOf(readText(join(ROOT, plan.id)) || ''), 'Progress'), refs) }))
+  return done ? worktree : null
+}
 // 닫기 직전 다시 보기 — pane 목록 · 화면을 새로 읽어 앞이 쉬는지 · 보고 있지 않은지 · 선택 창 · 입력칸 초안을 다시 판정한다.
 // '' 이면 닫아도 된다 · 그 밖에는 막는 까닭(목록을 못 읽으면 'unread')
 const recheckPane = async (paneId) => {
@@ -515,14 +541,20 @@ const closeFinishedPanes = async (plans, rawPanes) => {
   let requests = null
   for (const [paneId, bound] of byPane) {
     const raw = rawPanes.find((pane) => pane.id === paneId)
-    const plansDone = bound.every((plan) => finished.get(plan.id))
+    let plansDone = bound.every((plan) => finished.get(plan.id))
+    // 계획서 전체가 안 끝났으면 자기 브랜치 몫으로 — 쉬고 · 안 보는 pane 만(git 을 덜 읽게)
+    const open = bound.filter((plan) => !finished.get(plan.id))
+    const own = !plansDone && raw && paneIdle(raw) && !raw.focused ? await paneBranchDone(open, raw) : null
+    if (own) plansDone = true
     // 싼 판정부터 — 끝나지 않았거나 일하는 pane 은 화면 · git · 요청을 읽지 않는다
     let block = closeBlock({ raw, plansDone, menu: false, draft: false, request: false, dirty: false })
     if (!block) {
       if (requests === null) {
         try { requests = listRequests(ROOT).requests } catch { requests = undefined }
       }
-      const dirs = [raw.foreground_cwd, raw.cwd, ...bound.flatMap((plan) => worktreePathsOf(plan.workRefs || ''))].filter(Boolean)
+      // 자기 브랜치 몫으로 본 계획서는 이 pane 을 적은 Work ref 줄의 워크트리만 — 같은 계획서의 다른 pane 워크트리(일하는 중)는 이 pane 의 미커밋이 아니다
+      const refsOf = (plan) => (own && open.includes(plan) ? (plan.workRefs || '').split('\n').filter((line) => new RegExp(`\\bpane ${paneId}\\b`).test(line)).join('\n') : plan.workRefs || '')
+      const dirs = [raw.foreground_cwd, raw.cwd, ...bound.flatMap((plan) => worktreePathsOf(refsOf(plan)))].filter(Boolean)
       const text = await screenText(['pane', 'read', paneId, '--lines', '40'])
       block = closeBlock({
         raw,
@@ -548,8 +580,8 @@ const closeFinishedPanes = async (plans, rawPanes) => {
     closeTimer.forget(paneId)
     for (const plan of plans) plan.agents = plan.agents.filter((id) => id !== paneId)
     const ids = bound.map((plan) => plan.id).join(' · ')
-    console.log(`🚪 끝난 pane 닫음 ${paneId} — ${ids}`)
-    const closedLine = `- Pane closed: ${paneId} — 맡은 일이 끝남(${stamp()})`
+    console.log(`🚪 끝난 pane 닫음 ${paneId} — ${ids}${own ? ` · 자기 브랜치 ${own.branch}` : ''}`)
+    const closedLine = own ? `- Pane closed: ${paneId} — 자기 브랜치 ${own.branch} PR 머지됨(${stamp()})` : `- Pane closed: ${paneId} — 맡은 일이 끝남(${stamp()})`
     for (const plan of bound) {
       try {
         updatePlan(join(ROOT, plan.id), (text) => (/^- Work ref:.*$/m.test(text) ? text.replace(/^(- Work ref:.*)$/m, `$1\n${closedLine}`) : text.replace(/^(- Status:.*)$/m, `$1\n${closedLine}`)))

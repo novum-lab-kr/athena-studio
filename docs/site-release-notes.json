@@ -1,4 +1,13 @@
 {
+  "0.75": [
+    {
+      "tag": "improved",
+      "en": "Improve finished agent pane auto-close per pane — closes once its own branch PRs are merged",
+      "ko": "끝난 pane 자동 닫기 pane 단위로 개선 — 자기 브랜치 PR 머지되면 그 pane 만",
+      "ja": "終わったペインの自動クローズをペイン単位に改善 — 自分のブランチの PR マージでそのペインだけ",
+      "zh": "改进已完成窗格按窗格自动关闭 — 自己分支的 PR 合并后只关闭该窗格"
+    }
+  ],
   "0.74": [
     {
       "tag": "new",
