@@ -241,7 +241,7 @@ echo '올리는 방식: 시험'
 echo 'p9  (reviewer — 계획서 plans/task/20261101-old.md · 탭 · cwd: /tmp)'
 echo '   결론 기다리기: scripts/review-wait.sh --plan plans/task/20261101-old.md --dir /tmp'
 `, { mode: 0o755 })
-  const token = (await (await fetch(`http://127.0.0.1:${port}/`)).text()).match(/const TOKEN = '([0-9a-f]+)'/)?.[1] ?? ''
+  const token = (await (await fetch(`http://127.0.0.1:${port}/`)).text()).match(/const TOKEN\s*=\s*'([0-9a-f]+)'/)?.[1] ?? ''
   const response = await fetch(`http://127.0.0.1:${port}/api/review`, {
     method: 'POST',
     headers: { origin: `http://127.0.0.1:${port}`, 'x-board-token': token, 'content-type': 'application/json' },
