@@ -629,7 +629,9 @@ export function createMobileRelay(deps: RelayDeps) {
     },
     pending: pendingView,
     peers: () => Object.keys(state.peers),
-    devices: (): PeerView[] => Object.entries(state.peers).map(([peer, record]) => ({ peer, label: record.label, online: sessions.has(peer), lastSeen: record.lastSeen })),
+    // direct — 지금 직접 길로 붙은 기기(lan.status().peers) · 직접 길이 붙으면 relay 세션을 쉬니(pauseSession) 그 기기도 붙은 것으로 센다
+    devices: (direct: readonly string[] = []): PeerView[] =>
+      Object.entries(state.peers).map(([peer, record]) => ({ peer, label: record.label, online: sessions.has(peer) || direct.includes(peer), lastSeen: record.lastSeen })),
     // 직접 길 — hello 의 고정 공개 열쇠가 허용한 기기 것인지(그 기기 id · 없으면 null)
     peerOfKey(publicKey: Uint8Array): string | null {
       for (const [peer, record] of Object.entries(state.peers)) {

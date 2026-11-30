@@ -31,6 +31,8 @@ export type Notice = { kind: string; title: string; body: string; target: { pane
 const koreanSay = i18n.translator(KOREAN, KOREAN)
 // 입력 대기(권한 질문 · 고르기 창)가 이만큼 이어져야 알린다 — 메뉴 막대가 4초마다 보니 두 번 잇달아 보여야 한다(잠깐 묻고 바로 넘어간 것은 빼고)
 export const WAIT_HOLD_MS = 3000
+// 조용한 끝 알림 — 기억하는 본 id 수(넘으면 오래된 것부터 잊는다)
+const DONE_SEEN_MAX = 500
 
 // pane 이름 — delegate 가 붙인 '🤖 에이전트 · 브랜치' 이름표가 있으면 그것, 없으면 agent
 export function agentName(pane: TrayPane): string {
@@ -285,7 +287,14 @@ export class Notifier {
     const list: (BoardDonePane | null | undefined)[] = panes
     const done = list.filter((pane): pane is BoardDonePane & { id: string; done: { id: string } } => Boolean(pane && typeof pane.id === 'string' && pane.done && typeof pane.done.id === 'string' && pane.done.id))
     const known = this.done
-    this.done = new Set(done.map((pane) => pane.done.id))
+    // 본 id 는 쌓아 둔다 — 목록에서 잠깐 빠졌다 돌아온 같은 알림을 다시 알리지 않는다(오래된 것부터 DONE_SEEN_MAX 개까지만)
+    const seen = new Set(known ?? [])
+    for (const pane of done) seen.add(pane.done.id)
+    for (const id of seen) {
+      if (seen.size <= DONE_SEEN_MAX) break
+      seen.delete(id)
+    }
+    this.done = seen
     if (known === null) return []
     return done
       .filter((pane) => !known.has(pane.done.id))

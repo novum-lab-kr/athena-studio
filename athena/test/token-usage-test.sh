@@ -46,8 +46,8 @@ write(join(proj, 'lead/s-lead.jsonl'), [
 write(join(proj, 'lead/s-lead2.jsonl'), [
   reply(body, 'L1', 20, usage(10, 100, 1000, 20), ['READ']),
   user(body, '[athena-studio-fe → 아테나] 끝 · p1l4 · 계획서 plans/task/a.md — 요약: x', 21, 'r1'),
-  // L7 — 답 끝 📝 줄 2(정정 · 전각 콜론 사실) · 코드 블록 안 예시 · 모르는 종류는 안 센다
-  reply(body, 'L7', 22, usage(0, 0, 0, 0), [], '끝냈습니다.\n```\n📝 결정: 예시\n```\n📝 정정: 금요일 배포 안 함\n  📝 사실： 태그가 다시 생김\n📝 아무거나: x'),
+  // L7 — 답 끝 📝 줄 2(정정 · 전각 콜론 사실) · 코드 블록 안 예시(네 백틱 펜스 안 ``` 줄 뒤 예시 포함) · 모르는 종류는 안 센다
+  reply(body, 'L7', 22, usage(0, 0, 0, 0), [], '끝냈습니다.\n```\n📝 결정: 예시\n```\n📝 정정: 금요일 배포 안 함\n  📝 사실： 태그가 다시 생김\n📝 아무거나: x\n````md\n```\n📝 결정: 네 백틱 속 예시\n```\n````'),
   // 예상 절감 — 쉬던 아테나를 깨운 끝 알림 r4 → L8 send-text(p2a1) → 확인 턴 L9 sleep · L10 내 pane 읽기 → L11 Read → L12 남의 pane(p9z1) 읽기
   user(body, '[athena-studio-fe → 아테나] 끝 · p3b1 · 계획서 plans/task/b.md', 22, 'r4'),
   reply(body, 'L8', 22, usage(0, 0, 0, 10), ["scripts/screen pane send-text p2a1 '[아테나 → fe] 고쳐' --enter"]),
@@ -114,5 +114,21 @@ check "합 · 비중" "r.savings.estimate === true && r.savings.weighted === Obj
 echo "▶ 출력"
 if printf '%s\n%s' "$JSON" "$TABLE" | grep -q 'SECRET-TEXT\|요약: x\|lead-log.mjs 사실\|고쳐\|금요일 배포'; then bad "대화 본문 · 명령 글이 출력에 나옴"; else ok "대화 본문 · 명령 글을 찍지 않음"; fi
 printf '%s' "$TABLE" | grep -q '^| 아테나 | 2 | 12 |' && printf '%s' "$TABLE" | grep -q '아테나가 받은 글 3건 · 그중 끝 알림 2건' && printf '%s' "$TABLE" | grep -q '답 끝 📝 줄로 남긴 리드 기록 2줄' && printf '%s' "$TABLE" | grep -q '덜 씀 — 추정' && printf '%s' "$TABLE" | grep -q '2만 자 넘는 범위 없는 Read — 아테나 0 · 작업자 1 · 리뷰어 0 · 기타 0회' && ok "표 줄" || bad "표 줄: $TABLE"
+# 쉬던 아테나를 깨운 끝 알림 바로 다음 턴이 lead-log 하나만이면 그 턴 비용은 끝 알림에만 센다(athena-studio#376)
+PROJ2="$TMP/projects2"; mkdir -p "$PROJ2/lead"
+node --input-type=module - "$STUDIO" "$PROJ2" <<'JS'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const [studio, proj] = process.argv.slice(2)
+const body = join(studio, 'bodies/b1')
+const ts = new Date('2026-11-20T12:00:00').toISOString()
+const rows = [
+  { type: 'user', cwd: body, uuid: 'r9', timestamp: ts, message: { role: 'user', content: '[athena-studio-fe → 아테나] 끝 · p4c1 · 계획서 plans/task/c.md' } },
+  { type: 'assistant', cwd: body, timestamp: ts, message: { id: 'LL', role: 'assistant', usage: { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 10 }, content: [{ type: 'tool_use', id: 'LL-0', name: 'Bash', input: { command: 'node scripts/lead-log.mjs 사실 "y"' } }] } },
+]
+writeFileSync(join(proj, 'lead/s-wake.jsonl'), rows.map((row) => JSON.stringify(row)).join('\n') + '\n')
+JS
+JSON2="$(node "$SRC/scripts/token-usage.mjs" --since 2026-11-19 --until 2026-11-22 --projects "$PROJ2" --studio "$STUDIO" --json)" || bad "깨운 뒤 lead-log --json 종료 코드"
+if node -e "const r = JSON.parse(process.argv[1]); const k = r.savings.kinds; process.exit(k.leadLogOnly.count === 0 && k.doneNotice.count === 1 && k.doneNotice.weighted === Math.round('[athena-studio-fe → 아테나] 끝 · p4c1 · 계획서 plans/task/c.md'.length * 0.5 * 0.1 * 1 + 50) ? 0 : 1)" "$JSON2"; then ok "깨운 끝 알림 다음 lead-log 만 한 턴은 끝 알림에만 한 번 센다"; else bad "깨운 끝 알림 다음 lead-log 턴 두 번 셈: $(node -e "console.log(JSON.stringify(JSON.parse(process.argv[1]).savings.kinds))" "$JSON2")"; fi
 node "$SRC/scripts/token-usage.mjs" --since 2026-11-22 --until 2026-11-19 --projects "$PROJ" >/dev/null 2>&1; [ $? -eq 2 ] && ok "기간이 거꾸로면 종료 2" || bad "기간 거꾸로 종료 코드"
 exit $FAIL

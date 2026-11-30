@@ -184,7 +184,7 @@ descendants() {
 # 개발 서버 명령인가 — 첫 낱말이 next·npm·pnpm·yarn·bun·npx·vite 이고, next 는 dev, 패키지 관리자는 낱말 dev(npm run dev · npm run start:dev · pnpm dev · pnpm --filter x dev), vite 는 build·optimize·preview 가 없을 때.
 # 그 밖의 서버형(아테나 결정 2026-11-03 — 코어 update 가 끝나지 않는 이 잠금 때문에 본체를 건너뛰지 않게): 맨 storybook dev · Athena Studio 개발 앱 node <…>/dev-app.js start.
 # Expo 개발 서버(Metro — 폰 시험 중 끝까지 자리를 쥐어 다른 명령이 막혔다 · 2026-11-14): expo start · npx/pnpx expo start,
-# 그리고 npm/pnpm/yarn/bun [run] start 중 지금 폴더 package.json 의 scripts.start 가 expo start 인 것(앞에 다른 옵션이 붙으면 폴더를 알 수 없어 넣지 않는다).
+# 그리고 npm/pnpm/yarn/bun [run] start 중 지금 폴더 package.json 의 scripts.start 가 expo start 인 것(앞에 다른 옵션이 붙거나 뒤에 실행 폴더 · 패키지를 바꾸는 옵션이 붙으면 폴더를 알 수 없어 넣지 않는다).
 # 그 밖의 npm start 처럼 이름만으로 끝나는 명령인지 알 수 없는 것은 넣지 않는다.
 # 모르면 개발 서버가 아니다(자리를 계속 쥔다 — 예전 그대로)
 # 지금 폴더 package.json 의 scripts.start 가 expo start 인가(node 가 없거나 못 읽으면 아니다)
@@ -192,6 +192,17 @@ start_script_is_expo() {
   local script
   script="$(node -e 'try { process.stdout.write(String(require(process.cwd() + "/package.json").scripts?.start ?? "")) } catch {}' 2>/dev/null)"
   printf '%s' "$script" | grep -Eq '^((npx|pnpx|bunx) +)?expo +start( |$)'
+}
+# 실행 폴더 · 패키지를 바꾸는 옵션이 있나(npm start --prefix ./server · pnpm start --filter x 등) — `--` 뒤는 스크립트 인자라 보지 않는다
+changes_package_dir() {
+  local word
+  for word in "$@"; do
+    case "$word" in
+      --) return 1 ;;
+      --prefix|--prefix=*|-C|--dir|--dir=*|--cwd|--cwd=*|--workspace|--workspace=*|-w|--workspaces|-ws|--filter|--filter=*|-F|--recursive|-r) return 0 ;;
+    esac
+  done
+  return 1
 }
 is_dev_server() {
   local first word has_dev=0 has_next=0 has_vite=0 has_other=0
@@ -202,7 +213,7 @@ is_dev_server() {
   case "$first" in npx|pnpx) [ "${2:-}" = expo ] && [ "${3:-}" = start ] && return 0 ;; esac
   case "$first" in
     npm|pnpm|yarn|bun)
-      if [ "${2:-}" = start ] || { [ "${2:-}" = run ] && [ "${3:-}" = start ]; }; then start_script_is_expo && return 0; fi ;;
+      if [ "${2:-}" = start ] || { [ "${2:-}" = run ] && [ "${3:-}" = start ]; }; then ! changes_package_dir "$@" && start_script_is_expo && return 0; fi ;;
   esac
   case "$first" in next|npm|pnpm|yarn|bun|npx|pnpx|vite) ;; *) return 1 ;; esac
   for word in "$@"; do

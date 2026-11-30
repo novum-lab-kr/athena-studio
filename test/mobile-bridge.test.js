@@ -2136,3 +2136,32 @@ test('lookSource — 사이드바 packRepos · serverList · 팩 이미지 경�
   })
   assert.deepEqual(await lookSource({ packState: {}, packRepos: async () => { throw new Error('x') }, serverList: async () => { throw new Error('y') } }), { repos: [], servers: [], packIcons: {} })
 })
+
+test('#339 머지 캐시는 기기 여럿이 같이 본다 — 읽는 중에 들여다본 기기 모두에게 알린다', async () => {
+  // 상세 캐시: A 가 읽기를 시작하고 B 가 읽는 중에 들여다봄 → 다 읽히면 둘 다
+  let release = () => {}
+  const gate = new Promise((resolve) => (release = () => resolve(undefined)))
+  const details = createMergeDetails({ athenaDir: () => '/b', run: async () => (await gate, '{"title":"t","headRefName":"b","baseRefName":"dev","additions":1,"deletions":2,"changedFiles":3}') })
+  const merges = [{ at: 'x', repo: 'web', pr: 1, branch: null }]
+  const told = { a: 0, b: 0 }
+  details.peek(merges, () => told.a++)
+  details.peek(merges, () => told.b++)
+  release()
+  await waitFor(() => told.a === 1 && told.b === 1, '상세 — 두 기기 모두')
+  // git 머지 캐시: 같은 방식
+  let logs = 0
+  let open = () => {}
+  const logGate = new Promise((resolve) => (open = () => resolve(undefined)))
+  const git = createGitMerges({ athenaDir: () => '/b', bases: async () => [{ repo: 'web', base: 'dev' }], run: async (_command, args) => {
+    if (args[0] === 'fetch') return ''
+    logs++
+    await logGate
+    return `${'a'.repeat(40)}\t${'b'.repeat(40)}\t2026-11-19T12:30:00Z\tMerge pull request #1 from x/y\n`
+  } })
+  const gitTold = { a: 0, b: 0 }
+  git.peek(() => gitTold.a++)
+  git.peek(() => gitTold.b++)
+  open()
+  await waitFor(() => gitTold.a >= 1 && gitTold.b >= 1, 'git — 두 기기 모두')
+  assert.ok(logs >= 1)
+})

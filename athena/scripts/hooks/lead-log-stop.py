@@ -29,7 +29,8 @@ ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 LEAD_LOG = ATHENA_DIR / 'scripts' / 'lead-log.mjs'
 # scripts/lead-log.mjs KINDS · scripts/token-usage.mjs REPLY_LOG 와 같은 꼴
 REPLY_LOG = re.compile(r'^\s*📝\s*(정정|실패|사실|결정)\s*[:：]\s*(\S.*?)\s*$')
-FENCE = re.compile(r'^\s*(```|~~~)')
+# 코드 펜스 — 여는 줄의 문자 · 길이를 기억하고, 같은 문자로 그 길이 이상이며 뒤에 글이 없는 줄에서만 닫는다(```` 안의 ``` 줄은 닫지 않는다)
+FENCE = re.compile(r'^\s*(`{3,}|~{3,})(.*)$')
 MARK_DIR = pathlib.Path(tempfile.gettempdir()) / 'athena-lead-log-stop'
 TAIL_BYTES = 2 * 1024 * 1024   # 대화 기록은 수백 MB 까지 커서 끝부분만 읽는다
 SESSION_ID = re.compile(r'^[0-9A-Za-z-]{8,64}$')
@@ -38,12 +39,15 @@ SESSION_ID = re.compile(r'^[0-9A-Za-z-]{8,64}$')
 def reply_logs(reply: str) -> list:
     """답에서 적을 (종류, 글) — 코드 블록 밖의 📝 줄만"""
     found = []
-    fenced = False
+    fence = ''   # 열린 코드 펜스(빈 글이면 밖)
     for line in reply.splitlines():
-        if FENCE.match(line):
-            fenced = not fenced
+        match = FENCE.match(line)
+        if fence:
+            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) and not match.group(2).strip():
+                fence = ''
             continue
-        if fenced:
+        if match:
+            fence = match.group(1)
             continue
         match = REPLY_LOG.match(line)
         if match:

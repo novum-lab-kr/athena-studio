@@ -284,6 +284,9 @@ set -- a b
 export X=1
 declare -p HOME
 declare -F
+declare -pf
+declare -pF
+typeset -fp
 LIST
 allow deny "$(printf 'ls\nreboot')"
 

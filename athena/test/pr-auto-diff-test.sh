@@ -114,7 +114,7 @@ const prompt = buildPrompt({ repo: 'syung', number: '23', pr, planFile: 'plans/t
 const overPrompt = buildPrompt({ repo: 'syung', number: '23', pr, planFile: 'plans/task/x.md', planText: '계획', packed: over })
 const onlyGen = buildPrompt({ repo: 'syung', number: '23', pr, planFile: 'p', planText: '', packed: packDiff(busKm, { limit: LIMIT }) })
 group('buildPrompt — PR 대상 브랜치는 지적 안 함(#328) · 생성물 목록 절 · 넘치면 \'길어서 일부만\' · 코드 변경 없음 표시', [
-  ['프롬프트 — PR 대상 브랜치(dev · 레포 규칙의 prBase 와 다름)는 올린 사람이 정한 것 · 지적하지 않는다고 알린다(#328)', prompt.includes('→ dev —') && prompt.includes('PR 대상 브랜치') && prompt.includes('올린 사람이 정한 것'), prompt.slice(0, 2500)],
+  ['프롬프트 — PR 대상 브랜치(dev · 레포 규칙의 prBase 와 다름)는 올린 사람이 정한 것 · 지적하지 않는다고 알린다(#328)', prompt.includes('→ dev —') && prompt.includes('PR 대상 브랜치') && prompt.includes('올린 사람이 정한 것') && prompt.includes('규칙 위반으로 보지 않고 지적하지 않는다'), prompt.slice(0, 2500)],
   ['프롬프트 — 코드 diff · "리뷰에 넣지 못한 것" 절에 생성물 목록 · 생성물 본문 없음', prompt.includes('src/fare.mjs') && prompt.includes('## 리뷰에 넣지 못한 것') && prompt.includes('bus_km.json` · +1/−0줄 · 생성물이라 생략') && !prompt.includes('100100') && !prompt.includes('길어서 일부만'), prompt.slice(-1500)],
   ['프롬프트 — 넘치면 제목에 "길어서 일부만" · 잘린 파일 목록', overPrompt.includes('길어서 일부만') && overPrompt.includes('⚠️ 길어서 다 넣지 못한 코드 파일')],
   ['프롬프트 — 생성물만 바뀌면 "(생성물 밖의 코드 변경 없음)" · 빈 diff 는 "(코드 변경 없음)" · 목록 절 없음', onlyGen.includes('(생성물 밖의 코드 변경 없음)') && buildPrompt({ repo: 's', number: '1', pr, planFile: 'p', planText: '', packed: packDiff('', { limit: LIMIT }) }).includes('(코드 변경 없음)') && !buildPrompt({ repo: 's', number: '1', pr, planFile: 'p', planText: '', packed: packDiff('', { limit: LIMIT }) }).includes('리뷰에 넣지 못한 것')]

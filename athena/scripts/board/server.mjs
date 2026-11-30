@@ -212,6 +212,8 @@ const readPlan = (path) => {
     // Issue 줄 — 이 계획서가 맡은 이슈들(여럿이면 이어 적는다 · issueLinksOf). issue 는 그 첫째(이어 갈 이슈 · 출처 표시)
     issues: issueLinksOf(plain(field(checkpoint, 'Issue'))),
     issue: issueLinksOf(plain(field(checkpoint, 'Issue')))[0] ?? '',
+    // 묶음 크기 — 보관해 archive/<폴더>/issue.md 로 바뀐 이슈도 센다(보관된 계획서에 남은 이슈가 묶음으로 계속 보이게 · followBundle)
+    bundleSize: issueLinksOf(plain(field(checkpoint, 'Issue'))).length + (plain(field(checkpoint, 'Issue')).match(/archive\/[^\s,·)`/]+\/issue\.md/g) ?? []).length,
     origin: planOrigin(path, text, plain(field(checkpoint, 'Agent')), plain(field(checkpoint, 'Issue'))),
     updated: plain(field(checkpoint, 'Updated')),
     handoff: handoffStateOf(checkpoint),
@@ -266,7 +268,7 @@ const ISSUE_COLUMN = { open: 'issue', planned: 'plan', in_progress: 'doing', don
 // 이슈 하나(옛 형식)는 그대로 — 현황판이 만드는 이어 갈 이슈(open + Issue 줄 하나)는 [작업 시작] 으로 계획서를 이어 간다
 const BUNDLED_ISSUE_STATUS = { planned: 'planned', in_progress: 'in_progress', blocked: 'in_progress', ready_for_review: 'in_progress', done: 'in_progress' }
 const followBundle = (issue, plan) => {
-  if (plan.issues.length < 2 || !plan.issues.includes(issue.id) || !['open', 'planned'].includes(issue.status)) return
+  if (plan.bundleSize < 2 || !plan.issues.includes(issue.id) || !['open', 'planned'].includes(issue.status)) return
   issue.status = BUNDLED_ISSUE_STATUS[plan.status] ?? issue.status
   issue.column = ISSUE_COLUMN[issue.status] ?? issue.column
 }

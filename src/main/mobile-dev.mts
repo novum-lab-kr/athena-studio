@@ -363,7 +363,7 @@ export function startMobileDev(deps: DevDeps) {
           return gitMerges()
         },
         mac: () => ({ name: deps.macName() }),
-        devices: () => relay.devices(),
+        devices: () => relay.devices(lan.status().peers),
         // 폰 푸시 공개 열쇠(push.key) — 그 기기 기록에(relay.json peers[].pushKey)
         pushKey: (publicKey) => relay.setPushKey(peer, publicKey),
         events: async () => {
@@ -500,7 +500,7 @@ export function startMobileDev(deps: DevDeps) {
       signingUntil: status.signedIn ? null : login.until(),
       connected: status.connected,
       name: displayName(status.name, status.account),
-      devices: relay.devices(),
+      devices: relay.devices(lan.status().peers),
       pending: relay.pending(),
       accountUrl: `${deps.options.base}/account`,
     }

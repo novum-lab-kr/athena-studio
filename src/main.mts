@@ -45,7 +45,7 @@ import type { ServerStatusReply } from './main/server-status.mts'
 import type { ServerEntry } from './lib/server-status.mts'
 import { SSH_ALIAS } from './lib/server-status.mts'
 import { installAgentMonitor } from './main/agent-monitor.mts'
-import { mobileLog, relayMissingNote } from './main/mobile-log.mts'
+import { mobileLog, quietStream, relayMissingNote } from './main/mobile-log.mts'
 import { installPaneWatch } from './main/pane-watch.mts'
 import { installCatchUp } from './main/catch-up.mts'
 import { setupTray } from './main/tray.mts'
@@ -63,6 +63,9 @@ import type { PackWindowCtx } from './main/pack-window.mts'
 import type { TrayCtx } from './main/tray.mts'
 
 // studio-home 은 JS · 사전은 JSON — 다른 src/main/*.mts 와 같은 require 캐시의 것을 쓴다
+// 앱을 켠 터미널이 닫힌 뒤 console.* 쓰기 실패(EIO)가 main 오류 창을 띄우지 않게 — 모바일 기록뿐 아니라 main 의 모든 console 쓰기(#297 과 같은 길)
+quietStream(process.stdout)
+quietStream(process.stderr)
 const require = createRequire(import.meta.url)
 const studioHome: typeof import('./lib/studio-home.js') = require('./lib/studio-home.js')
 type Dictionary = Record<string, string>

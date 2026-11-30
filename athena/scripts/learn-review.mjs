@@ -193,6 +193,11 @@ const transcriptRecord = (record) => {
     return error ? { type: 'user', message: { content: [{ type: 'tool_result', is_error: true, content: error }] } } : {}
   }
   if (payload.type === 'function_call' || payload.type === 'custom_tool_call') {
+    // custom_tool_call(exec · apply_patch)은 인자가 JSON 이 아니라 input 글 하나(실측 exec 86건 모두 문자열) — 여러 줄이라 한 줄로 펴서
+    // Claude tool_use 의 command 와 같은 자리에 둔다(자르기는 condense 의 🔧 줄 규칙 그대로)
+    if (payload.type === 'custom_tool_call' && typeof payload.input === 'string') {
+      return { type: 'assistant', message: { content: [{ type: 'tool_use', name: payload.name ?? 'tool', input: { command: payload.input.replace(/\s+/g, ' ').trim() } }] } }
+    }
     let input = {}
     try { input = typeof payload.arguments === 'string' ? JSON.parse(payload.arguments) : payload.arguments ?? {} } catch { /* 깨진 인자는 생략 */ }
     return { type: 'assistant', message: { content: [{ type: 'tool_use', name: payload.name ?? 'tool', input: { command: input.cmd ?? input.command ?? input.title ?? '' } }] } }

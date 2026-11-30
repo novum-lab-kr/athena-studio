@@ -1,4 +1,6 @@
 {
+  "Fix simulator panel cut off when another window on the same device closes": "같은 기기를 보던 다른 창을 닫으면 시뮬레이터 칸이 끊기던 것 수정",
+  "Fix phone work list — shorter card lines, plain Board errors, merge updates on every phone": "폰 작업 목록 수정 — 카드 줄 짧게 · 쉬운 오류 문구 · 머지 갱신은 모든 폰에",
   "Fix Board plan lines garbled by `$` in branch or path names — pane ids matched as plain text": "브랜치 · 경로 이름의 `$` 로 현황판 계획서 줄이 깨지던 것 수정 — pane id 도 글자 그대로 비교",
   "Improve finished agent pane auto-close per pane — closes once its own branch PRs are merged": "끝난 pane 자동 닫기 pane 단위로 개선 — 자기 브랜치 PR 머지되면 그 pane 만",
   "Fix agent panes added to a repo workspace splitting only sideways — grid, at least 40 columns": "workspace 에 덧붙인 에이전트 pane 이 옆으로만 나뉘던 것 수정 — 바둑판 · 폭 40칸 이상",

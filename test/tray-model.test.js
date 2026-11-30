@@ -255,3 +255,12 @@ test('알림: 조용한 끝 알림 — 현황판 pane 의 done 을 새 id 만 �
   // 여러 건은 묶는다
   assert.equal(tray.bundle(notifier.updateDone([done('p1', 'd'), done('p2', 'e')]))[0].body, 'web-fe, web-fe')
 })
+
+test('알림: 조용한 끝 알림 — 목록에서 잠깐 빠졌다 돌아온 같은 id 는 다시 알리지 않는다', () => {
+  const notifier = new tray.Notifier()
+  const done = (id, noticeId) => ({ id, agent: 'web-fe', done: { id: noticeId, plan: 'plans/task/x.md', summary: '요약', at: 1 } })
+  assert.deepEqual(notifier.updateDone([]), [])
+  assert.equal(notifier.updateDone([done('p1', 'a')]).length, 1)
+  assert.deepEqual(notifier.updateDone([]), [])
+  assert.deepEqual(notifier.updateDone([done('p1', 'a')]), [])
+})

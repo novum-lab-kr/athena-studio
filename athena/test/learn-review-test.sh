@@ -96,7 +96,8 @@ const records = [
   {type:'response_item',payload:{type:'function_call',name:'exec_command',arguments:JSON.stringify({cmd:'node --check scripts/x.mjs'})}},
   {type:'response_item',payload:{type:'function_call_output',output:'결과 본문 금지'}},
   // 도구 결과 — 실제 rollout 의 세 가지 오류 모양 · 성공 결과(본문은 넣지 않는다)
-  {type:'response_item',payload:{type:'custom_tool_call',name:'exec',input:'await exec("x")'}},
+  {type:'response_item',payload:{type:'custom_tool_call',name:'exec',input:'const out = await exec("git status")\nreturn out'}},
+  {type:'response_item',payload:{type:'custom_tool_call',name:'exec',input:'await exec("'+'y'.repeat(300)+'CUT_SENTINEL")'}},
   {type:'response_item',payload:{type:'custom_tool_call_output',output:[{type:'input_text',text:'Script failed\nWall time 0.4 seconds\nOutput:\n\nScript error:\nCommand blocked by PreToolUse hook: SCRIPT_ERROR_SENTINEL\n두 번째 줄 금지'}]}},
   {type:'response_item',payload:{type:'custom_tool_call_output',output:[{type:'input_text',text:'Script completed\nWall time 1.5 seconds\nOutput:\n\n'+JSON.stringify({chunk_id:'a1',wall_time_seconds:0,exit_code:1,original_token_count:3,output:'EXIT_ERROR_SENTINEL\n자세한 줄 금지\n'})}]}},
   {type:'response_item',payload:{type:'custom_tool_call_output',output:[{type:'input_text',text:'Script completed\nWall time 1 seconds\nOutput:\n\n'+JSON.stringify({chunk_id:'a2',wall_time_seconds:0,exit_code:0,original_token_count:3,output:'SUCCESS_SENTINEL'})}]}},
@@ -110,6 +111,9 @@ assert.ok(!(await findTranscripts('plans/task/other.md')).includes(file))
 const text = await condense(file)
 assert.ok(text.includes('👤 '+header) && text.includes('🤖 결과 확인'))
 assert.ok(text.includes('🔧 exec_command: node --check'))
+// #15 — custom_tool_call(exec) 의 input 도 🔧 줄에(한 줄로 · Claude tool_use 와 같은 200자 자르기)
+assert.ok(text.includes('🔧 exec: const out = await exec("git status") return out'), text)
+assert.ok(text.includes('🔧 exec: await exec("yyy') && !text.includes('CUT_SENTINEL'), text)
 assert.ok(!text.includes('중복 금지') && !text.includes('결과 본문 금지'))
 // Codex 가 넣은 지시 · 환경 문맥은 사용자 말이 아니다
 assert.ok(!text.includes('AGENTS_BODY_SENTINEL') && !text.includes('<environment_context>') && !text.includes('AGENTS.md instructions'), text)

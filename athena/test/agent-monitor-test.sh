@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
     broken = write(codex / "rollout-broken.jsonl", "{unfinished")
     claude_pane = write(claude / "tmp-packs-demo-worktrees-shop-fix-x/a.jsonl", json.dumps({"cwd": cwd, "gitBranch": "fix/claude"})+"\n")
     claude_sub = write(claude / "project/session/subagents/agent-a.jsonl", "")
-    with patch.object(m, "active_agent_cwds", return_value=[ordinary, str(body)], create=True), patch.object(m, "__file__", str(body / "scripts/agent-monitor.py")), patch.object(m.os.path, "expanduser", side_effect=lambda p: str(root / p.removeprefix("~/"))), patch.object(m.time, "time", return_value=now):
+    with patch.dict(m.os.environ, {"CODEX_HOME": ""}), patch.object(m, "active_agent_cwds", return_value=[ordinary, str(body)], create=True), patch.object(m, "__file__", str(body / "scripts/agent-monitor.py")), patch.object(m.os.path, "expanduser", side_effect=lambda p: str(root / p.removeprefix("~/"))), patch.object(m.time, "time", return_value=now):
         found = dict(m.find_recent(120))
     check("Codex 워크트리 세션 탐색", found.get(active) is True)
     check("옛 .worktrees 경로 탐색", found.get(legacy) is True)
@@ -60,6 +60,20 @@ with tempfile.TemporaryDirectory() as tmp:
     check("Claude pane·서브에이전트 탐색 유지", found.get(claude_pane) is True and found.get(claude_sub) is False)
     check("Python — 일반 pane 포함·다른 팩 포함", plain in found and other in found)
     check("Python — 본체/일반 pane/다른 팩의 Claude·Codex 실제 탐색 일치", all((codex_path in found) == (claude_path in found) for codex_path, claude_path in pairs))
+    # 앱 모니터와 같은 규칙 — CODEX_HOME · 최근 날짜 폴더 · 하위 에이전트
+    today = m.datetime.date.fromtimestamp(now)
+    home = root / "codex-home"
+    recent_dir = home / f"sessions/{today.year}/{today.month:02d}/{today.day:02d}"
+    in_home = write(recent_dir / "rollout-home.jsonl", meta)
+    child = write(recent_dir / "rollout-child.jsonl", row("session_meta", {"cwd": cwd, "parent_thread_id": "t-1", "agent_nickname": "Darwin"}))
+    stale_dir = write(home / "sessions/2026/11/03/rollout-long.jsonl", meta)
+    with patch.dict(m.os.environ, {"CODEX_HOME": str(home)}), patch.object(m, "active_agent_cwds", return_value=[], create=True), patch.object(m, "__file__", str(body / "scripts/agent-monitor.py")), patch.object(m.os.path, "expanduser", side_effect=lambda p: str(root / p.removeprefix("~/"))), patch.object(m.time, "time", return_value=now):
+        full_scan = dict(m.find_recent(120))
+        quick_scan = dict(m.find_recent(120, False))
+    check("CODEX_HOME/sessions 를 본다(~/.codex 는 안 봄)", in_home in full_scan and active not in full_scan)
+    check("Codex 하위 에이전트는 pane 세션이 아닌 줄", full_scan.get(child) is False and full_scan.get(in_home) is True)
+    check("빠른 스캔은 최근 날짜 폴더만 · 전체 스캔은 옛 날짜 폴더도", in_home in quick_scan and stale_dir not in quick_scan and stale_dir in full_scan)
+    check("Codex 하위 에이전트 라벨은 agent_nickname", m.Tail(child, 0, False).label == "Darwin" and m.Tail(claude_sub, 0, False).label is None)
     check("Codex 레포·브랜치 라벨", m.pane_label(active) == "shop·fix/monitor")
     check("Claude 라벨 유지", m.pane_label(claude_pane) == "shop·fix/claude")
     t = m.Tail(active, 0, True)

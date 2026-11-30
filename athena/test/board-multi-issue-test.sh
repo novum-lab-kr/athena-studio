@@ -124,7 +124,9 @@ const main = async () => {
   const log = read(join(tmp, 'server.log'))
   check('끝난 계획서 보관 · 끝난 첫 이슈를 같이 묶음', existsSync(join(ARCHIVED, 'plan.md')) && /^title: 20261110-demo-e1$/m.test(read(join(ARCHIVED, 'issue.md'))), log)
   const archivedPlan = read(join(ARCHIVED, 'plan.md'))
-  check('보관한 계획서 Issue 줄 — 묶은 이슈는 보관 자리 · 나머지는 그대로', /^- Issue: archive\/20261110-archive\/issue\.md, issues\/20261110-demo-e2\.md issues\/20261110-demo-e3\.md$/m.test(archivedPlan), archivedPlan)
+  // e3 는 다음 주기에 따로 보관된다 — 그때 보관된 계획서 Issue: 의 e3 경로도 새 자리로(지운 issues/ 경로가 남지 않게 · athena-studio#279)
+  check('보관한 계획서 Issue 줄 — 묶은 이슈 · 따로 보관된 이슈는 보관 자리 · 남은 이슈는 그대로', /^- Issue: archive\/20261110-archive\/issue\.md, issues\/20261110-demo-e2\.md archive\/20261110-demo-e3\/issue\.md$/m.test(archivedPlan), archivedPlan)
+  check('보관된 계획서 Issue: 의 경로가 모두 있는 파일', (archivedPlan.match(/^- Issue: (.*)$/m)?.[1] ?? '').split(/[,\s]+/).filter(Boolean).every((rel) => existsSync(join(core, rel))), archivedPlan)
   const e2 = read(join(core, 'issues/20261110-demo-e2.md'))
   check('안 끝난 묶인 이슈는 남고 plan: 이 보관 자리로', /^plan: archive\/20261110-archive\/plan\.md$/m.test(e2), e2)
   // 완료 판정은 수집 앞쪽(보관 전)에 하니 보관 뒤 주기의 것을 본다

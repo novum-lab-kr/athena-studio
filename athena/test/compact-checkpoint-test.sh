@@ -366,6 +366,14 @@ check("📝 줄마다 lead-log.mjs 와 같은 형식으로 적는다 — 쓴 창
       and re.search(r"^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} <px4> \[결정\] 배포는 금요일에 하지 않는다", added[0]) is not None
       and added[1].endswith("<px4> [사실] release-version.js 가 태그를 다시 만든다") and secret not in log.read_text()
       and "코드 블록 속" not in log.read_text() and "모르는 종류" not in log.read_text(), f"{code} {out} {added}")
+# 네 백틱 펜스 안의 ``` 줄은 블록을 닫지 않는다 — 그 뒤 예시 📝 줄도 빼고, 같은 문자 · 길이 이상인 줄에서만 닫는다(athena-studio#383)
+before_fence = len(log_lines())
+fenced = "예시:\n````md\n```\n📝 결정: 네 백틱 속 예시\n```\n```` \n📝 결정: 펜스 뒤 진짜 줄\n~~~\n📝 결정: 물결 속 예시\n```\n~~~~\n"
+code_f, out_f = stop_hook({"session_id": "stop-session-fence", "last_assistant_message": fenced})
+fence_added = log_lines()[before_fence:]
+check("여는 펜스의 문자 · 길이를 기억해 닫는다(```` 안 ``` · ~~~ 안 ``` 는 닫지 않음)",
+      code_f == 0 and len(fence_added) == 1 and fence_added[0].endswith("[결정] 펜스 뒤 진짜 줄"), f"{code_f} {out_f} {fence_added}")
+lines = log_lines()
 code, out = stop_hook({"session_id": "stop-session-1", "last_assistant_message": answer})
 check("같은 답으로 다시 끝나도 두 번 적지 않는다", code == 0 and len(log_lines()) == len(lines), log_lines()[len(lines):])
 code, out = stop_hook({"session_id": "stop-session-2", "last_assistant_message": "📝 결정: 위임 에이전트 답"}, env_extra={"ATHENA_AGENT": "fe"})

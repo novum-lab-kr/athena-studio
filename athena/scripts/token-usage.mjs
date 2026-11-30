@@ -106,14 +106,19 @@ const textOf = (content) => {
 
 // 답 끝 📝 줄(리드 기록 — scripts/hooks/lead-log-stop.py 가 차례 끝에 lead-log.mjs 로 적는다 · 같은 꼴). 코드 블록 안 줄은 예시라 세지 않는다
 const REPLY_LOG = /^\s*📝\s*(정정|실패|사실|결정)\s*[:：]\s*\S/
-const FENCE = /^\s*(```|~~~)/
+// 코드 펜스 — 여는 줄의 문자 · 길이를 기억하고, 같은 문자로 그 길이 이상이며 뒤에 글이 없는 줄에서만 닫는다(lead-log-stop.py 와 같은 규칙)
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/
 /** @param {string} text */
 const replyLogCount = (text) => {
-  let fenced = false
+  let fence = ''   // 열린 코드 펜스(빈 글이면 밖)
   let count = 0
   for (const line of text.split('\n')) {
-    if (FENCE.test(line)) fenced = !fenced
-    else if (!fenced && REPLY_LOG.test(line)) count += 1
+    const match = FENCE.exec(line)
+    const mark = match?.[1] ?? ''
+    if (fence) {
+      if (mark[0] === fence[0] && mark.length >= fence.length && !(match?.[2] ?? '').trim()) fence = ''
+    } else if (mark) fence = mark
+    else if (REPLY_LOG.test(line)) count += 1
   }
   return count
 }
@@ -293,6 +298,8 @@ const estimateSavings = (session, seen, saved) => {
     slot.weighted += weighted
   }
   let afterSend = false   // 바로 앞 턴들이 "보낸 턴 + 확인 턴" 줄이면 참
+  // 깨운 끝 알림이 비용을 이미 센 턴(응답 id) — 같은 턴을 다른 갈래(lead-log 만 한 턴 등)에서 다시 세지 않는다
+  const charged = new Set()
   timeline.forEach((moment, index) => {
     if (moment.kind === 'notice') {
       afterSend = false
@@ -301,7 +308,11 @@ const estimateSavings = (session, seen, saved) => {
       let weighted = moment.chars * NOTICE_TOKENS_PER_CHAR * WEIGHT.cacheRead * laterTurns[index]
       if (moment.waking) {
         const woken = turnAt(index + 1)
-        if (woken?.usage) weighted += weightOf(woken.usage)
+        const next = timeline[index + 1]
+        if (woken?.usage && next?.kind === 'turn' && !charged.has(next.id)) {
+          weighted += weightOf(woken.usage)
+          charged.add(next.id)
+        }
       }
       take('doneNotice', weighted)
       return
@@ -313,6 +324,10 @@ const estimateSavings = (session, seen, saved) => {
     const answer = answers.get(moment.id)
     if (!answer?.usage || seen.has(`t:${moment.id}`)) return
     seen.add(`t:${moment.id}`)
+    if (charged.has(moment.id)) {
+      afterSend = [...answer.tools.values()].some((tool) => tool.name === 'Bash' && SENT.test(tool.command))
+      return
+    }
     const command = soloBash(answer)
     const removed = weightOf(answer.usage) + growthAt(index) * WEIGHT.cacheRead * laterTurns[index]
     const kind = command === null ? null : bashKind(command)
