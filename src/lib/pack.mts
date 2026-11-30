@@ -265,6 +265,24 @@ export function packLogLine({ at, argv, packId, exit, result, ms }: { at: string
   return `── ${at} ${packLogCommand(argv)} ${packId && LOG_PACK_ID.test(packId) ? packId : '-'} exit=${exit ?? '-'} ${outcome} ${Math.round(ms)}ms`
 }
 
+// pack.log 에 덧붙이기 — 크기가 상한을 넘으면 먼저 `<파일>.1` 로 밀고(옛 .1 은 덮인다) 새 파일에 쓴다. 실패는 삼킨다(기록이 앱을 막지 않게).
+// 쓰는 곳이 여럿(팩 명령 · 코어 준비 · 따라잡기 · 요청 오류)이라 한 줄로 세운다 — 둘이 함께 크기를 보고 둘 다 밀면 방금 민 기록이 덮인다
+export const PACK_LOG_LIMIT = 5 * 1024 * 1024
+let packLogChain: Promise<void> = Promise.resolve()
+export function appendPackLog(file: string, text: string, limit = PACK_LOG_LIMIT): Promise<void> {
+  packLogChain = packLogChain.then(async () => {
+    try {
+      await fs.promises.mkdir(path.dirname(file), { recursive: true })
+      const size = await fs.promises.stat(file).then((stat) => stat.size, () => 0)
+      if (size >= limit) await fs.promises.rename(file, `${file}.1`)
+      await fs.promises.appendFile(file, text)
+    } catch {
+      // 기록 실패는 무시한다
+    }
+  })
+  return packLogChain
+}
+
 // 화면에 보일 팩 이름 — 표시 이름(pack set-name) → 이름 → id
 export function packLabel(pack: { displayName?: unknown; name?: unknown; id?: unknown } | null | undefined): unknown {
   return (pack && (pack.displayName || pack.name || pack.id)) || ''

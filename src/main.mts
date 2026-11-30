@@ -17,6 +17,7 @@ import * as tokenUsage from './lib/token-usage.mts'
 import * as i18n from './lib/i18n.mts'
 import os from 'node:os'
 import { oldPanesNotice } from './lib/open-panes.mts'
+import { appendPackLog } from './lib/pack.mts'
 import type { AppConfig } from './lib/core.mts'
 import { newMonitor, createMonitorLogs } from './main/monitor-logs.mts'
 import { createFiles, guarded } from './main/files.mts'
@@ -548,7 +549,7 @@ function createPackWindow(athenaDir: string | null, { welcome = false }: { welco
     setPackBoardPort: (port) => (packBoardPort = port),
     requestsState: () => requestsState,
     setRequestsState: (next) => (requestsState = next),
-    logRequestsError: (line) => fs.appendFile(packLogFile(), `\n── ${new Date().toISOString()} requests ${line}\n`, () => {}),
+    logRequestsError: (line) => void appendPackLog(packLogFile(), `\n── ${new Date().toISOString()} requests ${line}\n`),
   })
   const boardPortNow = ctx.boardPortNow
 

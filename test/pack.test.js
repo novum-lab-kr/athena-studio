@@ -357,3 +357,32 @@ test('scriptDetail — 본체 스크립트 실패 원문 · 비밀값 가리기 
   const long = pack.scriptDetail({ stderr: `${'가'.repeat(5000)}\n마지막 줄` })
   assert.ok(long.length <= 4002 && long.startsWith('…\n') && long.endsWith('마지막 줄'))
 })
+
+test('pack.log: 상한을 넘으면 .1 로 밀고 새 파일에 쓴다 · 동시에 써도 기록을 잃지 않는다', async () => {
+  const fs = require('node:fs')
+  const os = require('node:os')
+  const path = require('node:path')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-log-'))
+  const file = path.join(dir, 'sub', 'pack.log')
+  try {
+    // 폴더가 없어도 만든다
+    await pack.appendPackLog(file, 'a'.repeat(8), 10)
+    assert.equal(fs.readFileSync(file, 'utf8'), 'aaaaaaaa')
+    // 아직 상한 아래 — 이어 붙인다
+    await pack.appendPackLog(file, 'bb', 10)
+    assert.equal(fs.readFileSync(file, 'utf8'), 'aaaaaaaabb')
+    // 상한에 닿았다 — 밀고 새로
+    await pack.appendPackLog(file, 'cc', 10)
+    assert.equal(fs.readFileSync(`${file}.1`, 'utf8'), 'aaaaaaaabb')
+    assert.equal(fs.readFileSync(file, 'utf8'), 'cc')
+    // 한꺼번에 여럿 — 한 줄로 서서 밀기가 한 번만 일어나고 줄이 빠지지 않는다
+    fs.writeFileSync(file, 'x'.repeat(10))
+    await Promise.all(['1', '2', '3'].map((text) => pack.appendPackLog(file, text, 10)))
+    assert.equal(fs.readFileSync(`${file}.1`, 'utf8'), 'x'.repeat(10))
+    assert.equal(fs.readFileSync(file, 'utf8'), '123')
+    // 기본 상한은 5MB
+    assert.equal(pack.PACK_LOG_LIMIT, 5 * 1024 * 1024)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

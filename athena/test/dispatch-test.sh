@@ -282,8 +282,13 @@ elif a[:2] == ['pane','run']:
     agent_env = dict(env, ATHENA_AGENT='fe')
     result = subprocess.run(['bash', str(core/'scripts/delegate.sh'), 'reviewer', '리뷰', '--plan', 'plans/task/test.md', '--cwd', str(risky), '--here'], env=agent_env, cwd=core, capture_output=True, text=True)
     runs = [json.loads(line) for line in log.read_text().splitlines() if line.startswith('{')]
+    # security-reviewer 는 방금 띄운 reviewer pane(가짜 split 은 new-pane) 옆 — 부른 pane(self)이 아니다(다른 레포 칸에 뜬 보안 리뷰어 · 이슈 20261130)
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    splits = [call for call in calls if isinstance(call, list) and call[:2] == ['pane', 'split']]
     ok = result.returncode == 0 and 'unbound' not in result.stderr and '🛡 위험한 수정' in result.stdout and 'security-reviewer' in plan.read_text() and len(runs) == 2
-    check('에이전트 pane 의 --here reviewer → 죽지 않고 security-reviewer 도 띄움', ok)
+    ok = ok and len(splits) == 2 and splits[1][splits[1].index('--target')+1] == 'new-pane'
+    check('에이전트 pane 의 --here reviewer → 죽지 않고 security-reviewer 도 reviewer pane 옆에 띄움', ok)
+    if not ok: print(f'split 호출: {splits}', flush=True)
     if not ok: print(f'{result.returncode=}\n{result.stdout[-800:]}\n{result.stderr[-800:]}\nrunner 수: {len(runs)}', flush=True)
 sys.exit(fail)
 PY

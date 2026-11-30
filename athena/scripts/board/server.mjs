@@ -1592,6 +1592,12 @@ const handoffs = createHandoffWatch({
   canRun: () => Boolean(ORG) && !staleGeneration(),
 })
 
+// delegate.sh 출력에서 pane 줄 — "<pane>  (<에이전트> — 계획서 …)" 모양의 마지막 줄(pr-auto.mjs 와 같은 판정).
+// 마지막 줄이 아니다 — reviewer 는 그 뒤에 "결론 기다리기:" · 보안 검토 줄이 붙는다
+const delegatedPaneLine = (out) => out.split('\n').filter((line) => /^[\w:-]+\s+\(/.test(line)).at(-1)?.trim() ?? ''
+// 현황판이 부를 때는 시작 확인(pane wait-start · 최대 30초)을 기다리지 않는다 — 아테나 pane 에서 띄운 현황판이면 delegate.sh 가
+// 아테나가 부른 것으로 보고 기다려, 아래 한도에 걸려 pane 이 떴는데도 실패로 보인다
+const DELEGATE_OPTIONS = { cwd: ROOT, timeout: 30_000, env: { ...process.env, ATHENA_NO_WAIT_START: '1' } }
 // 담당 에이전트를 레포 workspace 에 띄운다 — delegate.sh 가 workspace 찾기·pane 이름·임시 파일을 다 한다
 // 디스패치는 몇 초~수십 초 걸린다 — 작업 번호를 바로 돌려주고, 단계마다 SSE(event: job)로 진행을 밀어 준다
 const jobs = new Map()
@@ -1660,9 +1666,10 @@ const dispatchAgent = async (issueId, agent, text, job) => {
   }
   step('plan', 'done', plan)
   step('pane', 'running', `${worktree.repo} workspace`)
-  const out = await run(join(ROOT, 'scripts/delegate.sh'), [agent, header + prompt, '--cwd', worktree.path, '--plan', plan], { cwd: ROOT, timeout: 30_000 })
+  const out = await run(join(ROOT, 'scripts/delegate.sh'), [agent, header + prompt, '--cwd', worktree.path, '--plan', plan], DELEGATE_OPTIONS)
   if (out === null) return fail('pane', say('srv.err.agentPane', { screen: screenName() }))
-  const pane = out.trim().split('\n').pop()
+  const pane = delegatedPaneLine(out)
+  if (!pane) return fail('pane', say('srv.err.agentPane', { screen: screenName() }))
   step('pane', 'done', pane.split(' ')[0])
   // 맡겼으면 카드도 진행 중으로 — open·planned 일 때만 (이미 더 간 상태는 건드리지 않는다)
   const current = readText(join(ROOT, issueId))?.match(/^status:\s*(\S+)/m)?.[1]
@@ -1676,9 +1683,10 @@ const dispatchReview = async (planId, text) => {
   if (!safePath(planId, 'plans') || !planId.endsWith('.md')) return { error: say('srv.err.noPlan') }
   const prompt = text.trim()
   if (!prompt || prompt.length > 4000) return { error: say('srv.err.badPrompt') }
-  const out = await run(join(ROOT, 'scripts/delegate.sh'), ['reviewer', prompt, '--plan', planId], { cwd: ROOT, timeout: 30_000 })
-  if (out === null) return { error: say('srv.err.reviewerPane', { screen: screenName() }) }
-  return { pane: out.trim().split('\n').pop() }
+  const out = await run(join(ROOT, 'scripts/delegate.sh'), ['reviewer', prompt, '--plan', planId], DELEGATE_OPTIONS)
+  const pane = out === null ? '' : delegatedPaneLine(out)
+  if (!pane) return { error: say('srv.err.reviewerPane', { screen: screenName() }) }
+  return { pane }
 }
 
 // 이슈 워크트리 — 미커밋 · push 안 된 커밋만 본다(옛 판정 그대로 · 지우기는 계획서 워크트리와 같은 함수 — worktree-cleanup.mjs)

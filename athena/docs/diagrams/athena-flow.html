@@ -5859,7 +5859,7 @@ window.addEventListener('keydown', (event) => {
           <li>&bull; 자동 archive — 계획서 PR 이 모두 머지돼 done + learn review 끝 + 묶인 에이전트 pane 이 모두 닫히면 현황판이 archive/&lt;이름&gt;/ 에 이슈 · 계획서를 묶어 커밋한다. 그 계획서 워크트리도 판정해 지운다(미커밋 · unpushed 커밋 · 쓰는 pane 이 있으면 남기고 이유를 Checkpoint 에). 끝난 에이전트 pane 은 현황판이 닫는다 · 지나간 일은 [아카이브] 탭</li>
           <li>&bull; 현황판 [학습] 탭 — 학습 후보 [넣기]·[고쳐서 넣기]·[버리기](넣으면 gotchas 에 한 줄), 학습한 내용 수정·삭제, 스킬 후보는 아테나에게 맡기기. /sync 끝에 learn-curator 가 30일 안 쓴 스킬을, gotchas-check 가 사라진 파일을 가리키는 gotchas 줄·나눌 때가 된 gotchas(공통 2만 자·같은 화면 5줄 → gotchas/&lt;폴더&gt;.md)를 cleanup 후보로(지우지 않음)</li>
           <li>&bull; 이슈 완료 가능 배지 = 확인 결과·후속·fix·계획 done+PR MERGED. 배지가 뜨면 아테나가 옮긴다 (이슈·계획서는 로컬 — git 엔 archive/ 만)</li>
-          <li>&bull; auto done — 계획서 PR 줄의 PR 이 모두 머지되면(GitHub MERGED, base 무관 · direct merge · Actions 는 계획서 - Auto merge: 머지됨 줄) 현황판이 계획서를 done 으로 옮긴다. 머지 없이 닫힌 PR 은 판정에서 빼고, Progress 에 단계 칸(N단계 · (단계) 표시)이 남으면 옮기지 않는다. 일반 빈 칸은 막지 않고 계획서 결과 절에 적는다 · 끝난 뒤 후속 작업은 빈 칸으로 두지 않고 이슈로</li>
+          <li>&bull; auto done — 계획서 PR 줄의 PR 이 모두 머지되면(GitHub MERGED, base 무관 · direct merge · Actions 는 계획서 - Auto merge: 머지됨 줄) 현황판이 계획서를 done 으로 옮긴다. 머지 없이 닫힌 PR 은 판정에서 빼고, Progress 에 단계 칸(N단계 · (단계) 표시)이 남으면 옮기지 않는다. 일반 빈 칸은 막지 않고 Status 설명 끝에 · 남은 빈 칸 N개 를 적은 뒤 맡은 아테나의 다음 사용자 메시지에 [현황판 → 아테나] 자동 완료 한 줄을 붙인다 · 끝난 뒤 후속 작업은 빈 칸으로 두지 않고 이슈로</li>
           <li>&bull; 끊기면 계획서 하나를 읽고, 현재 브랜치·diff 가 Work ref 와 같은지부터 본다</li>
           <li>&bull; Next 가 현재 코드에서도 유효한지 확인하고 진행한다</li>
           <li>&bull; 바뀐 ref 에서 과거 검증 결과를 재사용하지 않는다</li>
