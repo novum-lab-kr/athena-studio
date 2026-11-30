@@ -5859,7 +5859,7 @@ window.addEventListener('keydown', (event) => {
           <li>&bull; 自动 archive — 计划书的 PR 全部合并 done + learn review 结束 + 绑定的代理 pane 全部关闭后,待办把问题 · 计划书打包到 archive/&lt;名称&gt;/ 并提交。该计划书的工作树也判定后删除(有未提交 · unpushed 提交 · 正在用的 pane 则保留,原因写进 Checkpoint)。完成的代理 pane 由待办关闭 · 过去的工作在 [归档]标签页</li>
           <li>&bull; 待办 [学习]标签页 — 学习候选 [넣기](添加) · [고쳐서 넣기](修改后添加) · [버리기](丢弃)(添加后在 gotchas 加一行),修改 · 删除已学内容,技能候选交给 Athena。/sync 结束时 learn-curator 把 30 天未用的技能、gotchas-check 把指向已删文件的 gotchas 行 · 该拆分的 gotchas(公共 2 万字 · 同一界面 5 行 → gotchas/&lt;文件夹&gt;.md)列为 cleanup 候选(不删除)</li>
           <li>&bull; 问题可完成徽章 = 检查结果 · 后续 · 修复 · 计划书 done + PR MERGED。出现徽章时由 Athena 移动(问题 · 计划书在本地 — 只有 archive/ 在 git)</li>
-          <li>&bull; auto done — 计划书 PR 行的 PR 全部合并后(GitHub MERGED,不限 base · direct merge · Actions 看计划书 - Auto merge: 머지됨 行)待办把计划书移到 done。未合并就关闭的 PR 不计入,Progress 里还有步骤格(以 N단계 开头 · 带 (단계) 标记)则不移。普通空格不阻止,写进计划书结果节 · 结束后的后续工作不留空格而是转为问题</li>
+          <li>&bull; auto done — 计划书 PR 行的 PR 全部合并后(GitHub MERGED,不限 base · direct merge · Actions 看计划书 - Auto merge: 머지됨 行)待办把计划书移到 done。未合并就关闭的 PR 不计入,Progress 里还有步骤格(以 N단계 开头 · 带 (단계) 标记)则不移。普通空格不阻止,在 Status 说明末尾写 · 남은 빈 칸 N개,并在负责的 Athena 下一条用户消息附上一行 [현황판 → 아테나] 자동 완료 · 结束后的后续工作不留空格而是转为问题</li>
           <li>&bull; 中断后读那一份计划书,先看当前分支 · diff 是否与 Work ref 一致</li>
           <li>&bull; 确认 Next 在当前代码中仍有效再继续</li>
           <li>&bull; 不在已变的 ref 上复用过去的验证结果</li>

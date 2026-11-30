@@ -337,7 +337,7 @@ export function createCoreRunner({ app, shell, changelog, changelogVersions, say
   }
 
   function logCore(line: string): void {
-    fs.mkdir(path.dirname(packLogFile()), { recursive: true }, () => fs.appendFile(packLogFile(), `\n── ${new Date().toISOString()} studio-core ${line}\n`, () => {}))
+    void packModel.appendPackLog(packLogFile(), `\n── ${new Date().toISOString()} studio-core ${line}\n`)
   }
 
   // 본체가 묶인 팩 id — 팩 본체의 .pack-data 링크 끝(<데이터>/packs/<id>). 주 본체 · 옛 본체는 링크가 없어 null
@@ -395,7 +395,7 @@ export function createCoreRunner({ app, shell, changelog, changelogVersions, say
         // 성공도 한 줄(시각 · 명령 이름 · 팩 id · 종료 코드 · 걸린 시간 — 자주 도는 읽기 명령의 성공만 빼고 · 실패는 늘) · 원문(stderr)이 있으면 그 아래에
         const line = result.ok !== true || packModel.packLogged(argv) ? `\n${packModel.packLogLine({ at: new Date().toISOString(), argv, packId: packModel.packLogPackId(argv) || bodyPackId(dir), exit, result, ms: Date.now() - startedAt })}\n` : ''
         const detail = errors.trim() ? `\n── ${new Date().toISOString()} ${argv.slice(0, 2).join(' ')}\n${errors.slice(-20000)}` : ''
-        if (line || detail) fs.mkdir(path.dirname(packLogFile()), { recursive: true }, () => fs.appendFile(packLogFile(), line + detail, () => {}))
+        if (line || detail) void packModel.appendPackLog(packLogFile(), line + detail)
         resolve(result)
       }
       // 시간 초과 · 취소는 SIGTERM — 본체가 임시본을 지우거나 되돌리고 끝낸다. 결과는 프로세스가 실제로 끝난 뒤에(그 전에 다음 단계로 가지 않게).

@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import * as core from '../lib/core.mts'
 import { runGit } from './files.mts'
+import { appendPackLog } from '../lib/pack.mts'
 import type { DaemonPane, PackCtx } from './daemon-link.mts'
 
 // 코어 pack busy · open 결과 — 읽는 칸만
@@ -112,7 +113,7 @@ export function installCatchUp(ctx: PackCtx, { studio, updating, runPack, packLo
       }
       const opened: PackReply = quiet ? await runPack(['open', packId], { dir: studio.core }) : { ok: false, error: 'still-busy' }
       if (!opened.ok || !opened.updated) catchUpBackoff = Date.now() + 10 * 60000
-      fs.appendFile(packLogFile(), `\n── ${new Date().toISOString()} catch-up ${packId} ${JSON.stringify({ ok: opened.ok, updated: opened.updated || null, error: opened.error || null })}\n`, () => {})
+      void appendPackLog(packLogFile(), `\n── ${new Date().toISOString()} catch-up ${packId} ${JSON.stringify({ ok: opened.ok, updated: opened.updated || null, error: opened.error || null })}\n`)
       for (const item of sessions) if (item.session) await daemonCall('pane run', { pane: item.pane, text: core.withToolPath(codexSessionCommand(ctx.athenaDir, core.resumeCommand(item.session, item.engine)) as string, item.engine as 'claude' | 'codex') })
       if (opened.ok && opened.updated) send('pack:caught-up', { pack: (ctx.packState.current as { displayName?: string; name?: string }).displayName || (ctx.packState.current as { name?: string }).name || packId })
       return opened.ok && opened.updated ? { ok: true } : { ok: false, reason: opened.error === 'still-busy' ? 'still-busy' : 'failed' }

@@ -729,13 +729,14 @@ PYEOF
 node "$ATHENA_DIR/scripts/lib/events.mjs" delegate plan="$PLAN" agent="$AGENT" engine="$ENGINE" role="$ROLE" pane="$PANE" \
   promptChars="$(printf '%s' "${REUSE_MSG:-$PROMPT}" | char_count)" contextChars="${CONTEXT_CHARS:-0}" >/dev/null 2>&1 || true
 
-# 레포 규칙 문서 안내는 pane 줄보다 앞에 — 현황판이 출력의 마지막 줄을 pane 줄로 읽는다
+# 레포 규칙 문서 안내는 pane 줄보다 앞에 — pane 줄은 "<pane>  (" 모양으로 찾는다(현황판 · pr-auto)
 if [ -n "${RULE_DOC_NOTES:-}" ]; then printf '%s\n' "$RULE_DOC_NOTES"; fi
 # 시작 확인 — 새 pane 은 첫 지시로 차례가 생길 때까지, 이어 보내기는 위에서 이미 기다렸다(scripts/lib/screen.py wait_start).
 # 아테나가 보낸 뒤 sleep · pane read 로 따로 확인하지 않게 한 줄로 알린다. 확인하지 못해도 띄우기는 그대로
 # 아테나 pane 이 불렀을 때만(현황판 · pr-auto · 에이전트 pane 의 reviewer 띄우기는 기다리지 않는다). 새 claude 는 뜨는 데 시간이 걸려 30초까지
-# pane 줄보다 앞에 찍는다 — 현황판(board/server.mjs [작업 시작])이 출력의 마지막 줄을 pane 줄로 읽는다
-if [ -z "${START_STATE:-}" ] && [ -n "$LEAD_PANE" ]; then
+# 현황판은 아테나 pane 에서 띄웠어도 ATHENA_NO_WAIT_START=1 로 부른다(현황판 30초 한도와 겹치지 않게 · board/server.mjs DELEGATE_OPTIONS)
+# pane 줄보다 앞에 찍는다
+if [ -z "${START_STATE:-}" ] && [ -n "$LEAD_PANE" ] && [ "${ATHENA_NO_WAIT_START:-}" != 1 ]; then
   START_STATE="$("$SCREEN" pane wait-start "$PANE" --timeout "$(( ${ATHENA_WAIT_START_SECONDS:-30} * 1000 ))" 2>/dev/null)" || START_STATE=""
 fi
 [ -z "${START_STATE:-}" ] || echo "   시작 확인: $START_STATE"
@@ -761,7 +762,8 @@ PYEOF
 )"
   if [ -n "$SECURITY_BASE" ] && SECURITY_WHY="$(node "$ATHENA_DIR/scripts/security-gate.mjs" risk --dir "$WORKDIR" --base "origin/$SECURITY_BASE")"; then
     echo "   🛡 위험한 수정($SECURITY_WHY) — security-reviewer 도 띄운다"
-    ATHENA_SECURITY_AUTO=0 "$0" security-reviewer --cwd "$WORKDIR" ${BESIDE:+--beside "$BESIDE"} --here --plan "$PLAN" "보안 검토 — reviewer 와 함께 자동으로 띄웠다(위험한 수정: $SECURITY_WHY). 기준 origin/$SECURITY_BASE...HEAD 와 커밋 전 변경을 본다." \
+    # 자리는 방금 띄운 reviewer pane 옆 — --here(self)는 부른 쪽 pane 이라 reviewer 가 레포 workspace 에 떴어도 다른 칸(부른 아테나 · 옛 pane)으로 갔다(2026-11-25)
+    ATHENA_SECURITY_AUTO=0 "$0" security-reviewer --cwd "$WORKDIR" --beside "$PANE" --plan "$PLAN" "보안 검토 — reviewer 와 함께 자동으로 띄웠다(위험한 수정: $SECURITY_WHY). 기준 origin/$SECURITY_BASE...HEAD 와 커밋 전 변경을 본다." \
       | sed 's/^/   /' || echo "⚠️ security-reviewer 를 띄우지 못했다 — 필요하면 $ATHENA_DIR/scripts/delegate.sh security-reviewer --cwd $WORKDIR --here --plan $PLAN" >&2
   fi
 fi

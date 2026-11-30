@@ -135,6 +135,10 @@ cp "$TMP/delegate.sh.fake" "$CORE/scripts/delegate.sh"
 : > "$PDLOG"; EXTRA_PLAN="- Lead pane: p91
 " WT="$WT_RISKY" SHA="$SHA_RISKY" merge_case "보안 — pane 밖 · Lead pane 있음 → 그 옆에 띄우고 기다림" ', "autoMergeConfirm": false' no '보안 검토 기다리는 중' FAKE_PR_DIFF="$TMP/risky.diff" FAKE_DELEGATE_LOG="$PDLOG" ATHENA_DIRECT_REVIEW_POLL_MS=100 ATHENA_DIRECT_REVIEW_TIMEOUT_MS=1500
 grep -q '^delegate security-reviewer --cwd .* --beside p91 --plan plans/task/x.md' "$PDLOG" && echo "  ✔ pane 밖 — Lead pane(p91) 옆에 security-reviewer 를 띄웠다(--beside)" || { echo "  ✖ pane 밖 띄우기 — $(cat "$PDLOG")"; FAIL=1; }
+# 뒤에서 도는 처리기는 pane 안이라고 답해도(처음 넣은 pane 의 환경을 물려받음) 그 옆이 아니라 Lead pane 옆 — 다른 레포 칸에 뜬 보안 리뷰어(2026-11-25 · 이슈 20261130)
+: > "$PDLOG"; EXTRA_PLAN="- Lead pane: p91
+" WT="$WT_RISKY" SHA="$SHA_RISKY" merge_case "보안 — 뒤 처리기 · 물려받은 pane(p0) 대신 Lead pane 옆" ', "autoMergeConfirm": false' no '보안 검토 기다리는 중' FAKE_SELF_PANE=p0 ATHENA_PR_AUTO_WATCHER=1 FAKE_PR_DIFF="$TMP/risky.diff" FAKE_DELEGATE_LOG="$PDLOG" ATHENA_DIRECT_REVIEW_POLL_MS=100 ATHENA_DIRECT_REVIEW_TIMEOUT_MS=1500
+grep -q '^delegate security-reviewer --cwd .* --beside p91 --plan plans/task/x.md' "$PDLOG" && ! grep -q -- '--here' "$PDLOG" && echo "  ✔ 뒤 처리기 — 물려받은 pane 옆(--here)이 아니라 Lead pane(p91) 옆" || { echo "  ✖ 뒤 처리기 자리 — $(cat "$PDLOG")"; FAIL=1; }
 : > "$PDLOG"; WT="$WT_RISKY" SHA="$SHA_RISKY" merge_case "보안 — pane 밖 · Lead pane 없음 → 못 띄움 · 머지 안 함" ', "autoMergeConfirm": false' no '보안 검토 못 함 — security-reviewer 를 띄울 자리가 없음' FAKE_PR_DIFF="$TMP/risky.diff" FAKE_DELEGATE_LOG="$PDLOG"
 [ ! -s "$PDLOG" ] && { grep -q '보안 검토 못 띄움' "$TMP/merge.out" || grep -rq '보안 검토 못 띄움' "$CORE/.requests" 2>/dev/null; } && echo "  ✔ 못 띄우면 아테나에 알린다(손으로 띄우면 이어서 머지)" || { echo "  ✖ 못 띄움 알림 — $(cat "$PDLOG")"; sed 's/^/      /' "$TMP/merge.out"; FAIL=1; }
 } > "$GRP"; grp_end "보안 — pane 밖이면 Lead pane 옆(--beside) · 없으면 못 띄움 알림"

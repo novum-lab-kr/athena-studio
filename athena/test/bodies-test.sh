@@ -265,7 +265,9 @@ kill "$LW" 2>/dev/null; wait "$LW" 2>/dev/null
 # 새 코드 relink 가 실패해 이전 커밋으로 되돌려도 — 꺼 둔 학습 검토는 그때 본체 코드로 다시 뜬다(꺼진 채 남지 않게 · 자동 리뷰 1차)
 C3E2="$(newcommit "test: 업데이트 3e2")"
 watcher
-echo '{"plan":"plans/x.md","head":"y","root":"/nonexistent-checkout","attempts":0}' > "$LEARN_Q/0-fail.json"
+# 대기열에 그냥 넣으면(.json) 옛 감시자가 5초마다 보다가 업데이트가 끄기 전에 먼저 가져가 failed/ 로 치울 수 있다 —
+# 그러면 다시 띄우기(--kick)가 빈 대기열을 보고 띄우지 않는다(느린 맥에서만 걸리던 실패 · 2026-12-01). 끊긴 일(.json.working)은 새 감시자만 되돌린다
+echo '{"plan":"plans/x.md","head":"y","root":"/nonexistent-checkout","attempts":0}' > "$LEARN_Q/0-fail.json.working"
 R="$(cd "$MAIN" && ATHENA_RELINK_FAIL_AT="$C3E2" node scripts/athena.mjs update --from "$(bundle)" --json --contract 4 2>/dev/null | tail -1)"
 for _ in $(seq 1 50); do [ -n "$(lock_pid)" ] && [ "$(lock_pid)" != "$LW" ] && break; sleep 0.1; done
 check "relink 실패로 되돌림(rolledBack) → 학습 검토는 다시 뜸(learnKicked) · B 는 C3E" '[ "$(echo "$R" | field bodies.globex.error)" = verify-failed ] && [ "$(echo "$R" | field bodies.globex.rolledBack)" = True ] && [ "$(git -C "$BODY_B" rev-parse HEAD)" = "$C3E" ] && [ "$(echo "$R" | field bodies.globex.services.learnKicked)" = True ] && ! kill -0 "$LW" 2>/dev/null && [ -n "$(lock_pid)" ] && [ "$(lock_pid)" != "$LW" ] && kill -0 "$(lock_pid)" 2>/dev/null' "$R"

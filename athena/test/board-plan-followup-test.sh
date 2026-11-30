@@ -230,7 +230,31 @@ const verifyPrRequests = async () => {
   check('머지 확인 요청(pr-auto-merge:)은 건드리지 않음', found['pr-auto-merge:demo#7']?.state === 'open', brief)
 }
 
-directReady().then(verifyPrRequests).then(verifyClosure).then(() => process.exit(fail)).catch((error) => { console.error(error); process.exit(1) })
+// [리뷰 요청] — delegate.sh 출력 끝은 "결론 기다리기:" 줄이다. 마지막 줄이 아니라 pane 줄을 집고, 시작 확인을 기다리지 않게 부른다
+// (issues/20261126-athena-studio-현황판-delegate-마지막-줄-pane-읽기-리뷰어-시간-한도.md). 가짜 delegate.sh 는 이 단계에서만 끼운다
+const verifyReviewDispatch = async () => {
+  console.log('── 현황판 [리뷰 요청] → delegate.sh pane 줄')
+  const envLog = join(tmp, 'delegate-env.log')
+  writeFileSync(join(core, 'scripts/delegate.sh'), `#!/bin/sh
+printf '%s\\n' "\${ATHENA_NO_WAIT_START:-}" > '${envLog}'
+echo '올리는 방식: 시험'
+echo 'p9  (reviewer — 계획서 plans/task/20261101-old.md · 탭 · cwd: /tmp)'
+echo '   결론 기다리기: scripts/review-wait.sh --plan plans/task/20261101-old.md --dir /tmp'
+`, { mode: 0o755 })
+  const token = (await (await fetch(`http://127.0.0.1:${port}/`)).text()).match(/const TOKEN = '([0-9a-f]+)'/)?.[1] ?? ''
+  const response = await fetch(`http://127.0.0.1:${port}/api/review`, {
+    method: 'POST',
+    headers: { origin: `http://127.0.0.1:${port}`, 'x-board-token': token, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 'plans/task/20261101-old.md', text: '리뷰' }),
+  })
+  const result = await response.json()
+  check('리뷰 요청 → 마지막 줄(결론 기다리기)이 아니라 pane 줄', response.status === 200 && /^p9\s+\(reviewer/.test(result.pane ?? ''), JSON.stringify(result))
+  let seen = ''
+  try { seen = read(envLog).trim() } catch { /* 안 불렸다 */ }
+  check('현황판이 부를 때 시작 확인을 기다리지 않음(ATHENA_NO_WAIT_START=1)', seen === '1', seen)
+}
+
+directReady().then(verifyPrRequests).then(verifyClosure).then(verifyReviewDispatch).then(() => process.exit(fail)).catch((error) => { console.error(error); process.exit(1) })
 EOF
 code=$?
 [ "$code" = 0 ] && echo "✅ 통과"
