@@ -6,23 +6,9 @@
       "ko": "끝난 pane 자동 닫기 pane 단위로 개선 — 자기 브랜치 PR 머지되면 그 pane 만",
       "ja": "終わったペインの自動クローズをペイン単位に改善 — 自分のブランチの PR マージでそのペインだけ",
       "zh": "改进已完成窗格按窗格自动关闭 — 自己分支的 PR 合并后只关闭该窗格"
-    },
-    {
-      "tag": "fixed",
-      "en": "Fix Board plan lines garbled by `$` in branch or path names — pane ids matched as plain text",
-      "ko": "브랜치 · 경로 이름의 `$` 로 현황판 계획서 줄이 깨지던 것 수정 — pane id 도 글자 그대로 비교",
-      "ja": "ブランチ・パス名の `$` で現況ボードの計画書の行が崩れる問題を修正 — ペイン ID も文字どおり照合",
-      "zh": "修复分支或路径名中的 `$` 导致看板计划行错乱 — 窗格 ID 也按原文匹配"
     }
   ],
   "0.74": [
-    {
-      "tag": "new",
-      "en": "Add big-file read notice for delegated agents — points to reading only the needed section",
-      "ko": "위임 에이전트 큰 파일 통째 읽기 알림 추가 — 필요한 절만 읽는 길 안내",
-      "ja": "委任エージェントの大きなファイル丸ごと読み込み通知を追加 — 必要な節だけ読む方法を案内",
-      "zh": "新增委派代理整读大文件提醒 — 提示只读取所需章节"
-    },
     {
       "tag": "fixed",
       "en": "Fix agent panes added to a repo workspace splitting only sideways — grid, at least 40 columns",
@@ -59,13 +45,6 @@
   "0.71": [
     {
       "tag": "fixed",
-      "en": "Fix phone merge details stopping at 100 changed files — now lists them all",
-      "ko": "폰 머지 상세의 바뀐 파일이 100개에서 잘리던 것 수정 — 전부 보임",
-      "ja": "スマホのマージ詳細で変更ファイルが 100 件で切れる問題を修正 — すべて表示",
-      "zh": "修复手机合并详情的变更文件在 100 个处被截断 — 现在全部显示"
-    },
-    {
-      "tag": "fixed",
       "en": "Fix slow phone server details — last reading shown at once, refreshed in the background",
       "ko": "폰 서버 상세가 늦게 뜨던 것 수정 — 마지막 값을 바로 보이고 뒤에서 새로 읽음",
       "ja": "スマホのサーバー詳細の表示が遅い問題を修正 — 前回の値をすぐ表示し裏で再読み込み",
@@ -79,13 +58,6 @@
       "ko": "폰 연결에 머지 상세 추가 — 바뀐 파일 · 커밋 수 · GitHub 링크 · 머지 흐름",
       "ja": "スマホ接続にマージ詳細を追加 — 変更ファイル・コミット数・GitHub リンク・マージの流れ",
       "zh": "手机连接新增合并详情 — 变更文件 · 提交数 · GitHub 链接 · 合并流程"
-    },
-    {
-      "tag": "new",
-      "en": "Add Athena lead approval for server command confirmations — delegated agents still blocked",
-      "ko": "서버 명령 확인 요청을 아테나 리드가 승인 · 닫기 추가 — 위임 에이전트는 그대로 막힘",
-      "ja": "サーバーコマンド確認リクエストをアテナリードが承認・クローズする機能を追加 — 委任エージェントは引き続きブロック",
-      "zh": "新增 Athena 负责人批准・关闭服务器命令确认请求 — 委派代理仍被阻止"
     }
   ],
   "0.69": [
@@ -98,13 +70,6 @@
     }
   ],
   "0.68": [
-    {
-      "tag": "new",
-      "en": "Add the sending pane to encrypted phone push alerts — lets the phone app open that pane on tap",
-      "ko": "암호화한 폰 푸시 알림에 보낸 pane 추가 — 폰 앱이 알림을 누르면 그 pane 을 열 수 있음",
-      "ja": "暗号化したスマホプッシュ通知に送信元ペインを追加 — スマホアプリが通知タップでそのペインを開ける",
-      "zh": "加密的手机推送通知新增发送窗格 — 手机应用可在点按通知时打开该窗格"
-    },
     {
       "tag": "fixed",
       "en": "Fix phone push alerts showing only the fixed text — encryption always failed inside the app",
@@ -143,20 +108,6 @@
       "ko": "업데이트로 앱을 다시 켠 뒤 폰 · iPad 앱 연결이 끊기던 것 수정 — relay 주소 유지",
       "ja": "アップデートでアプリを再起動したあとスマホ · iPad アプリの接続が切れる問題を修正 — relay アドレスを保持",
       "zh": "修复更新后重启应用时手机 · iPad 应用断开连接的问题 — 保留 relay 地址"
-    },
-    {
-      "tag": "fixed",
-      "en": "Fix phone code change card counting dev merges twice — skip PRs merged outside the base branch",
-      "ko": "폰 코드 변화량 카드가 dev 머지를 두 번 세던 것 수정 — 기준 브랜치 밖 PR 제외",
-      "ja": "スマホのコード変更量カードで dev マージの二重計上を修正 — 基準ブランチ外の PR を除外",
-      "zh": "修复手机代码变化量卡片重复计算 dev 合并的问题 — 排除基准分支以外的 PR"
-    },
-    {
-      "tag": "fixed",
-      "en": "Fix AI agent terminal links showing a warning and not opening — open in the side or default browser",
-      "ko": "에이전트가 준 터미널 링크가 경고만 뜨고 안 열리던 것 수정 — 브라우저로 열기",
-      "ja": "エージェントのターミナルリンクが警告だけで開かない問題を修正 — ブラウザで開く",
-      "zh": "修复智能体终端链接只弹出警告而无法打开的问题 — 在浏览器中打开"
     }
   ],
   "0.65": [
@@ -166,13 +117,6 @@
       "ko": "터미널 찾기 추가 — pane 에서 ⌘F 로 화면 · 스크롤백 글 찾기",
       "ja": "ターミナル検索を追加 — ペインで ⌘F を押すと画面 · スクロールバックの文字を検索",
       "zh": "新增终端查找 — 在窗格中按 ⌘F 查找屏幕和回滚内容中的文字"
-    },
-    {
-      "tag": "fixed",
-      "en": "Fix idle CPU use from the menu bar panel animating while closed",
-      "ko": "메뉴 막대 패널이 닫혀 있어도 움직여 대기 CPU 를 쓰던 것 수정",
-      "ja": "メニューバーパネルが閉じていても動き続け、待機中に CPU を使っていた問題を修正",
-      "zh": "修复菜单栏面板关闭时仍在播放动画、空闲时占用 CPU 的问题"
     }
   ],
   "0.64": [
@@ -191,25 +135,11 @@
       "zh": "新增将侧边浏览器拆分为独立窗口 — 关闭后标签页回到侧边栏"
     },
     {
-      "tag": "new",
-      "en": "Add moving the Simulator tab to its own window — iOS · Android taps work there too",
-      "ko": "시뮬레이터 탭을 별도 창으로 떼어 내기 추가 — 그 창에서도 iOS · Android 누르기",
-      "ja": "シミュレータタブを別ウィンドウに切り離す機能を追加 — iOS · Android 操作も可",
-      "zh": "新增将模拟器标签页拆分为独立窗口 — 可在其中点按 iOS · Android"
-    },
-    {
       "tag": "fixed",
       "en": "Fix the side browser squeezing terminals — it now takes the Explorer column",
       "ko": "옆 브라우저가 터미널을 좁히던 것 수정 — Explorer 자리에 열림",
       "ja": "サイドブラウザがターミナルを狭めていた問題を修正 — Explorer の位置に開く",
       "zh": "修复侧边浏览器挤压终端的问题 — 改为在 Explorer 位置打开"
-    },
-    {
-      "tag": "fixed",
-      "en": "Fix the detached window lacking Web · Simulator tabs — switching keeps the page and device",
-      "ko": "떼어 낸 창에 웹 · 시뮬레이터 탭이 없던 것 수정 — 바꿔도 페이지 · 기기 그대로",
-      "ja": "切り離したウィンドウに Web · シミュレータタブがなかった問題を修正 — 切り替えてもページ · デバイスはそのまま",
-      "zh": "修复拆分窗口缺少 Web · 模拟器标签的问题 — 切换时页面和设备保持不变"
     }
   ],
   "0.63": [
@@ -253,20 +183,6 @@
       "ko": "SSH 서버 등록 간소화 — [등록] 하나, 편집 메뉴 입구, 기존 Host 고르기",
       "ja": "SSH サーバー登録を簡素化 — [登録] ひとつ、編集メニューから、既存 Host を選択",
       "zh": "简化 SSH 服务器注册 — 一个 [注册]，编辑菜单入口，可选现有 Host"
-    },
-    {
-      "tag": "improved",
-      "en": "Registered servers in the sidebar repo list — analysis right after registering is optional",
-      "ko": "등록한 서버를 사이드바 레포 목록에 표시 — 등록 직후 분석은 선택",
-      "ja": "登録したサーバーをサイドバーのリポジトリ一覧に表示 — 登録直後の分析は任意",
-      "zh": "已注册服务器显示在侧边栏仓库列表 — 注册后立即分析为可选"
-    },
-    {
-      "tag": "fixed",
-      "en": "Fix patch updates repeating the same update notes — only changes since your version",
-      "ko": "패치 업데이트마다 같은 업데이트 내역이 뜨던 문제 수정 — 이전 판 뒤 변경만",
-      "ja": "パッチ更新のたびに同じ更新内容が出る問題を修正 — 前の版以降の変更のみ",
-      "zh": "修复补丁更新每次显示相同更新说明的问题 — 仅显示上个版本后的变更"
     }
   ],
   "0.58": [
@@ -310,20 +226,6 @@
       "ko": "맥 앱 백그라운드 자동 업데이트 (앱 종료 시 설치)",
       "ja": "Mac アプリのバックグラウンド自動アップデート(終了時にインストール)",
       "zh": "Mac 应用后台自动更新（退出时安装）"
-    },
-    {
-      "tag": "new",
-      "en": "Compaction prep for Codex sessions — note-taking reminder before, transcript pointer after",
-      "ko": "Codex 세션 압축 대비 지원 — 압축 전 기록 알림, 압축 후 대화 원문 안내",
-      "ja": "Codex セッションの圧縮対策に対応 — 圧縮前に記録リマインド、圧縮後に会話記録を案内",
-      "zh": "Codex 会话支持压缩准备 — 压缩前提醒记录，压缩后指引完整对话记录"
-    },
-    {
-      "tag": "improved",
-      "en": "Compaction reminder moved to 70% of the actual compaction point (Claude · Codex)",
-      "ko": "압축 알림을 실제 압축 지점의 70% 로 변경 (Claude · Codex)",
-      "ja": "圧縮リマインドを実際の圧縮地点の 70% に変更(Claude・Codex)",
-      "zh": "压缩提醒改为实际压缩点的 70%（Claude · Codex）"
     }
   ],
   "0.53": [
@@ -333,57 +235,15 @@
       "ko": "Claude 세션에 자동 압축 창 80% 시점 압축 알림 추가",
       "ja": "Claude セッションに自動圧縮ウィンドウ 80% 時点の圧縮リマインドを追加",
       "zh": "Claude 会话新增自动压缩窗口 80% 时的压缩提醒"
-    },
-    {
-      "tag": "improved",
-      "en": "Athena lead re-reads in-progress plans and linked issues after compaction",
-      "ko": "압축 후 아테나 리드가 진행 중 계획서 · 연결 이슈 다시 읽기",
-      "ja": "圧縮後にアテナリードが進行中の計画書と関連イシューを再読込",
-      "zh": "压缩后 Athena 负责人重新读取进行中的计划和关联 Issue"
     }
   ],
   "0.52": [
-    {
-      "tag": "new",
-      "en": "Add plan instruction check before agent start — warns on missing or unclear parts",
-      "ko": "에이전트 시작 전 계획서 지시 검사 추가 — 누락 · 모호한 부분 경고",
-      "ja": "エージェント開始前の計画書指示チェックを追加 — 不足・不明瞭な箇所を警告",
-      "zh": "新增代理启动前的计划指令检查 — 警告缺失或不明确之处"
-    },
     {
       "tag": "improved",
       "en": "Board follows the app language (English, Korean, Japanese, Chinese)",
       "ko": "현황판 앱 언어 연동 (영어 · 한국어 · 일본어 · 중국어)",
       "ja": "ボードをアプリの言語に連動(英語・韓国語・日本語・中国語)",
       "zh": "看板跟随应用语言（英语、韩语、日语、中文）"
-    },
-    {
-      "tag": "improved",
-      "en": "Board issue list grouped by repository",
-      "ko": "현황판 이슈 목록 레포별 그룹",
-      "ja": "ボードのイシュー一覧をリポジトリ別にグループ化",
-      "zh": "看板 Issue 列表按仓库分组"
-    },
-    {
-      "tag": "improved",
-      "en": "Athena work-flow diagrams back in the Diagram menu",
-      "ko": "다이어그램 메뉴에 아테나 작업 흐름 그림 재추가",
-      "ja": "ダイアグラムメニューにアテナの作業フロー図を再追加",
-      "zh": "图表菜单重新加入 Athena 工作流程图"
-    },
-    {
-      "tag": "improved",
-      "en": "Improve pack import errors — what you chose, what is missing, what to do",
-      "ko": "팩 가져오기 오류 메시지 개선 — 선택 대상 · 누락 항목 · 해결 방법",
-      "ja": "パックのインポートエラーを改善 — 選択対象・不足項目・対処法",
-      "zh": "改进包导入错误提示 — 所选对象、缺失项、处理方法"
-    },
-    {
-      "tag": "fixed",
-      "en": "Fix faint working indicator in the menu bar icon",
-      "ko": "메뉴 막대 작업 중 표시가 흐리던 문제 수정",
-      "ja": "メニューバーの作業中表示が見えにくい問題を修正",
-      "zh": "修复菜单栏工作中标识不清晰的问题"
     },
     {
       "tag": "fixed",
