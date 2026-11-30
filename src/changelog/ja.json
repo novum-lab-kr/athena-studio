@@ -1,4 +1,5 @@
 {
+  "Fix Board plan lines garbled by `$` in branch or path names — pane ids matched as plain text": "ブランチ・パス名の `$` で現況ボードの計画書の行が崩れる問題を修正 — ペイン ID も文字どおり照合",
   "Improve finished agent pane auto-close per pane — closes once its own branch PRs are merged": "終わったペインの自動クローズをペイン単位に改善 — 自分のブランチの PR マージでそのペインだけ",
   "Fix agent panes added to a repo workspace splitting only sideways — grid, at least 40 columns": "ワークスペースに追加したエージェントペインが横にだけ分割される問題を修正 — 格子状 · 幅40桁以上",
   "Add big-file read notice for delegated agents — points to reading only the needed section": "委任エージェントの大きなファイル丸ごと読み込み通知を追加 — 必要な節だけ読む方法を案内",

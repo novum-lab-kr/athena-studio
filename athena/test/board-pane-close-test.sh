@@ -79,6 +79,9 @@ done
 git -C "$TMP/main-api" worktree add -q -b feat/multi-a "$TMP/wt-f"
 git init -q "$TMP/wt-g" && git -C "$TMP/wt-g" checkout -q -b feat/multi-a && git -C "$TMP/wt-g" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 git -C "$TMP/wt-e" checkout -q --detach
+# 치환 · 정규식 특수문자(PR #390 보안 검토) — p24 는 브랜치 이름에 $& · $1 · p1. 은 pane id 에 정규식 특수문자(. 가 p17 · p18 줄에도 맞으면 p18 의 미커밋 워크트리로 막힌다)
+git -C "$TMP/main-demo" worktree add -q -b 'feat/multi-$&$1' "$TMP/wt-h"
+git -C "$TMP/main-demo" worktree add -q -b feat/multi-i "$TMP/wt-i"
 echo 고침 > "$TMP/wt-b/new.txt"   # 같은 계획서의 다른 pane 워크트리 미커밋 — p17 을 막지 않는다
 
 # 계획서 — 이름 · pane · PR 번호 · Progress
@@ -101,10 +104,13 @@ plan 20261112-race p16 7 '- [x] 구현'
 printf '%s\n' '# 여러 pane' '' '## Checkpoint' '- Status: in_progress' '- Agent: demo-fe' '- Lead pane: p1' \
   "- Work ref: $TMP/wt-a · 🌿 feat/multi-a · pane p17 (fe)" "- Work ref: $TMP/wt-b · 🌿 feat/multi-b · pane p18 (fe)" "- Work ref: $TMP/wt-c · 🌿 feat/multi-c · pane p19 (fe)" \
   "- Work ref: $TMP/wt-d · 🌿 feat/multi-d · pane p20 (fe)" "- Work ref: $TMP/wt-e · 🌿 feat/multi-e · pane p21 (fe)" "- Work ref: $TMP/wt-f · 🌿 feat/multi-a · pane p22 (be)" "- Work ref: $TMP/wt-g · 🌿 feat/multi-a · pane p23 (be)" \
+  "- Work ref: $TMP/wt-h · 🌿 feat/multi-\$&\$1 · pane p24 (fe)" "- Work ref: $TMP/wt-i · 🌿 feat/multi-i · pane p1. (fe)" \
   '- PR: https://github.com/acme/demo/pull/7 (feat/multi-a → main, draft · 2026-11-30 00:10)' \
   '- PR: https://github.com/acme/demo/pull/9 (feat/multi-b → main, draft · 2026-11-30 00:11)' \
   '- PR: https://github.com/acme/demo/pull/8 (feat/multi-c → main, draft · 2026-11-30 00:12)' \
   '- PR: https://github.com/acme/demo/pull/10 (feat/multi-e → main, draft · 2026-11-30 00:13)' \
+  '- PR: https://github.com/acme/demo/pull/11 (feat/multi-$&$1 → main, draft · 2026-11-30 00:14)' \
+  '- PR: https://github.com/acme/demo/pull/12 (feat/multi-i → main, draft · 2026-11-30 00:15)' \
   '' '### Progress' '- [x] 1단계 a' '- [ ] 2단계 마무리' '- [ ] feat/multi-c 후속 배포' > "$CORE/plans/task/20261130-multi.md"
 (cd "$CORE" && node --input-type=module -e "
 import { openRequest } from './scripts/lib/requests.mjs'
@@ -131,7 +137,7 @@ add('p13', {})
 add('p14', {})
 add('p15', {})
 add('p16', {})
-for (const [id, name] of [['p17', 'a'], ['p18', 'b'], ['p19', 'c'], ['p20', 'd'], ['p21', 'e'], ['p22', 'f'], ['p23', 'g']]) add(id, { cwd: `${tmp}/wt-${name}`, foreground_cwd: `${tmp}/wt-${name}` })
+for (const [id, name] of [['p17', 'a'], ['p18', 'b'], ['p19', 'c'], ['p20', 'd'], ['p21', 'e'], ['p22', 'f'], ['p23', 'g'], ['p24', 'h'], ['p1.', 'i']]) add(id, { cwd: `${tmp}/wt-${name}`, foreground_cwd: `${tmp}/wt-${name}` })
 fs.writeFileSync(file, JSON.stringify(fixture))
 FIXTURE
 SCREEN_LOG="$TMP/screen.log"
@@ -146,7 +152,7 @@ SERVER_PID=$!
 athena_test_guard "$SERVER_PID"
 # 두 주기 — 가짜 화면은 닫아도 pane 이 목록에 남으니 두 번째 주기에도 같은 판정을 한 번 더 본다
 for _ in $(seq 1 100); do
-  [ "$(grep -c '끝난 pane 닫음' "$TMP/server.log" 2>/dev/null)" -ge 6 ] && break
+  [ "$(grep -c '끝난 pane 닫음' "$TMP/server.log" 2>/dev/null)" -ge 10 ] && break
   sleep 0.2
 done
 
@@ -173,6 +179,8 @@ for (const [pane, why] of [['p18', '자기 브랜치 PR 열림'], ['p19', '자�
   check(`${why} → 안 닫음(${pane})`, !closed.has(pane), [...closed].join(' '))
 }
 check('자기 브랜치로 닫은 것도 Checkpoint 에 한 줄', /^- Pane closed: p17 — 자기 브랜치 feat\/multi-a PR 머지됨\(.+\)$/m.test(read(join(core, 'plans/task/20261130-multi.md'))), read(join(core, 'plans/task/20261130-multi.md')))
+check('브랜치 이름에 $& · $1 이 있어도 Pane closed 줄에 그 이름 그대로(p24)', closed.has('p24') && read(join(core, 'plans/task/20261130-multi.md')).split('\n').some((line) => /^- Pane closed: p24 — 자기 브랜치 /.test(line) && line.includes('자기 브랜치 feat/multi-$&$1 PR 머지됨(')), read(join(core, 'plans/task/20261130-multi.md')))
+check('pane id 의 정규식 특수문자가 다른 pane 의 Work ref 줄에 맞지 않는다(p1. — p18 미커밋 워크트리로 막히지 않음)', closed.has('p1.'), [...closed].join(' '))
 check('닫기 직전에 다시 본다(p16 — 취소 기록)', /닫기 취소/.test(log) && log.includes('p16'), log)
 check('pane 안 프로그램을 끄는 키는 넣지 않는다(C-c 없음)', !calls.some((args) => args[2] === 'send-keys'), JSON.stringify(calls.filter((args) => args[2] === 'send-keys')))
 console.log()
