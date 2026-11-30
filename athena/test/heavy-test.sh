@@ -223,6 +223,13 @@ new_lock u
 waitfor '[ -s "$ATHENA_HEAVY_LOCK/what" ]'; sleep 8
 check "start 가 expo 가 아닌 npm start 는 포트를 열어도 자리를 쥠" '[ -s "$ATHENA_HEAVY_LOCK/what" ] && ! grep -q "개발 서버 시작 끝" "$TMP/u.log"'
 stop_bg
+# 지금 폴더 start 가 expo start 여도 --prefix 로 다른 폴더(일반 명령)를 돌리면 개발 서버로 보지 않는다(athena-studio#307)
+mkdir -p "$TMP/expo-app/server"; echo '{"scripts":{"start":"node server.js"}}' > "$TMP/expo-app/server/package.json"
+new_lock v
+( cd "$TMP/expo-app" && exec "$SRC/scripts/heavy.sh" npm start --prefix ./server > "$TMP/v.log" 2>&1 ) &
+waitfor '[ -s "$ATHENA_HEAVY_LOCK/what" ]'; sleep 8
+check "expo 폴더에서 npm start --prefix ./server 는 포트를 열어도 자리를 쥠" '[ -s "$ATHENA_HEAVY_LOCK/what" ] && ! grep -q "개발 서버 시작 끝" "$TMP/v.log"'
+stop_bg
 
 echo "대기 중 TERM 을 받으면 바로 끝난다 (자리 · 잠금을 남기지 않음)"
 # TERM 을 보내고 3초까지 기다린다 — 남으면 KILL(그러면 코드가 143 이 아니라 실패로 잡힌다). 종료 코드를 돌려준다

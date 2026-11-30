@@ -41,6 +41,11 @@ const inside = (rel, top) => {
 }
 // 이슈 frontmatter 의 plan: · 계획서 Checkpoint 의 Issue: 에서 상대 경로를 뽑는다
 const linkedPlanOf = (issueText) => inside(issueText.match(/^plan:\s*(\S+\.md)/m)?.[1] ?? '', 'plans')
+// 이슈 plan: 이 이미 보관한 계획서(archive/<폴더>/plan.md)를 가리키면 그 경로
+const archivedPlanOf = (issueText) => {
+  const rel = inside(issueText.match(/^plan:\s*(\S+\.md)/m)?.[1] ?? '', ARCHIVE_DIR)
+  return rel && basename(rel) === 'plan.md' && exists(rel) ? rel : ''
+}
 const ISSUE_LINE = /^(-\s*Issue:\s*)(.*)$/m
 const linkedIssuesOf = (planText) => issueLinksOf(planText.match(ISSUE_LINE)?.[2] ?? '').map((rel) => inside(rel, 'issues')).filter(Boolean)
 // 같이 보관한 계획서의 Issue: 줄 — 목록에 그 이슈가 있으면 그 경로만 보관 자리로 바꾸고,
@@ -108,9 +113,20 @@ export const archiveBundle = (rawId, { dryRun = false } = {}) => {
     writeFileSync(join(ROOT, leftIssue), text.replace(/^plan:.*$/m, `plan: ${target.plan}`))
     return true
   })
+  // 이슈만 보관할 때 — plan: 이 이미 보관한 계획서(archive/…/plan.md)면 그 계획서 Issue: 의 이 이슈 경로도 새 자리로(지운 issues/ 경로가 남지 않게)
+  const archivedPlan = issue && !plan ? archivedPlanOf(issueText) : ''
+  let retargetedPlan = ''
+  if (archivedPlan) {
+    const text = read(archivedPlan)
+    const next = text.replace(ISSUE_LINE, (line, head, value) => issueLinksOf(value).includes(issue) ? `${head}${value.replace(issue, () => target.issue)}` : line)
+    if (next !== text) {
+      writeFileSync(join(ROOT, archivedPlan), next)
+      retargetedPlan = archivedPlan
+    }
+  }
   const meta = { archivedAt: stamp(), title: titleOf(issueText, planText), kind: issue ? 'issue' : 'plan', from: { issue: issue || null, plan: plan || null, html: html || null } }
   writeFileSync(join(ROOT, dir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`)
-  return { dir, title: meta.title, paths: [dir, issue, plan, html, ...retargeted].filter(Boolean), moved: [issue && `${issue} → ${target.issue}`, plan && `${plan} → ${target.plan}`, html && `${html} → ${target.html}`, ...retargeted.map((leftIssue) => `${leftIssue} 의 plan: → ${target.plan} (이슈는 남김)`)].filter(Boolean) }
+  return { dir, title: meta.title, paths: [dir, issue, plan, html, ...retargeted, retargetedPlan].filter(Boolean), moved: [issue && `${issue} → ${target.issue}`, plan && `${plan} → ${target.plan}`, html && `${html} → ${target.html}`, ...retargeted.map((leftIssue) => `${leftIssue} 의 plan: → ${target.plan} (이슈는 남김)`), retargetedPlan && `${retargetedPlan} 의 Issue: → ${target.issue}`].filter(Boolean) }
 }
 
 /**

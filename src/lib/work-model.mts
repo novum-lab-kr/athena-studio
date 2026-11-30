@@ -98,10 +98,22 @@ export function workList(cards: unknown, requests: unknown = [], now: number = D
 // agents 는 묶인 pane id(문자열)만. boardUp · boardError 는 createWorkPeek 가 붙인다(현황판을 못 띄웠으면 false + 이유 한 줄)
 export type MobileWorkItem = Omit<WorkItem, 'html' | 'agents'> & { agents: string[] }
 export type MobileWork = { boardUp: boolean; boardError: string | null; doing: MobileWorkItem[]; done: MobileWorkItem[] }
+// 폰 카드 둘째 줄 — 계획서 본문 한 줄 그대로면 길고 어수선해서 다듬는다: 앞의 "(누가 · 날짜 시각)" 머리 · 강조 표시(** · `)를 빼고
+// 공백을 한 칸으로, PHONE_LINE_MAX 자를 넘으면 자르고 … (맥 [작업] 은 그대로)
+export const PHONE_LINE_MAX = 80
+export function phoneLine(line: string): string {
+  const clean = line
+    .replace(/^\s*\([^()]*\d{4}-\d{2}-\d{2}[^()]*\)\s*/, '')
+    .replace(/\*\*|`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const chars = [...clean]
+  return chars.length > PHONE_LINE_MAX ? `${chars.slice(0, PHONE_LINE_MAX - 1).join('').trimEnd()}…` : clean
+}
 const mobileItem = (item: WorkItem): MobileWorkItem => ({
   id: item.id,
   title: item.title,
-  line: item.line,
+  line: phoneLine(item.line),
   state: item.state,
   grade: item.grade,
   maintenance: item.maintenance,

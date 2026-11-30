@@ -49,6 +49,8 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 ### Fixed
 - Fix Board plan lines garbled by `$` in branch or path names — pane ids matched as plain text
+- Fix simulator panel cut off when another window on the same device closes
+- Fix phone work list — shorter card lines, plain Board errors, merge updates on every phone
 
 ## 0.74 (v0.74.0 – · Nov 29, 2026)
 

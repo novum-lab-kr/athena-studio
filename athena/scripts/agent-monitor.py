@@ -4,11 +4,11 @@
       scripts/agent-monitor.py --recent [분]      최근 N분(기본 120) 안에 수정된 로그 자동 선택 — 10초마다 새 로그도 찾는다
         · 백그라운드 서브에이전트(subagents/agent-*.jsonl)
         · pane 세션(delegate.sh·/call) — 워크트리(.worktrees/)에서 연 세션 로그. 아테나 폴더에서 연 세션은 넣지 않는다
-        · Codex 워크트리 세션(~/.codex/sessions/**/rollout-*.jsonl)도 같은 규칙으로 따라간다
+        · Codex 워크트리 세션($CODEX_HOME/sessions — 없으면 ~/.codex/sessions · YYYY/MM/DD/rollout-*.jsonl)도 같은 규칙으로 따라간다(하위 에이전트는 pane 세션이 아닌 줄)
       scripts/agent-monitor.py --stay --recent [분] 로그가 없어도 기다리고, 분 넘게 조용한 세션은 빼고, 10분(MONITOR_IDLE_ALERT_SEC) 조용해지면 한 줄 표시
 한 줄 = [라벨] 도구 · 요약. 라벨은 서브에이전트면 첫 user 프롬프트의 대상 레포/앱, pane 세션이면 워크트리의 레포·브랜치.
 """
-import sys, os, json, time, glob, re, unicodedata, shutil, fnmatch
+import sys, os, json, time, glob, re, unicodedata, shutil, fnmatch, datetime
 
 RESET="\x1b[0m"; DIM="\x1b[2m"; BOLD="\x1b[1m"
 COLORS=["\x1b[38;5;80m","\x1b[38;5;222m","\x1b[38;5;150m","\x1b[38;5;213m","\x1b[38;5;208m","\x1b[38;5;117m","\x1b[38;5;180m","\x1b[38;5;120m"]
@@ -105,6 +105,26 @@ def codex_meta(path):
     except (OSError, ValueError, AttributeError): pass
     return {}
 
+def codex_nickname(path):
+    """Codex 하위 에이전트 rollout 의 이름(첫 줄 agent_nickname) — 없으면 None(Claude 서브에이전트는 첫 지시로 붙인다)"""
+    nickname = codex_meta(path).get("agent_nickname") if path.endswith(".jsonl") and "rollout-" in os.path.basename(path) else None
+    return nickname.strip() if isinstance(nickname, str) and nickname.strip() else None
+
+def codex_sessions_root():
+    """Codex rollout 자리 — $CODEX_HOME/sessions, 없으면 ~/.codex/sessions(앱 모니터 · scripts/lib/codex-local.mjs 와 같다)"""
+    return os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "sessions")
+
+def codex_recent_dirs(root, since, now):
+    """날짜 폴더(sessions/YYYY/MM/DD — 만든 날 · 지역 시각) 중 since 하루 전부터 오늘까지만 — 10초마다 전체를 뒤지지 않게(앱 monitor-logs.mts codexRecentDirs 와 같다).
+    긴 세션은 옛 날짜 폴더에 계속 쓰므로 그쪽은 1분마다의 전체 스캔이 찾는다"""
+    day = datetime.date.fromtimestamp(since) - datetime.timedelta(days=1)
+    today = datetime.date.fromtimestamp(now)
+    dirs = []
+    while day <= today:
+        dirs.append(os.path.join(root, f"{day.year}", f"{day.month:02d}", f"{day.day:02d}"))
+        day += datetime.timedelta(days=1)
+    return dirs
+
 def pane_label(path):
     """pane 세션 로그의 cwd·gitBranch 로 '레포·브랜치' 라벨을 만든다"""
     try:
@@ -132,7 +152,7 @@ def pane_label(path):
 class Tail:
     def __init__(self, path, idx, pane=False):
         self.path=path; self.f=open(path,"r",encoding="utf-8"); self.color=COLORS[idx%len(COLORS)]
-        self.pane=pane; self.label=pane_label(path) if pane else None
+        self.pane=pane; self.label=pane_label(path) if pane else codex_nickname(path)
         self.done=False; self.tools=0; self.model=None
     def read_new(self):
         lines=[]
@@ -342,8 +362,8 @@ def codex_session_matches(cwd, body, worktrees, active=()):
     active_names = {project_dir_name(value) for value in active if not body or os.path.realpath(value) != os.path.realpath(body)}
     return terminal_project_matches(project_dir_name(cwd), active_names)
 
-def find_recent(mins):
-    """최근 mins 분 안에 바뀐 (경로, pane 세션 여부) 목록"""
+def find_recent(mins, full=True):
+    """최근 mins 분 안에 바뀐 (경로, pane 세션 여부) 목록 — full=False 면 Codex 는 최근 날짜 폴더만 본다"""
     root=os.path.expanduser("~/.claude/projects")
     subagents=[(p,False) for p in glob.glob(f"{root}/*/*/subagents/agent-*.jsonl")]
     athena_root=os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
@@ -356,14 +376,17 @@ def find_recent(mins):
     panes=list(dict.fromkeys(panes))
     now=time.time()
     found=[(p,pane) for p,pane in subagents+panes if now-os.path.getmtime(p) < mins*60]
-    codex_root=os.path.expanduser("~/.codex/sessions")
+    codex_root=codex_sessions_root()
     worktrees_root=os.path.realpath(os.path.join(athena_root, ".worktrees"))
-    for p in glob.iglob(f"{codex_root}/**/rollout-*.jsonl", recursive=True):
+    roots=[codex_root] if full else codex_recent_dirs(codex_root, now-mins*60, now)
+    for p in (p for root in roots for p in glob.iglob(f"{root}/**/rollout-*.jsonl", recursive=True)):
         try:
             if now-os.path.getmtime(p) >= mins*60: continue
-            cwd=codex_meta(p).get("cwd")
+            meta=codex_meta(p)
+            cwd=meta.get("cwd")
             if isinstance(cwd, str) and codex_session_matches(cwd, athena_root, worktrees_root, active):
-                found.append((p, True))
+                # 하위 에이전트 rollout(첫 줄 session_meta 에 parent_thread_id) — Claude 서브에이전트처럼 pane 세션이 아닌 줄로
+                found.append((p, not isinstance(meta.get("parent_thread_id"), str)))
         except OSError: continue   # 탐색 도중 지워진 기록은 다음 주기에 다시 본다
     found.sort(key=lambda item: os.path.getmtime(item[0]))
     return found
@@ -392,7 +415,7 @@ def main():
     print(f"{BOLD}🛰  에이전트 모니터{RESET} {DIM}— {len(files)}개 로그(pane 세션 {sum(1 for _,pane in files if pane)}){alert} · Ctrl+C 로 종료{RESET}\n")
     if not files: print(f"{DIM}{time.strftime('%H:%M')} 돌고 있는 에이전트 없음 — 뜨면 붙습니다{RESET}")
     tails=[open_tail(p,pane,i) for i,(p,pane) in enumerate(files)]
-    last_scan=time.time()
+    last_scan=time.time(); last_full=last_scan
     last_activity=max([os.path.getmtime(t.path) for t in tails] or [time.time()])
     last_alert=0.0
     try:
@@ -404,7 +427,10 @@ def main():
             # 새로 뜬 에이전트도 잡는다
             if recent and time.time()-last_scan > 10:
                 last_scan=time.time(); known={t.path for t in tails}
-                for p,pane in find_recent(mins):
+                # 10초마다는 Codex 최근 날짜 폴더만, 1분마다 전체(옛 날짜 폴더에 계속 쓰는 긴 세션)
+                full=last_scan-last_full >= 60
+                if full: last_full=last_scan
+                for p,pane in find_recent(mins, full):
                     if p not in known:
                         tails.append(open_tail(p,pane,len(tails))); any_new=True
                 if stay:

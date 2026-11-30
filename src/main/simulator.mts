@@ -18,6 +18,7 @@ import type { ChildProcess } from 'node:child_process'
 import { app, session, WebContentsView } from 'electron'
 import type { BrowserWindow } from 'electron'
 import * as core from '../lib/core.mts'
+import { createSimServers } from '../lib/sim-servers.mts'
 import type { DrawerWindowCtx } from './drawer-window.mts'
 
 type Rect = { x: number; y: number; width: number; height: number }
@@ -70,10 +71,8 @@ const SIZE_LINE = /^size (\d{1,5}x\d{1,5})$/
 // serve-sim 상태 파일 — 기기마다 하나(계획서 D5). 켜기 전에 있었으면 다른 쪽(에이전트 · 다른 창)이 켠 서버라 끄지 않는다
 const serveStateFile = (udid: string) => path.join(os.tmpdir(), 'serve-sim', `server-${udid}.json`)
 
-// serve-sim 서버를 쓰는 창(UDID → 창 표) · 앱이 켠 서버(UDID) — 창 여럿이 같은 기기를 열면 서버 하나를 같이 쓴다.
-// 앱이 켠 서버는 쓰는 창이 모두 놓은 뒤에만 끈다(main 프로세스에 하나 — 창마다 따로 두면 A 를 닫을 때 B 화면이 끊긴다)
-const serverUsers = new Map<string, Set<object>>()
-const appServers = new Set<string>()
+// serve-sim 서버를 쓰는 창 · 앱이 켠 서버 · 기기별 차례 — main 프로세스에 하나(src/lib/sim-servers.mts)
+const simServers = createSimServers((udid) => fs.existsSync(serveStateFile(udid)))
 
 // sim.mjs 출력의 마지막 JSON 줄(heavy.sh 안내 줄이 앞에 섞일 수 있다)
 function lastJson(text: string): SimReply | null {
@@ -141,20 +140,13 @@ export function installSimulator(ctx: SimulatorCtx & DrawerWindowCtx): void {
 
   // 이 창이 서버를 놓는다 — 아무 창도 안 쓰고 앱이 켠 서버면 끈다(다른 쪽 — 에이전트 · 밖에서 켠 서버는 그대로)
   function releaseServer(udid: string): void {
-    const users = serverUsers.get(udid)
-    users?.delete(owner)
-    if (users && users.size > 0) return
-    serverUsers.delete(udid)
-    if (!appServers.delete(udid)) return
-    void runSim(['unserve', '--device', udid])
+    simServers.release(owner, udid, () => runSim(['unserve', '--device', udid]))
   }
 
   function useServer(udid: string): void {
     if (usingServer && usingServer !== udid) releaseServer(usingServer)
     usingServer = udid
-    const users = serverUsers.get(udid) || new Set<object>()
-    users.add(owner)
-    serverUsers.set(udid, users)
+    simServers.use(owner, udid)
   }
 
   function closeView(): void {
@@ -230,17 +222,25 @@ export function installSimulator(ctx: SimulatorCtx & DrawerWindowCtx): void {
       current = { platform: 'android', id: deviceId, name: device.name }
       return { ok: true, platform: 'android', id: deviceId, name: device.name }
     }
-    const before = fs.existsSync(serveStateFile(deviceId))
-    const served = await runSim(['serve', '--device', deviceId], SERVE_TIMEOUT)
-    if (!served.ok || typeof served.url !== 'string') return served.ok ? { ok: false, error: 'no-url' } : served
-    if (!before) appServers.add(deviceId)
+    // serve 를 부르기 전에 서버 사용자로 예약한다 — 응답을 기다리는 사이 다른 창이 놓아도 사용자가 남아 서버를 끄지 않는다
     useServer(deviceId)
+    const served = await simServers.serve(deviceId, () => runSim(['serve', '--device', deviceId], SERVE_TIMEOUT))
+    if (!served.ok || typeof served.url !== 'string') {
+      // 실패 — 예약을 푼다(그사이 다른 기기로 옮겼으면 이미 풀렸다)
+      if (usingServer === deviceId) {
+        releaseServer(deviceId)
+        usingServer = ''
+      }
+      return served.ok ? { ok: false, error: 'no-url' } : served
+    }
     // 서버를 기다리는 사이 창이 닫혔다 — 뷰는 만들지 않고 방금 잡은 서버를 놓는다
     if (dropped) {
       releaseServer(deviceId)
-      usingServer = ''
+      if (usingServer === deviceId) usingServer = ''
       return { ok: false, error: 'closed' }
     }
+    // 기다리는 사이 이 창이 다른 기기를 골랐다 — 예전처럼 늦게 온 응답이 이긴다(이 기기를 다시 잡고 그 기기는 놓는다)
+    if (usingServer !== deviceId) useServer(deviceId)
     showPage(served.url)
     current = { platform: 'ios', id: deviceId, name: device.name }
     return { ok: true, platform: 'ios', id: deviceId, name: device.name, url: served.url }
@@ -332,8 +332,12 @@ export function installSimulator(ctx: SimulatorCtx & DrawerWindowCtx): void {
     inputProc = proc
     inputId = id
     proc.stdin?.on('error', () => {})
+    // 출력이 조각으로 나뉘어 와도 줄 단위로 — 완성된 "ready" 줄을 받았을 때만 준비됨
+    let pendingOut = ''
     proc.stdout?.on('data', (chunk: Buffer) => {
-      if (inputProc === proc && String(chunk).includes('ready')) inputReady = true
+      const lines = (pendingOut + String(chunk)).split('\n')
+      pendingOut = lines.pop() || ''
+      if (inputProc === proc && lines.some((line) => line.trim() === 'ready')) inputReady = true
     })
     proc.on('error', () => {})
     proc.on('close', (code) => {
@@ -420,6 +424,8 @@ export function installSimulator(ctx: SimulatorCtx & DrawerWindowCtx): void {
       if (streamProc !== proc) return
       streamProc = null
       streamSize = null
+      // 영상에 딸린 이어 누르기도 같이 끈다
+      stopInput()
       send('sim:video-end', token, code === 2 && !received ? 'no-stream' : reason)
     })
     return { ok: true }

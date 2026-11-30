@@ -297,7 +297,11 @@ export function installWork(ctx: WorkCtx, deps: WorkDeps): void {
   // 요청은 지금 가진 목록(requestsNow — 폴더 감시 · 주기로 새로 읽는 것 · snapshot.requests 와 같은 것)을 그대로 쓴다
   ctx.workPeek = workModel.createWorkPeek({
     dir: () => ctx.athenaDir,
-    ensure: () => ensureBoard(),
+    // 폰에는 원문 오류(본체 경로 · 로그 경로가 섞인다)를 보내지 않고 정해 둔 한 줄만 — 원문은 맥 [작업] · 현황판 열기 창에서 본다
+    ensure: async () => {
+      const board = await ensureBoard()
+      return board.ok ? board : { ok: false, error: say('board.openFailed') }
+    },
     cards: async () => {
       const state = (await fetchBoardJson(boardPortNow(), '/api/state')) as BoardState | null
       return state ? (Array.isArray(state.cards) ? state.cards : []) : null

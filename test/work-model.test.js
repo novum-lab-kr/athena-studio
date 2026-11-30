@@ -325,3 +325,16 @@ test('사용량 알림(createWorkWatch parts): 달라졌을 때 넘긴 칸으로
   await settle()
   assert.deepEqual(heard, [['usage']])
 })
+
+test('폰 카드 둘째 줄(phoneLine): "(누가 · 날짜 시각)" 머리 · 강조 표시를 빼고 공백을 한 칸으로 · 길면 잘라 …', () => {
+  assert.equal(work.phoneLine('(아테나 · 2026-11-12 22:40) **리뷰** 지적   반영 `a.ts` · 1/4'), '리뷰 지적 반영 a.ts · 1/4')
+  assert.equal(work.phoneLine('시험 추가 · 1/4'), '시험 추가 · 1/4')
+  assert.equal(work.phoneLine('(괄호 안 설명) 그대로'), '(괄호 안 설명) 그대로')
+  const long = work.phoneLine('가'.repeat(200))
+  assert.equal([...long].length, work.PHONE_LINE_MAX)
+  assert.ok(long.endsWith('…'))
+  // 폰 목록에 실린다 — 맥 목록은 그대로
+  const cards = [{ id: 'plans/task/a.md', kind: 'plan', title: 'a', status: 'in_progress', column: 'doing', working: true, next: '(아테나 · 2026-11-12 22:40) 다음 일', agents: ['p1'] }]
+  assert.equal(work.workList(cards).doing[0]?.line, '(아테나 · 2026-11-12 22:40) 다음 일')
+  assert.equal(work.mobileWork(cards).doing[0]?.line, '다음 일')
+})

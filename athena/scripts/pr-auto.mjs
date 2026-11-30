@@ -35,7 +35,7 @@
  *   - 지적은 한 번에(결정 D) — 1라운드는 찾을 수 있는 것을 모두, 2라운드부터는 지난 지적이 고쳐졌는지 + 지난 리뷰 HEAD 이후 바뀐 diff 만(지난 지적은 history/ 에)
  *   - 막는 지적만 막는다(결정 E) — 지적마다 blocking · advisory. 권장(advisory)만 남으면 승인으로 보고 PR 댓글에만 남긴다
  */
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFile, spawn, spawnSync } from 'node:child_process'
@@ -842,9 +842,25 @@ const runVerify = (repo, worktree) => new Promise((done) => {
   closeSync(logFd)
   verifyChildren.add(child)
   const timer = setTimeout(() => stopChild(child), 60 * 60 * 1000)
+  // 파일 끝 limit 바이트만 읽는다 — 큰 검증 출력을 통째로 메모리에 올리지 않는다(앞이 글자 중간에서 잘리면 그 글자는 깨진 채 둔다)
+  const readTail = (path, limit) => {
+    const fd = openSync(path, 'r')
+    try {
+      const size = fstatSync(fd).size
+      const length = Math.min(size, limit)
+      const buffer = Buffer.alloc(length)
+      let got = 0
+      while (got < length) {
+        const read = readSync(fd, buffer, got, length - got, size - length + got)
+        if (read === 0) break
+        got += read
+      }
+      return buffer.subarray(0, got).toString('utf8')
+    } finally { closeSync(fd) }
+  }
   const failureOf = (status) => {
     let output = ''
-    try { output = readFileSync(logFile, 'utf8').slice(-256 * 1024) } catch { output = '' }
+    try { output = readTail(logFile, 256 * 1024) } catch { output = '' }
     const failure = verifyFailureOf(output)
     return { ok: false, why: `검증 실패(종료 ${status})${failure.steps.length ? ` — 실패 단계 ${failure.steps.join(', ')}` : ''}`, failure }
   }

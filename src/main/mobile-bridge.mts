@@ -447,6 +447,8 @@ export function createMergeDetails({ athenaDir, run, now = Date.now }: { athenaD
   const done = new Map<string, MergeDetail>()
   const failed = new Map<string, number>() // 키 → 실패한 때
   const reading = new Set<string>()
+  // 캐시는 팩마다 하나라 기기 여럿이 같이 본다 — 읽는 중에 들여다본 기기 모두에게 알린다(먼저 읽기를 시작한 기기만 알면 다른 폰은 새 머지를 못 받는다)
+  const readers = new Set<() => void>()
   // 열어 본 머지(full) — 같은 방식(한 번 읽으면 둔다 · 실패는 10분 뒤 다시) · 같은 키를 동시에 열면 한 번만 읽는다
   const fullDone = new Map<string, MergeFull>()
   const fullFailed = new Map<string, number>()
@@ -506,15 +508,18 @@ export function createMergeDetails({ athenaDir, run, now = Date.now }: { athenaD
     // 지금 아는 상세(없으면 null) — 모르는 것은 뒤에서 읽기 시작하고, 새로 읽힌 것이 있으면 onReady 한 번
     peek(merges: MergeRow[], onReady: () => void): (MergeDetail | null)[] {
       const queue: { merge: MergeRow; key: string }[] = []
+      let waits = false
       const found = merges.map((merge) => {
         const key = mergeKey(merge)
         if (!key) return null
         const known = done.get(key)
         if (known) return known
         const failedAt = failed.get(key)
-        if (!reading.has(key) && (failedAt === undefined || now() - failedAt >= RETRY_MS) && !queue.some((item) => item.key === key)) queue.push({ merge, key })
+        if (reading.has(key)) waits = true
+        else if ((failedAt === undefined || now() - failedAt >= RETRY_MS) && !queue.some((item) => item.key === key)) queue.push({ merge, key })
         return null
       })
+      if (waits || queue.length) readers.add(onReady)
       if (queue.length) {
         for (const item of queue) reading.add(item.key)
         let added = false
@@ -528,7 +533,10 @@ export function createMergeDetails({ athenaDir, run, now = Date.now }: { athenaD
           } else failed.set(item.key, now())
         }
         void Promise.all(queue.map(readOne)).then(() => {
-          if (added) onReady()
+          const listeners = [...readers]
+          // 다른 읽기가 아직 돌면 그쪽을 기다리는 기기는 남긴다(알림을 받은 기기는 다시 들여다보며 다시 들어온다)
+          if (added || !reading.size) readers.clear()
+          if (added) for (const listener of listeners) listener()
         })
       }
       return found
@@ -572,6 +580,11 @@ export function createGitMerges({ athenaDir, bases, run, now = Date.now }: { ath
   let readAt: number | null = null
   let reading = false
   const fetchedAt = new Map<string, number>() // 레포 → fetch 한 때(실패도 — 네트워크가 없을 때 1분마다 두드리지 않는다)
+  // 팩마다 하나라 기기 여럿이 같이 본다 — 읽는 중에 들여다본 기기 모두에게 알린다
+  const readers = new Set<() => void>()
+  const notify = () => {
+    for (const listener of readers) listener()
+  }
   const logOf = async (dir: string, repo: string, base: string): Promise<GitMerge[] | null> => {
     const since = new Date(now() - WEEK_MS).toISOString()
     const out = await run('git', ['log', `origin/${base}`, '--first-parent', `--since=${since}`, `--format=${GIT_LOG_FORMAT}`, '--'], path.join(dir, 'repos', repo))
@@ -602,10 +615,12 @@ export function createGitMerges({ athenaDir, bases, run, now = Date.now }: { ath
       if (!reading && (readAt === null || now() - readAt >= GIT_LOG_MS)) {
         reading = true
         readAt = now()
-        void refresh(onReady).finally(() => {
+        readers.add(onReady)
+        void refresh(notify).finally(() => {
           reading = false
+          readers.clear()
         })
-      }
+      } else if (reading) readers.add(onReady)
       return merges
     },
     // 레포마다 prBase — mergeFeed 가 prBase 밖(dev 등)으로 머지된 PR 을 거른다. 아직 못 읽었으면 빈 값(거르지 않는다)

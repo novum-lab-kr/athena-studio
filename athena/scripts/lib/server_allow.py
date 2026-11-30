@@ -261,12 +261,13 @@ def secret_output(name, args):
 
 
 def env_dump(name, args):
-    """셸 변수를 통째로 내보내는 꼴 — 인자 없는 set · export · 이름 없는 export -p · declare · typeset(-f · -F 함수 목록은 빼고)"""
+    """셸 변수를 통째로 내보내는 꼴 — 인자 없는 set · export · 이름 없는 export -p · declare · typeset(-f · -F 함수 목록은 빼고)
+    f · F 가 든 옵션(-pf · -fx 처럼 다른 글자와 붙어도)은 출력을 함수로 좁혀 변수 값이 나오지 않는다"""
     if name == 'set':
         return not args
     if name not in ('export', 'declare', 'typeset') or plain_args(args):
         return False
-    return not any(arg.startswith('-') and set(arg[1:]) <= {'f', 'F'} for arg in args)
+    return not any(arg.startswith('-') and not arg.startswith('--') and set(arg[1:]) & {'f', 'F'} for arg in args)
 
 
 def property_value(args, index):
