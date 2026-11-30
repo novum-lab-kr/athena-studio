@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### Improved
 - Improve finished agent pane auto-close per pane — closes once its own branch PRs are merged
 
+### Fixed
+- Fix Board plan lines garbled by `$` in branch or path names — pane ids matched as plain text
+
 ## 0.74 (v0.74.0 – · Nov 29, 2026)
 
 ### New

@@ -151,6 +151,9 @@ const listFiles = (dir, predicate) => {
 // ── 계획서 ──────────────────────────────────────────────────────────────
 const STATUS_COLUMN = { planned: 'plan', in_progress: 'doing', blocked: 'doing', ready_for_review: 'review', done: 'done' }
 
+// 바깥 값(pane id · 브랜치)을 정규식에 넣을 때 — 특수문자를 글자 그대로. 치환 문자열에 바깥 값을 넣을 때는 함수형 치환으로($& · $1 · $$ 가 펼쳐지지 않게)
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 const section = (text, heading) => {
   const match = text.match(new RegExp(`^###\\s*${heading}\\s*\\n([\\s\\S]*?)(?=^##|$(?![\\s\\S]))`, 'm'))
   return match ? match[1].trim() : ''
@@ -561,7 +564,7 @@ const closeFinishedPanes = async (plans, rawPanes) => {
         try { requests = listRequests(ROOT).requests } catch { requests = undefined }
       }
       // 자기 브랜치 몫으로 본 계획서는 이 pane 을 적은 Work ref 줄의 워크트리만 — 같은 계획서의 다른 pane 워크트리(일하는 중)는 이 pane 의 미커밋이 아니다
-      const refsOf = (plan) => (own && open.includes(plan) ? (plan.workRefs || '').split('\n').filter((line) => new RegExp(`\\bpane ${paneId}\\b`).test(line)).join('\n') : plan.workRefs || '')
+      const refsOf = (plan) => (own && open.includes(plan) ? (plan.workRefs || '').split('\n').filter((line) => new RegExp(`\\bpane ${escapeRegExp(paneId)}(?!\\w)`).test(line)).join('\n') : plan.workRefs || '')
       const dirs = [raw.foreground_cwd, raw.cwd, ...bound.flatMap((plan) => worktreePathsOf(refsOf(plan)))].filter(Boolean)
       const text = await screenText(['pane', 'read', paneId, '--lines', '40'])
       block = closeBlock({
@@ -592,7 +595,7 @@ const closeFinishedPanes = async (plans, rawPanes) => {
     const closedLine = own ? `- Pane closed: ${paneId} — 자기 브랜치 ${own.branch} PR 머지됨(${stamp()})` : `- Pane closed: ${paneId} — 맡은 일이 끝남(${stamp()})`
     for (const plan of bound) {
       try {
-        updatePlan(join(ROOT, plan.id), (text) => (/^- Work ref:.*$/m.test(text) ? text.replace(/^(- Work ref:.*)$/m, `$1\n${closedLine}`) : text.replace(/^(- Status:.*)$/m, `$1\n${closedLine}`)))
+        updatePlan(join(ROOT, plan.id), (text) => (/^- Work ref:.*$/m.test(text) ? text.replace(/^(- Work ref:.*)$/m, (line) => `${line}\n${closedLine}`) : text.replace(/^(- Status:.*)$/m, (line) => `${line}\n${closedLine}`)))
       } catch (error) { console.log(`⚠️ pane 닫음 기록 실패 ${plan.id}: ${error.message}`) }
     }
   }
@@ -711,7 +714,7 @@ const openFollowUpIssue = (plan) => {
   try {
     writeFileSync(join(ROOT, id), issue.text, { flag: 'wx' })
     // 계획서 Issue 줄로 잇는다 — 이슈 카드에 합쳐져 [작업 시작] 이 이 계획서를 이어 간다(Status 는 그대로)
-    updatePlan(join(ROOT, plan.id), (text) => (/^- Issue:.*$/m.test(text) ? text.replace(/^- Issue:.*$/m, `- Issue: ${id}`) : text.replace(/^(- Status:.*)$/m, `$1\n- Issue: ${id}`)))
+    updatePlan(join(ROOT, plan.id), (text) => (/^- Issue:.*$/m.test(text) ? text.replace(/^- Issue:.*$/m, () => `- Issue: ${id}`) : text.replace(/^(- Status:.*)$/m, (line) => `${line}\n- Issue: ${id}`)))
   } catch (error) {
     return error.message
   }
@@ -1383,24 +1386,24 @@ const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false) => 
       const replaced = STATUS_TOKEN.test(oldStatus) ? oldStatus.replace(STATUS_TOKEN, status) : oldStatus.replace(/^- Status:\s*/, `- Status: ${status} — `)
       const newStatus = note ? `- Status: ${status} — ${note}` : replaced
       const newUpdated = `- Updated: ${stamp()} / ${reopen ? '현황판 자동(완료 되돌림)' : note ? '현황판 자동(PR 머지)' : '현황판에서 이동'}`
-      let next = text.replace(oldStatus, newStatus)
+      let next = text.replace(oldStatus, () => newStatus)
       if (reopen) next = reopenLines(next)
       if (doneMark) next = clearReopened(next)
       // 자동 완료가 본 PR 묶음 표시를 남긴다(autoDoneDone) — 이미 있으면 바꾸고, 없으면 Work ref 줄 아래(없으면 Updated 줄 아래)에
       if (doneMark) {
         const markLine = `- Auto done: ${doneMark}`
-        if (/^- Auto done:.*$/m.test(next)) next = next.replace(/^- Auto done:.*$/m, markLine)
-        else if (/^- Work ref:.*$/m.test(next)) next = next.replace(/^(- Work ref:.*)$/m, `$1\n${markLine}`)
-        else if (oldUpdated) next = next.replace(oldUpdated, `${oldUpdated}\n${markLine}`)
+        if (/^- Auto done:.*$/m.test(next)) next = next.replace(/^- Auto done:.*$/m, () => markLine)
+        else if (/^- Work ref:.*$/m.test(next)) next = next.replace(/^(- Work ref:.*)$/m, (line) => `${line}\n${markLine}`)
+        else if (oldUpdated) next = next.replace(oldUpdated, () => `${oldUpdated}\n${markLine}`)
       }
-      if (oldUpdated) next = next.replace(oldUpdated, newUpdated)
+      if (oldUpdated) next = next.replace(oldUpdated, () => newUpdated)
       writeAtomic(path, next)
       // 정식 계획서의 결정 콘솔 html 안 md 사본(plan-md)도 같이 — 경량 계획서는 html 이 없다
       const htmlPath = path.replace(/\.md$/, '.html')
       if (existsSync(htmlPath)) {
         let html = readFileSync(htmlPath, 'utf8')
-        if (html.includes(oldStatus)) html = html.replace(oldStatus, newStatus)
-        if (oldUpdated && html.includes(oldUpdated)) html = html.replace(oldUpdated, newUpdated)
+        if (html.includes(oldStatus)) html = html.replace(oldStatus, () => newStatus)
+        if (oldUpdated && html.includes(oldUpdated)) html = html.replace(oldUpdated, () => newUpdated)
         writeAtomic(htmlPath, html)
       }
       return null
@@ -1650,7 +1653,7 @@ const dispatchAgent = async (issueId, agent, text, job) => {
     plan = ((await run('node', [join(ROOT, 'scripts/new-plan.mjs'), '--agent', agent, '--summary', title, '--issue', issueId, '--prompt-file', promptPath, '--no-pane-name'], { cwd: ROOT })) ?? '').trim()
     rmSync(promptPath, { force: true })
     if (!plan) return fail('plan', say('srv.err.noPlanMade'))
-    const withPlan = /^plan:.*$/m.test(issueText) ? issueText.replace(/^plan:.*$/m, `plan: ${plan}`) : issueText.replace(/^(status:.*)$/m, `$1\nplan: ${plan}`)
+    const withPlan = /^plan:.*$/m.test(issueText) ? issueText.replace(/^plan:.*$/m, () => `plan: ${plan}`) : issueText.replace(/^(status:.*)$/m, (line) => `${line}\nplan: ${plan}`)
     writeFileSync(join(ROOT, issueId), withPlan)
   }
   step('plan', 'done', plan)
