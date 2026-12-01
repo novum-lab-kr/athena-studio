@@ -244,6 +244,15 @@ group('비밀값 가리기 — 코드 모양 값은 그대로 · 진짜 값 모�
   ['이름이 _KEY · token 이어도 함수 호출 · 색인 · 여는 괄호 값은 그대로', codeLines.every((line) => maskSecrets(line).masked === line && maskSecrets(line).count === 0), JSON.stringify(codeLines.map((line) => maskSecrets(line).masked))],
   ['따옴표 안 값 · 그냥 글자 값은 이름만 보고 지금처럼 가린다', secretLines.every((line) => !maskSecrets(line).masked.includes(fakeValue)), JSON.stringify(secretLines.map((line) => maskSecrets(line).masked))]
 ])
+// _KEY 상수의 따옴표 안 소문자 이름표 오탐(슝 PR #236 재현) — 이름표는 그대로, 숫자 · 대문자 섞임 · 긴 값 · 안 닫힌 따옴표 · 다른 이름은 가린다
+const labelLines = ["const DEV_MODE_KEY = 'syung.dev-mode'", 'const THEME_KEY = "theme"', "STORAGE_KEY='app:last_tab'"]
+const lowerFake = 'abcdefghijklmnopq'
+const stillMasked = [`const API_KEY = '${fakeValue}'`, `const API_KEY = 'ab${'1'.repeat(14)}'`, `SIGN_KEY = "${lowerFake}"`, `SIGN_KEY = "${'abcd.'.repeat(9)}x"`, `SIGN_KEY = "${'abcdef'} rest"`, `SIGN_KEY = 'secret`, `SIGN_KEY = 'correct-horse-battery-staple'`, `DB_PASSWORD = 'hunter'`, `GH_TOKEN = "theme"`, `SIGN_KEY = theme`]
+const maskedOut = (line) => maskSecrets(line).masked
+group('비밀값 가리기 — _KEY 의 따옴표 안 소문자 이름표는 그대로 · 비밀 모양은 가림(PR #236)', [
+  ['_KEY 이름의 따옴표 안 소문자 이름표는 그대로', labelLines.every((line) => maskedOut(line) === line && maskSecrets(line).count === 0), JSON.stringify(labelLines.map(maskedOut))],
+  ['숫자 · 대문자 섞임 · 긴 마디 · 마디 4개 이상 · 긴 값 · 안 닫힌 따옴표 · 따옴표 없음 · _PASSWORD · _TOKEN 은 가린다', stillMasked.every((line) => maskedOut(line).includes('***')), JSON.stringify(stillMasked.map(maskedOut))]
+])
 
 console.log('\n앞 리뷰 승인 이어받기(같은 내용 — ship.sh 와 같은 판정)')
 const tree = 'aaaabbbbccccdddd0000111122223333444455556'
