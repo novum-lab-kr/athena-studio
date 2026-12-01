@@ -1,4 +1,13 @@
 {
+  "0.77": [
+    {
+      "tag": "new",
+      "en": "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line",
+      "ko": "서버 감시 알림 추가 — status.json 이상을 맥 알림과 아테나 pane 한 줄로",
+      "ja": "サーバー監視通知を追加 — status.json の異常を Mac 通知と Athena ペイン 1 行で",
+      "zh": "新增服务器监控通知 — 将 status.json 异常发送为 Mac 通知和 Athena 窗格一行"
+    }
+  ],
   "0.76": [
     {
       "tag": "new",

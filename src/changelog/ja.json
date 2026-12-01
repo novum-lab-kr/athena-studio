@@ -307,5 +307,6 @@
   "Fix PR auto review not re-running after deleting the plan's Auto review line": "計画書の Auto review 行を消しても自動レビューが再実行されないのを修正",
   "Fix PR · merge setting changes leaving no trace — recorded in the event log": "PR · マージ設定が痕跡なく変わるのを修正 — イベント記録に残す",
   "Fix successful pack commands missing from pack.log — command, pack, exit code, duration": "成功したパックコマンドが pack.log に残らないのを修正 — コマンド · パック · 終了コード · 時間",
-  "Fix pack.log growing without limit — moved to pack.log.1 past 5 MB": "pack.log が際限なく大きくなるのを修正 — 5MB を超えると pack.log.1 へ移す"
+  "Fix pack.log growing without limit — moved to pack.log.1 past 5 MB": "pack.log が際限なく大きくなるのを修正 — 5MB を超えると pack.log.1 へ移す",
+  "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line": "サーバー監視通知を追加 — status.json の異常を Mac 通知と Athena ペイン 1 行で"
 }

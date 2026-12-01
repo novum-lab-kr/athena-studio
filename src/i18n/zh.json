@@ -695,6 +695,8 @@
   "server.reason.timeout": "超时",
   "server.reason.core-old": "需要更新核心",
   "server.reason.failed": "无法读取",
+  "serverWatch.stale": "{server} 服务器监控已停止",
+  "serverWatch.staleBody": "最后更新 {time}",
   "serverAlert.problem": "{server} 出现问题",
   "serverAlert.recovered": "{server} 已恢复",
   "serverAlert.down": "无法连接 — {reason}",
