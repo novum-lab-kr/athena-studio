@@ -12,6 +12,7 @@
   "tab.metrics": "指標",
   "live.connecting": "接続中…",
   "theme.toggle": "ダーク · ライトモード",
+  "skin.toggle": "ターミナルモード",
   "issues.heading": "解決するイシュー",
   "history.heading": "アーカイブ — 終わって保管した作業 (archive/、git に残ります)",
   "history.kind": "種類",

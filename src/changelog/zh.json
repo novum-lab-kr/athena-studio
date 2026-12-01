@@ -1,4 +1,5 @@
 {
+  "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button": "新增看板终端模式 — 经典 cmd · PowerShell 外观 · 图标按钮切换",
   "Fix simulator panel cut off when another window on the same device closes": "修复关闭同一设备的另一个窗口时模拟器面板中断",
   "Fix phone work list — shorter card lines, plain Board errors, merge updates on every phone": "修复手机工作列表 — 卡片行更短 · 简明错误文字 · 合并更新发送到所有手机",
   "Fix Board plan lines garbled by `$` in branch or path names — pane ids matched as plain text": "修复分支或路径名中的 `$` 导致看板计划行错乱 — 窗格 ID 也按原文匹配",

@@ -12,6 +12,7 @@
   "tab.metrics": "지표",
   "live.connecting": "연결 중…",
   "theme.toggle": "다크 · 라이트 모드",
+  "skin.toggle": "터미널 모드",
   "issues.heading": "해결할 이슈",
   "history.heading": "아카이브 — 끝나서 보관한 일 (archive/, git 에 남아요)",
   "history.kind": "종류",

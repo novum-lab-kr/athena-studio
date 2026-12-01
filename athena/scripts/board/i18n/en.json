@@ -12,6 +12,7 @@
   "tab.metrics": "Metrics",
   "live.connecting": "Connecting…",
   "theme.toggle": "Dark · light mode",
+  "skin.toggle": "Terminal mode",
   "issues.heading": "Issues to resolve",
   "history.heading": "Archive — finished work (archive/, kept in git)",
   "history.kind": "Kind",
