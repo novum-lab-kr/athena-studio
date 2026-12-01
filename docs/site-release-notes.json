@@ -1,4 +1,13 @@
 {
+  "0.78": [
+    {
+      "tag": "new",
+      "en": "Add phone chat view feed — Claude Code and Codex conversations sent as messages",
+      "ko": "폰 채팅 보기 피드 추가 — Claude Code · Codex 대화를 메시지로",
+      "ja": "スマホのチャット表示フィードを追加 — Claude Code・Codex の会話をメッセージで",
+      "zh": "新增手机聊天视图数据 — 以消息形式显示 Claude Code · Codex 对话"
+    }
+  ],
   "0.77": [
     {
       "tag": "new",

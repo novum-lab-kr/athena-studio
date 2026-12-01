@@ -2165,3 +2165,35 @@ test('#339 머지 캐시는 기기 여럿이 같이 본다 — 읽는 중에 들
   await waitFor(() => gitTold.a >= 1 && gitTold.b >= 1, 'git — 두 기기 모두')
   assert.ok(logs >= 1)
 })
+
+test('chat.open · chat.close — pane 작업 공간 본체의 기록으로 최근 메시지 · 새 줄은 chat.messages · 기록 없는 pane 과 대화 자리가 없으면 no-chat', async () => {
+  const root = workDir()
+  const body = path.join(root, 'body')
+  const projectsDir = path.join(root, 'projects')
+  const session = 'cccccccc-1111-2222-3333-444444444444'
+  fs.mkdirSync(path.join(body, '.pack-data', 'state', 'pane-sessions'), { recursive: true })
+  fs.writeFileSync(path.join(body, '.pack-data', 'state', 'pane-sessions', 'p1.json'), JSON.stringify({ pane: 'p1', session, cwd: '/w/a', engine: 'claude', at: '2026-12-01T00:00:00Z' }))
+  fs.mkdirSync(path.join(projectsDir, '-w-a'), { recursive: true })
+  const file = path.join(projectsDir, '-w-a', `${session}.jsonl`)
+  fs.writeFileSync(file, JSON.stringify({ type: 'user', timestamp: '2026-12-01T00:00:01Z', message: { content: '안녕\n둘째 줄' } }) + '\n')
+  const env = await setup({ chatDirs: { projectsDir, codexSessionsDir: null } })
+  const bare = await setup()
+  try {
+    env.daemon.state.workspaces[0].body = body
+    const opened = await env.ask('chat.open', { pane: 'p1' })
+    assert.equal(opened.ok, true)
+    assert.deepEqual(opened.result, { pane: 'p1', engine: 'claude', session, messages: [{ id: '0.0', role: 'user', text: '안녕\n둘째 줄', at: '2026-12-01T00:00:01Z' }] })
+    fs.appendFileSync(file, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '네' }] } }) + '\n')
+    await waitFor(() => env.events('chat.messages').length === 1, 'chat.messages')
+    assert.deepEqual(env.events('chat.messages')[0].messages.map((item) => item.text), ['네'])
+    assert.deepEqual((await env.ask('chat.close', { pane: 'p1' })).result, { pane: 'p1' })
+    // p2 는 codex 인데 기록이 없다 · limit 범위 밖 · 대화 자리를 안 준 브리지
+    assert.equal((await env.ask('chat.open', { pane: 'p2' })).error.code, 'no-chat')
+    assert.equal((await env.ask('chat.open', { pane: 'p1', limit: 0 })).error.code, 'usage')
+    assert.equal((await bare.ask('chat.open', { pane: 'p1' })).error.code, 'no-chat')
+  } finally {
+    await env.cleanup()
+    await bare.cleanup()
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
