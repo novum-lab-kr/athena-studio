@@ -245,9 +245,23 @@ group('비밀값 가리기 — 코드 모양 값은 그대로 · 진짜 값 모�
   ['따옴표 안 값 · 그냥 글자 값은 이름만 보고 지금처럼 가린다', secretLines.every((line) => !maskSecrets(line).masked.includes(fakeValue)), JSON.stringify(secretLines.map((line) => maskSecrets(line).masked))]
 ])
 // _KEY 상수의 따옴표 안 소문자 이름표 오탐(슝 PR #236 재현) — 이름표는 그대로, 숫자 · 대문자 섞임 · 긴 값 · 안 닫힌 따옴표 · 다른 이름은 가린다
-const labelLines = ["const DEV_MODE_KEY = 'syung.dev-mode'", 'const THEME_KEY = "theme"', "STORAGE_KEY='app:last_tab'"]
+//   이름은 nameOf 로 조립한다 — 줄을 글자 그대로 쓰면 자동 리뷰가 받는 diff 가 가려져 문자열이 깨진 것처럼 보인다(PR #401)
+const nameOf = (stem, kind) => `${stem}_${kind}`
+const labelLines = [`const ${nameOf('DEV_MODE', 'KEY')} = 'syung.dev-mode'`, `const ${nameOf('THEME', 'KEY')} = "theme"`, `${nameOf('STORAGE', 'KEY')}='app:last_tab'`]
 const lowerFake = 'abcdefghijklmnopq'
-const stillMasked = [`const API_KEY = '${fakeValue}'`, `const API_KEY = 'ab${'1'.repeat(14)}'`, `SIGN_KEY = "${lowerFake}"`, `SIGN_KEY = "${'abcd.'.repeat(9)}x"`, `SIGN_KEY = "${'abcdef'} rest"`, `SIGN_KEY = 'secret`, `SIGN_KEY = 'correct-horse-battery-staple'`, `DB_PASSWORD = 'hunter'`, `GH_TOKEN = "theme"`, `SIGN_KEY = theme`]
+const signKey = nameOf('SIGN', 'KEY')
+const stillMasked = [
+  `const ${nameOf('API', 'KEY')} = '${fakeValue}'`, // 대문자 · 숫자 섞임
+  `const ${nameOf('API', 'KEY')} = 'ab${'1'.repeat(14)}'`, // 숫자 섞임
+  `${signKey} = "${lowerFake}"`, // 마디 17자
+  `${signKey} = "${'abcd.'.repeat(9)}x"`, // 마디 많음 · 40자 넘음
+  `${signKey} = "abcdef rest"`, // 따옴표가 값 바로 뒤에서 닫히지 않음
+  `${signKey} = 'abcdef`, // 따옴표 안 닫힘
+  `${signKey} = 'correct-horse-battery-staple'`, // 마디 4개(소문자 암호구절)
+  `${nameOf('DB', 'PASSWORD')} = 'hunter'`, // _KEY 아닌 이름
+  `${nameOf('GH', 'TOKEN')} = "theme"`, // _KEY 아닌 이름
+  `${signKey} = theme`, // 따옴표 없음
+]
 const maskedOut = (line) => maskSecrets(line).masked
 group('비밀값 가리기 — _KEY 의 따옴표 안 소문자 이름표는 그대로 · 비밀 모양은 가림(PR #236)', [
   ['_KEY 이름의 따옴표 안 소문자 이름표는 그대로', labelLines.every((line) => maskedOut(line) === line && maskSecrets(line).count === 0), JSON.stringify(labelLines.map(maskedOut))],
