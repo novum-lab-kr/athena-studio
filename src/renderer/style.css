@@ -952,7 +952,9 @@ main.browser-docked #work > #side-resize { display: block; }
 /* 팩 — 맨 왼쪽 세로 줄 · 대화상자 · 진행 표시 */
 .pack-rail { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 56px; padding: 8px 0; border-right: 1px solid var(--line); background: var(--bg); overflow-y: auto; }
 .pack-rail[hidden] { display: none; }
-body.pack-welcome-on .pack-rail { display: none; } /* 시작 화면은 자기 '내 팩' 목록이 있다 */
+/* 시작 화면은 자기 '내 팩' 목록이 있다 — 팩 아이콘 · ＋ 는 숨기고 맨 아래 계정(로그인)만 둔다 · 계정이 없으면(로그인 길이 꺼짐) 줄째 숨긴다 */
+body.pack-welcome-on .pack-rail > :not(.mobile-account) { display: none; }
+body.pack-welcome-on .pack-rail:not(:has(> .mobile-account)) { display: none; }
 .pack-rail .pack-icon { flex: none; white-space: nowrap; } /* 넘침을 자르면 왼쪽 막대(::before)도 잘린다 */
 .pack-rail .pack-icon[aria-current="true"] { cursor: default; }
 /* 다른 창에 열려 있는 팩 — 오른쪽 아래 작은 점 */
@@ -1301,6 +1303,10 @@ body.pack-welcome-on .pack-rail { display: none; } /* 시작 화면은 자기 '�
 .pack-welcome-action:focus-visible::after { color: #e9d2a0; transform: translateX(2px); }
 /* 시작 화면일 때는 탭 줄을 숨긴다 */
 body.pack-welcome-on .studio-tabs { display: none; }
+/* 시작 화면(팩 0개 · 팩을 아직 안 고름) — 들어간 팩이 없으니 왼쪽 작업 공간 줄(펴기 · ＋)과 오른쪽 Explorer 펴기 줄을 숨긴다 */
+body.pack-welcome-on #spaces,
+body.pack-welcome-on #spaces-resize,
+body.pack-welcome-on .side-rail { display: none; }
 /* 움직임 — 달무리 · 부엉이 숨 쉬기(8초) · 옅은 별(11초) · 깜빡이는 별(각자) · 동작 줄이기면 멈춤 */
 @media (prefers-reduced-motion: no-preference) {
   .pack-welcome::before { animation: athena-twinkle 11s ease-in-out -3s infinite; }

@@ -50,6 +50,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### Improved
 - Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count
 
+### Fixed
+- Fix sign-in button hidden on start screen — workspace and Explorer bars removed there
+
 ## 0.77 (v0.77.0 – · Dec 1, 2026)
 
 ### New
