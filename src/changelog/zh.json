@@ -1,4 +1,5 @@
 {
+  "Improve Board terminal mode — readable status bar, command-line style lists, filters and charts": "改进看板终端模式 — 状态栏更易读 · 列表、筛选与指标改为命令行样式",
   "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button": "新增看板终端模式 — 经典 cmd · PowerShell 外观 · 图标按钮切换",
   "Fix simulator panel cut off when another window on the same device closes": "修复关闭同一设备的另一个窗口时模拟器面板中断",
   "Fix phone work list — shorter card lines, plain Board errors, merge updates on every phone": "修复手机工作列表 — 卡片行更短 · 简明错误文字 · 合并更新发送到所有手机",
