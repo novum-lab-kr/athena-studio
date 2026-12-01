@@ -164,8 +164,6 @@ function renderPackWelcome(): void {
   const on = welcomeShown()
   $('pack-welcome').hidden = !on
   document.body.classList.toggle('pack-welcome-on', on)
-  // 팩이 하나도 없을 때(첫 실행) — 레포를 더할 팩이 없으니 왼쪽 작업 공간 줄 · 오른쪽 Explorer 펴기 줄을 숨긴다(style.css)
-  document.body.classList.toggle('packs-empty', on && hasNoPacks())
   // 현황판 · 다이어그램 · 작업 · 설정 · 브라우저 아이콘은 팩에 들어간 뒤에만 — 시작 화면이 뜨면 끄고, 열려 있었으면 닫는다.
   // 이 버튼들은 여기 한 곳에서만 정한다(renderState 도 renderPackRail → 여기를 부른다 — 같은 팩으로 들어갈 때 일부만 켜지던 것)
   const packOff = !state || !state.valid || on

@@ -1303,10 +1303,10 @@ body.pack-welcome-on .pack-rail:not(:has(> .mobile-account)) { display: none; }
 .pack-welcome-action:focus-visible::after { color: #e9d2a0; transform: translateX(2px); }
 /* 시작 화면일 때는 탭 줄을 숨긴다 */
 body.pack-welcome-on .studio-tabs { display: none; }
-/* 팩이 하나도 없을 때(첫 실행) — 왼쪽 작업 공간 줄(펴기 · ＋)과 오른쪽 Explorer 펴기 줄을 숨긴다(pack-switch.ts renderPackWelcome) */
-body.packs-empty #spaces,
-body.packs-empty #spaces-resize,
-body.packs-empty .side-rail { display: none; }
+/* 시작 화면(팩 0개 · 팩을 아직 안 고름) — 들어간 팩이 없으니 왼쪽 작업 공간 줄(펴기 · ＋)과 오른쪽 Explorer 펴기 줄을 숨긴다 */
+body.pack-welcome-on #spaces,
+body.pack-welcome-on #spaces-resize,
+body.pack-welcome-on .side-rail { display: none; }
 /* 움직임 — 달무리 · 부엉이 숨 쉬기(8초) · 옅은 별(11초) · 깜빡이는 별(각자) · 동작 줄이기면 멈춤 */
 @media (prefers-reduced-motion: no-preference) {
   .pack-welcome::before { animation: athena-twinkle 11s ease-in-out -3s infinite; }

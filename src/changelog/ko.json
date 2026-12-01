@@ -1,5 +1,5 @@
 {
-  "Fix sign-in button hidden on start screen — workspace and Explorer bars hidden with no packs": "시작 화면에서 로그인 버튼이 안 보이던 것 수정 — 팩이 없으면 작업 공간 · Explorer 줄 숨김",
+  "Fix sign-in button hidden on start screen — workspace and Explorer bars removed there": "시작 화면에서 로그인 버튼이 안 보이던 것 수정 — 시작 화면의 작업 공간 · Explorer 줄 숨김",
   "Add phone chat view feed — Claude Code and Codex conversations sent as messages": "폰 채팅 보기 피드 추가 — Claude Code · Codex 대화를 메시지로",
   "Improve Board terminal mode — readable status bar, command-line style lists, filters and charts": "현황판 터미널 모드 개선 — 상태줄 글자 대비 · 목록 · 거르기 · 지표를 명령줄 모양으로",
   "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button": "현황판 터미널 모드 추가 — 클래식 cmd · PowerShell 모습 · 아이콘 버튼으로 켜고 끄기",
