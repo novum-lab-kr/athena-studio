@@ -1,4 +1,5 @@
 {
+  "Fix sign-in button hidden on start screen — workspace and Explorer bars removed there": "スタート画面のログインボタン非表示を修正 — スタート画面のワークスペース・Explorer バーを非表示",
   "Add phone chat view feed — Claude Code and Codex conversations sent as messages": "スマホのチャット表示フィードを追加 — Claude Code・Codex の会話をメッセージで",
   "Improve Board terminal mode — readable status bar, command-line style lists, filters and charts": "ボードのターミナルモードを改善 — ステータスバーを読みやすく・一覧・フィルター・指標をコマンドライン風に",
   "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button": "ボードのターミナルモードを追加 — クラシックな cmd・PowerShell 風 · アイコンボタンで切り替え",

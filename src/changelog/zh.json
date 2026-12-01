@@ -1,4 +1,5 @@
 {
+  "Fix sign-in button hidden on start screen — workspace and Explorer bars removed there": "修复开始界面不显示登录按钮 — 开始界面隐藏工作区 · Explorer 栏",
   "Add phone chat view feed — Claude Code and Codex conversations sent as messages": "新增手机聊天视图数据 — 以消息形式显示 Claude Code · Codex 对话",
   "Improve Board terminal mode — readable status bar, command-line style lists, filters and charts": "改进看板终端模式 — 状态栏更易读 · 列表、筛选与指标改为命令行样式",
   "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button": "新增看板终端模式 — 经典 cmd · PowerShell 外观 · 图标按钮切换",

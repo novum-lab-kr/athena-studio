@@ -24,9 +24,11 @@ function packRows(): PackItem[] {
 export function renderPackRail(): void {
   renderPackWelcome()
   const rail = $('pack-rail')
-  rail.hidden = !packs.supported || !state || !state.valid || hasNoPacks()
+  // 팩이 없어도 줄은 띄운다 — 시작 화면에서는 맨 아래 계정(로그인)만 보인다(style.css body.pack-welcome-on .pack-rail)
+  rail.hidden = !packs.supported || !state || !state.valid
   if (rail.hidden) return
-  StudioUi.packRail.render({ rows: packRows(), current: packs.current || null, openIds: Array.isArray(packs.openIds) ? packs.openIds : [], selectedId: selectedPackId() })
+  const rows = hasNoPacks() ? [] : packRows()
+  StudioUi.packRail.render({ rows, current: packs.current || null, openIds: Array.isArray(packs.openIds) ? packs.openIds : [], selectedId: selectedPackId() })
 }
 
 // 팩 줄 누르기 — 한 번(조금 기다렸다 · 지금 팩은 빼고) 이 창에서 그 팩으로 · 더블클릭 이름 · 이미지 바꾸기 · ＋ 만들기 · 가져오기 · 내보내기
