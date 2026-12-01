@@ -25,10 +25,12 @@ const looksLikeCode = (prefix, value) => !/["']$/.test(prefix) && CODE_VALUE.tes
 // `_KEY` 이름의 따옴표 안 값이 소문자 이름표(`'syung.dev-mode'` · `"theme"`)면 그대로 둔다 — 저장소 · 설정 키 이름이지 비밀값이 아니다.
 //   `const DEV_MODE_KEY = 'syung.dev-mode'` 가 `'***'` 로 가려져 리뷰어가 "키 값이 ***" 라고 막음 지적을 냈다(슝 PR #236 · 2026-12-02).
 //   숫자 · 대문자가 섞였거나 · 따옴표로 닫히지 않았거나 · 길면(마디 16자 · 마디 3개 · 전체 40자 넘음) 지금처럼 가린다 — 마디가 많은 소문자 암호구절(`correct-horse-battery-staple`)도 가린다. _TOKEN · _SECRET · _PASSWORD 등은 예외 없음
+//   이름에 비밀값을 뜻하는 말이 들어 있으면(`SECRET_KEY` · `JWT_SIGNING_KEY` · `API_KEY` …) 값 모양과 상관없이 늘 가린다 — 말 목록은 넓게(애매하면 가린다 · PR #401 리뷰)
 const PLAIN_LABEL = /^[a-z]{1,16}(?:[.:_-][a-z]{1,16}){0,2}$/
+const SECRET_NAME = /SECRET|PRIVATE|API|ACCESS|AUTH|SIGN|PASS|TOKEN|CRED|CRYPT|CIPHER|HMAC|JWT|MASTER|CLIENT|LICEN[CS]E|SESSION|SALT|SEED|SSH|PGP|GPG|AES|RSA/
 const looksLikeLabel = (prefix, value, after) => {
-  const quote = prefix.match(/_KEY\s*=\s*(["'])$/)?.[1]
-  return Boolean(quote) && after === quote && value.length <= 40 && PLAIN_LABEL.test(value)
+  const [, name = '', quote] = prefix.match(/([A-Z0-9_]*)_KEY\s*=\s*(["'])$/) ?? []
+  return Boolean(quote) && !SECRET_NAME.test(name) && after === quote && value.length <= 40 && PLAIN_LABEL.test(value)
 }
 
 export const maskSecrets = (text) => {

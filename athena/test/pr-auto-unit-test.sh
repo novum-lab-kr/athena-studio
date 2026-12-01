@@ -249,23 +249,29 @@ group('비밀값 가리기 — 코드 모양 값은 그대로 · 진짜 값 모�
 const nameOf = (stem, kind) => `${stem}_${kind}`
 const labelLines = [`const ${nameOf('DEV_MODE', 'KEY')} = 'syung.dev-mode'`, `const ${nameOf('THEME', 'KEY')} = "theme"`, `${nameOf('STORAGE', 'KEY')}='app:last_tab'`]
 const lowerFake = 'abcdefghijklmnopq'
-const signKey = nameOf('SIGN', 'KEY')
+const plainKey = nameOf('CACHE', 'KEY')
 const stillMasked = [
   `const ${nameOf('API', 'KEY')} = '${fakeValue}'`, // 대문자 · 숫자 섞임
   `const ${nameOf('API', 'KEY')} = 'ab${'1'.repeat(14)}'`, // 숫자 섞임
-  `${signKey} = "${lowerFake}"`, // 마디 17자
-  `${signKey} = "${'abcd.'.repeat(9)}x"`, // 마디 많음 · 40자 넘음
-  `${signKey} = "abcdef rest"`, // 따옴표가 값 바로 뒤에서 닫히지 않음
-  `${signKey} = 'abcdef`, // 따옴표 안 닫힘
-  `${signKey} = 'correct-horse-battery-staple'`, // 마디 4개(소문자 암호구절)
+  `${plainKey} = "${lowerFake}"`, // 마디 17자
+  `${plainKey} = "${'abcd.'.repeat(9)}x"`, // 마디 많음 · 40자 넘음
+  `${plainKey} = "abcdef rest"`, // 따옴표가 값 바로 뒤에서 닫히지 않음
+  `${plainKey} = 'abcdef`, // 따옴표 안 닫힘
+  `${plainKey} = 'correct-horse-battery-staple'`, // 마디 4개(소문자 암호구절)
   `${nameOf('DB', 'PASSWORD')} = 'hunter'`, // _KEY 아닌 이름
   `${nameOf('GH', 'TOKEN')} = "theme"`, // _KEY 아닌 이름
-  `${signKey} = theme`, // 따옴표 없음
+  `${plainKey} = theme`, // 따옴표 없음
+  // 비밀값을 뜻하는 이름은 이름표 모양 값이어도 가린다(PR #401 리뷰)
+  `${nameOf('SECRET', 'KEY')} = 'app.dev-mode'`,
+  `${nameOf('JWT_SIGNING', 'KEY')} = "theme"`,
+  `const ${nameOf('API', 'KEY')} = 'theme'`,
+  `${nameOf('PRIVATE', 'KEY')}='app:last_tab'`,
+  `${nameOf('ACCESS', 'KEY')} = 'abc'`,
 ]
 const maskedOut = (line) => maskSecrets(line).masked
 group('비밀값 가리기 — _KEY 의 따옴표 안 소문자 이름표는 그대로 · 비밀 모양은 가림(PR #236)', [
   ['_KEY 이름의 따옴표 안 소문자 이름표는 그대로', labelLines.every((line) => maskedOut(line) === line && maskSecrets(line).count === 0), JSON.stringify(labelLines.map(maskedOut))],
-  ['숫자 · 대문자 섞임 · 긴 마디 · 마디 4개 이상 · 긴 값 · 안 닫힌 따옴표 · 따옴표 없음 · _PASSWORD · _TOKEN 은 가린다', stillMasked.every((line) => maskedOut(line).includes('***')), JSON.stringify(stillMasked.map(maskedOut))]
+  ['숫자 · 대문자 섞임 · 긴 마디 · 마디 4개 이상 · 긴 값 · 안 닫힌 따옴표 · 따옴표 없음 · _PASSWORD · _TOKEN · 비밀 뜻 이름(SECRET_KEY 등)은 가린다', stillMasked.every((line) => maskedOut(line).includes('***')), JSON.stringify(stillMasked.map(maskedOut))]
 ])
 
 console.log('\n앞 리뷰 승인 이어받기(같은 내용 — ship.sh 와 같은 판정)')
