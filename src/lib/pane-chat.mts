@@ -64,14 +64,21 @@ export function chatMessagesFromRecord(record: unknown, idBase: string): ChatMes
   const content = isLoose(record.message) ? record.message.content : undefined
   if (record.type === 'assistant') return Array.isArray(content) ? assistantMessages(content, at, idBase) : []
   let raw: string | null = null
+  let images = 0
   if (typeof content === 'string') raw = content
   else if (Array.isArray(content)) {
-    // 그림을 붙인 글은 [text, image] 블록 — 글만. tool_result 만 있는 줄은 글이 없어 빠진다
+    // 그림을 붙인 글은 [text, image] 블록 — 그림 바이트는 보내지 않고 글 끝에 장 수만. tool_result 만 있는 줄은 글이 없어 빠진다
     const texts = content.filter((block): block is Loose => isLoose(block) && block.type === 'text' && typeof block.text === 'string').map((block) => block.text as string)
+    images = content.filter((block) => isLoose(block) && block.type === 'image').length
     raw = texts.length ? texts.join('\n') : null
   }
   const text = raw === null ? null : userText(raw)
-  return text ? [{ id: `${idBase}.0`, role: 'user', ...clip(text), at }] : []
+  // 글이 시스템 글이라 빠졌으면 그림도 같이 뺀다 · 글 없이 그림만이면 표시만
+  if (raw !== null && text === null) return []
+  if (!text && !images) return []
+  const body = text ? clip(text) : { text: '' }
+  const mark = images ? `🖼 그림 ${images}장` : ''
+  return [{ id: `${idBase}.0`, role: 'user', ...body, text: [body.text, mark].filter(Boolean).join('\n\n'), at }]
 }
 
 // 기록 조각(바이트) → 메시지. start 는 조각의 파일 안 바이트 위치 · 끝의 덜 쓴 줄은 rest 로 돌려준다(다음 조각 앞에 붙인다).

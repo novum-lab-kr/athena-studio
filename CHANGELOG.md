@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add phone chat view feed — Claude Code and Codex conversations sent as messages
 
+### Improved
+- Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count
+
 ### Fixed
 - Fix sign-in button hidden on start screen — workspace and Explorer bars removed there
 
