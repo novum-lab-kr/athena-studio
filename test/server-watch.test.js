@@ -2,7 +2,7 @@
 // 새 이상 1번 · 같은 이상 0번(기억을 파일로 옮겨도) · since 가 바뀌면 다시 · 알린 이상의 회복 1번 · 감시 멈춤 15분 · 아테나 한 줄 · 아테나 pane 고르기
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { parseWatch, watchMemoryFrom, observeWatch, forgetServers, leadLine, watchText, pickLeadPane, STALE_MS } = require('../src/lib/server-watch.mts')
+const { parseWatch, watchMemoryFrom, observeWatch, forgetServers, leadLine, watchText, pickLeadPane, pendingFrom, queueLines, PENDING_MAX, STALE_MS } = require('../src/lib/server-watch.mts')
 
 const NOW = Date.parse('2026-12-01T21:40:00+09:00')
 const alert = (extra = {}) => ({ id: 'service:caddy', kind: 'service', target: 'caddy', state: 'firing', since: '2026-12-01T21:37:40+09:00', resolvedAt: null, summary: 'caddy 서비스가 failed 상태', diagnosis: ['원인 짐작 한 줄', '확인할 것: …'], diagnosedAt: null, ...extra })
@@ -81,4 +81,15 @@ test('아테나 pane 고르기 — 본체 · claude/codex · 🤖 아님 · 보�
   assert.equal(pickLeadPane(panes, (cwd) => cwd === '/body', (id) => used[id] ?? ''), 'p3')
   assert.equal(pickLeadPane([...panes, { id: 'p6', agent: 'claude', cwd: '/body', focused: true }], (cwd) => cwd === '/body', (id) => used[id] ?? ''), 'p6')
   assert.equal(pickLeadPane(panes.slice(0, 1), (cwd) => cwd === '/body', () => ''), '')
+})
+
+test('server-watch: 못 보낸 아테나 줄 — 파일에서 읽고 이어 붙이되 PENDING_MAX 줄만(옛 줄부터 버림)', () => {
+  assert.deepEqual(pendingFrom(null), [])
+  assert.deepEqual(pendingFrom({ lines: ['a', 3, '', 'b'] }), ['a', 'b'])
+  assert.deepEqual(queueLines(['a'], ['b', 'c']), ['a', 'b', 'c'])
+  const many = Array.from({ length: PENDING_MAX + 5 }, (unused, index) => `line ${index}`)
+  const kept = queueLines([], many)
+  assert.equal(kept.length, PENDING_MAX)
+  assert.equal(kept[0], 'line 5')
+  assert.deepEqual(pendingFrom({ lines: many }), kept)
 })

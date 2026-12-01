@@ -8,6 +8,7 @@
 // 서버 감시 파일(status.json — src/lib/server-watch.mts) — 같은 읽기마다 접속된 서버에서 `ssh-run.sh <서버> -- cat <파일>`(읽기 명령 · 묻지 않는 것만)로 읽어
 // 새 이상 · 회복 · 감시 멈춤마다 맥 알림 한 장 + 아테나(리드) pane 에 한 줄(코어 scripts/lead-send.py — 못 받으면 코어가 모아 뒀다 넣는다).
 // 파일이 없는 서버 · 못 읽은 때는 조용히 건너뛴다. 서버에는 아무것도 쓰지 않는다. 기억은 <본체>/.pack-data/state/server-watch.json(서버 이름 · id · 시각만)
+// 아테나에 아직 못 보낸 줄은 server-watch-lead.json 에 두고 다음 읽기에 다시 보낸다 — 보냈거나(lead-send 가 넣음 · 모아 둠) 아테나 pane 이 없다고 확인했을 때만 지운다
 // [알림 끄기] 는 맥 알림만 거른다 — 아테나 한 줄은 알림이 아니라 리드에게 넘기는 일이라 그대로 보낸다
 import crypto from 'node:crypto'
 import { execFile } from 'node:child_process'
@@ -17,7 +18,7 @@ import { Notification } from 'electron'
 import * as core from '../lib/core.mts'
 import { alertText, memoryFrom, observe } from '../lib/server-alert.mts'
 import { BODY_MAX, TITLE_MAX, clipText } from '../lib/push-model.mts'
-import { WATCH_COMMAND, forgetServers, leadLine, observeWatch, parseWatch, pickLeadPane, watchMemoryFrom, watchText } from '../lib/server-watch.mts'
+import { WATCH_COMMAND, forgetServers, leadLine, observeWatch, parseWatch, pendingFrom, pickLeadPane, queueLines, watchMemoryFrom, watchText } from '../lib/server-watch.mts'
 import type { LeadCandidate, WatchEvent, WatchMemory } from '../lib/server-watch.mts'
 import type { AlertEvent, AlertMemory, AlertSay } from '../lib/server-alert.mts'
 import type { PushEvent, PushGate } from '../lib/push-model.mts'
@@ -131,31 +132,43 @@ export function setupServerAlerts(deps: ServerAlertDeps) {
   // ── 서버 감시 파일(status.json) ──
   const watchMemories = new Map<string, WatchMemory>()
   const watching = new Set<string>() // 본체 — 읽는 중이면 또 읽지 않는다
-  const watchFile = (dir: string) => {
+  const pendingLeads = new Map<string, string[]>() // 본체 → 아테나에 아직 못 보낸 줄
+  const watchFile = (dir: string, name: string) => {
     const packData = path.join(dir, '.pack-data')
-    return fs.existsSync(packData) ? path.join(packData, 'state', 'server-watch.json') : null
+    return fs.existsSync(packData) ? path.join(packData, 'state', name) : null
+  }
+  const loadJson = (file: string | null): unknown => {
+    try {
+      return file ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
+    } catch {
+      return null
+    }
   }
   const watchMemoryOf = (dir: string): WatchMemory => {
     const known = watchMemories.get(dir)
     if (known) return known
-    const file = watchFile(dir)
-    let loaded: unknown = null
-    try {
-      loaded = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
-    } catch {
-      loaded = null
-    }
-    const memory = watchMemoryFrom(loaded)
+    const memory = watchMemoryFrom(loadJson(watchFile(dir, 'server-watch.json')))
     watchMemories.set(dir, memory)
     return memory
   }
-  const saveWatchMemory = async (dir: string, memory: WatchMemory) => {
-    const file = watchFile(dir)
+  const pendingOf = (dir: string): string[] => {
+    const known = pendingLeads.get(dir)
+    if (known) return known
+    const pending = pendingFrom(loadJson(watchFile(dir, 'server-watch-lead.json')))
+    pendingLeads.set(dir, pending)
+    return pending
+  }
+  const saveJson = async (dir: string, name: string, value: unknown) => {
+    const file = watchFile(dir, name)
     if (!file) return
     await fs.promises.mkdir(path.dirname(file), { recursive: true })
     const temp = `${file}.${process.pid}.tmp`
-    await fs.promises.writeFile(temp, `${JSON.stringify(memory)}\n`)
+    await fs.promises.writeFile(temp, `${JSON.stringify(value)}\n`)
     await fs.promises.rename(temp, file)
+  }
+  const savePending = async (dir: string, pending: string[]) => {
+    pendingLeads.set(dir, pending)
+    await saveJson(dir, 'server-watch-lead.json', { lines: pending }).catch(() => {})
   }
 
   // 서버 하나의 감시 파일 — 못 읽으면(파일 없음 · 접속 실패 · 옛 코어 · 묻는 명령으로 바뀜) null.
@@ -172,11 +185,13 @@ export function setupServerAlerts(deps: ServerAlertDeps) {
     return read.ok ? read.stdout : null
   }
 
-  // 아테나 pane 한 줄 — 받을 아테나 pane 을 고르고 코어 lead-send.py 로(못 받으면 코어 대기열). 이 창 본체에 아테나 pane 이 없으면 보내지 않는다
-  const sendToLead = async (ctx: ServerAlertCtx, dir: string, lines: string[]) => {
+  // 아테나 pane 한 줄 — 받을 아테나 pane 을 고르고 코어 lead-send.py 로(못 받으면 코어 대기열). 돌려주는 것 = 아직 못 보낸 줄(다음 읽기에 다시).
+  // 지우는 때: lead-send 가 0 으로 끝남(넣음 · 코어가 모아 둠) · pane 목록은 읽었는데 이 본체 아테나 pane 이 없음 · 코어에 lead-send.py 가 없음(옛 코어 — 다시 해도 못 보낸다)
+  const sendToLead = async (ctx: ServerAlertCtx, dir: string, lines: string[]): Promise<string[]> => {
     const sender = path.join(dir, 'scripts', 'lead-send.py')
-    if (!lines.length || !fs.existsSync(sender)) return
-    const listed = await ctx.peekCall('pane list')
+    if (!lines.length || !fs.existsSync(sender)) return []
+    const listed = await ctx.peekCall('pane list').catch((error: unknown) => ({ error: String(error), result: undefined }))
+    if (listed.error || !listed.result) return lines // 데몬 일시 오류 — 다음 읽기에 다시
     const panes = ((listed.result as { panes?: (LeadCandidate & { name?: string })[] } | undefined)?.panes ?? []).map((pane) => ({ ...pane, label: pane.label || pane.name }))
     const usedAt = (id: string) => {
       try {
@@ -187,9 +202,10 @@ export function setupServerAlerts(deps: ServerAlertDeps) {
       }
     }
     const lead = pickLeadPane(panes, (cwd) => core.sameDir(cwd, dir), usedAt)
-    if (!lead) return
-    // 차례대로(같은 아테나 앞으로 줄 선다)
-    for (const line of lines) await run(dir, 'python3', [sender, lead, line])
+    if (!lead) return []
+    // 차례대로(같은 아테나 앞으로 줄 선다) — 하나가 실패하면 그 줄부터 남겨 순서를 지킨다
+    for (const [index, line] of lines.entries()) if (!(await run(dir, 'python3', [sender, lead, line])).ok) return lines.slice(index)
+    return []
   }
 
   async function readWatch(ctx: ServerAlertCtx, dir: string, reply: ServerStatusReply) {
@@ -205,10 +221,14 @@ export function setupServerAlerts(deps: ServerAlertDeps) {
         const status = parseWatch((await readWatchOf(dir, server.name)) ?? '')
         if (status) events.push(...observeWatch(memory, server.name, status, Date.now()))
       }
-      if (JSON.stringify(memory) !== before) await saveWatchMemory(dir, memory).catch(() => {})
-      if (!events.length) return
+      // 보낼 줄을 기억보다 먼저 파일에 둔다 — 그 사이 앱이 꺼져도 알린 것으로만 남고 줄을 잃지 않게. 보낸 뒤 남은 줄만 다시 적는다
+      const pending = events.length ? queueLines(pendingOf(dir), events.map(leadLine)) : pendingOf(dir)
+      if (events.length) await savePending(dir, pending)
+      if (JSON.stringify(memory) !== before) await saveJson(dir, 'server-watch.json', memory).catch(() => {})
       if (!deps.gate().muted) for (const event of events) notify(dir, event.server, watchText(event, deps.say))
-      await sendToLead(ctx, dir, events.map(leadLine))
+      if (!pending.length) return
+      const left = await sendToLead(ctx, dir, pending)
+      if (left.length !== pending.length) await savePending(dir, left)
     } finally {
       watching.delete(dir)
     }

@@ -110,6 +110,17 @@ export function leadLine(event: WatchEvent): string {
   return `[서버 → 아테나] 🚨 ${event.server} 「${event.summary}」${diagnosis}${DATA_NOTE}`
 }
 
+// 아직 아테나에 못 보낸 한 줄 — 부르는 쪽이 파일에 두고 다음 읽기에 다시 보낸다(pane 목록 오류 · lead-send 실패).
+// 데몬이 오래 꺼져 있어도 끝없이 쌓이지 않게 PENDING_MAX 줄만(옛 줄부터 버린다)
+export const PENDING_MAX = 50
+export function pendingFrom(value: unknown): string[] {
+  const lines = value && typeof value === 'object' && Array.isArray((value as { lines?: unknown }).lines) ? (value as { lines: unknown[] }).lines : []
+  return lines.filter((line): line is string => typeof line === 'string' && line.length > 0).slice(-PENDING_MAX)
+}
+export function queueLines(pending: readonly string[], lines: readonly string[]): string[] {
+  return [...pending, ...lines].slice(-PENDING_MAX)
+}
+
 export type WatchSay = (key: string, values?: Record<string, string | number>) => string
 // 맥 알림 글 — 제목은 서버 문제 알림과 같은 말('<서버> 문제' · '<서버> 회복됨') · 본문은 서버가 쓴 요약(서버가 한국어로 쓴다 — 번역하지 않는다)
 export function watchText(event: WatchEvent, say: WatchSay): { title: string; body: string } {
