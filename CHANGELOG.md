@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add phone chat view feed — Claude Code and Codex conversations sent as messages
 
+### Fixed
+- Fix sign-in button hidden on start screen — workspace and Explorer bars hidden with no packs
+
 ## 0.77 (v0.77.0 – · Dec 1, 2026)
 
 ### New

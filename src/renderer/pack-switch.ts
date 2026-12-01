@@ -24,9 +24,11 @@ function packRows(): PackItem[] {
 export function renderPackRail(): void {
   renderPackWelcome()
   const rail = $('pack-rail')
-  rail.hidden = !packs.supported || !state || !state.valid || hasNoPacks()
+  // 팩이 없어도 줄은 띄운다 — 시작 화면에서는 맨 아래 계정(로그인)만 보인다(style.css body.pack-welcome-on .pack-rail)
+  rail.hidden = !packs.supported || !state || !state.valid
   if (rail.hidden) return
-  StudioUi.packRail.render({ rows: packRows(), current: packs.current || null, openIds: Array.isArray(packs.openIds) ? packs.openIds : [], selectedId: selectedPackId() })
+  const rows = hasNoPacks() ? [] : packRows()
+  StudioUi.packRail.render({ rows, current: packs.current || null, openIds: Array.isArray(packs.openIds) ? packs.openIds : [], selectedId: selectedPackId() })
 }
 
 // 팩 줄 누르기 — 한 번(조금 기다렸다 · 지금 팩은 빼고) 이 창에서 그 팩으로 · 더블클릭 이름 · 이미지 바꾸기 · ＋ 만들기 · 가져오기 · 내보내기
@@ -162,6 +164,8 @@ function renderPackWelcome(): void {
   const on = welcomeShown()
   $('pack-welcome').hidden = !on
   document.body.classList.toggle('pack-welcome-on', on)
+  // 팩이 하나도 없을 때(첫 실행) — 레포를 더할 팩이 없으니 왼쪽 작업 공간 줄 · 오른쪽 Explorer 펴기 줄을 숨긴다(style.css)
+  document.body.classList.toggle('packs-empty', on && hasNoPacks())
   // 현황판 · 다이어그램 · 작업 · 설정 · 브라우저 아이콘은 팩에 들어간 뒤에만 — 시작 화면이 뜨면 끄고, 열려 있었으면 닫는다.
   // 이 버튼들은 여기 한 곳에서만 정한다(renderState 도 renderPackRail → 여기를 부른다 — 같은 팩으로 들어갈 때 일부만 켜지던 것)
   const packOff = !state || !state.valid || on
