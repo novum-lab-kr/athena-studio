@@ -1,6 +1,13 @@
 {
   "0.78": [
     {
+      "tag": "improved",
+      "en": "Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count",
+      "ko": "폰 채팅 도구 줄 개선 — Task · AskUserQuestion · WebFetch 요약 · 그림 장 수",
+      "ja": "スマホのチャット表示のツール行を改善 — Task・AskUserQuestion・WebFetch 要約・画像枚数",
+      "zh": "改进手机聊天视图工具行 — Task · AskUserQuestion · WebFetch 摘要 · 图片数量"
+    },
+    {
       "tag": "new",
       "en": "Add phone chat view feed — Claude Code and Codex conversations sent as messages",
       "ko": "폰 채팅 보기 피드 추가 — Claude Code · Codex 대화를 메시지로",

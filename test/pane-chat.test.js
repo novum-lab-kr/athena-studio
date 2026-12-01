@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { tempDir } = require('./temp-dirs')
 const { chatMessagesFromRecord, chatMessagesFromChunk, userText, CHAT_TEXT_MAX } = require('../src/lib/pane-chat.mts')
-const { createPaneChat, paneSession, sessionFile } = require('../src/main/pane-chat.mts')
+const { createPaneChat, paneSession, sessionFile, CHAT_SCAN_MS } = require('../src/main/pane-chat.mts')
 
 const AT = '2026-12-01T14:00:00.000Z'
 const SESSION = 'aaaaaaaa-1111-2222-3333-444444444444'
@@ -20,7 +20,13 @@ test('Claude — 사람 글은 줄바꿈 그대로 · 붙여넣은 알림은 풀
   assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: '<task-notification>\n<task-id>x</task-id>' } }, '1'), [])
   assert.deepEqual(chatMessagesFromRecord({ type: 'user', isMeta: true, message: { content: '숨은 글' } }, '1'), [])
   assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'tool_result', content: '출력' }] } }, '1'), [])
-  assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'text', text: '이 그림 봐' }, { type: 'image', source: {} }] } }, '1').map((item) => item.text), ['이 그림 봐'])
+  // 그림은 바이트 없이 글 끝에 장 수만 · 그림만 붙인 줄도 표시 · 시스템 글에 붙은 그림은 같이 뺀다
+  assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'text', text: '이 그림 봐 [Image #1]' }, { type: 'image', source: { type: 'base64', data: 'AAAA' } }] } }, '1').map((item) => item.text), ['이 그림 봐 [Image #1]\n\n🖼 그림 1장'])
+  assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'image', source: {} }, { type: 'image', source: {} }] } }, '1').map((item) => item.text), ['🖼 그림 2장'])
+  assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'text', text: '<command-name>/x</command-name>' }, { type: 'image', source: {} }] } }, '1'), [])
+  const longWithImage = chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'text', text: 'y'.repeat(CHAT_TEXT_MAX + 5) }, { type: 'image', source: {} }] } }, '1')[0]
+  assert.equal(longWithImage.cut, true)
+  assert.ok(longWithImage.text.endsWith('\n\n🖼 그림 1장'))
   // 대화 줄이 아닌 것(api-request-blob 등)은 같은 content 를 담아도 뺀다
   assert.deepEqual(chatMessagesFromRecord({ type: 'api-request-blob', message: { content: '글' } }, '1'), [])
 })
@@ -40,6 +46,26 @@ test('Claude — 답 글은 마크다운 그대로 · 도구 사용은 한 줄 �
   const long = chatMessagesFromRecord({ type: 'assistant', message: { content: [{ type: 'text', text: 'x'.repeat(CHAT_TEXT_MAX + 5) }] } }, '1')[0]
   assert.equal(long.text.length, CHAT_TEXT_MAX)
   assert.equal(long.cut, true)
+})
+
+test('도구 줄 — Task · AskUserQuestion · WebFetch 등은 JSON 원문 대신 한 줄 요약 + 아이콘 · 입력 없는 도구는 빈 요약', () => {
+  const tool = (name, input) => chatMessagesFromRecord({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } }, '1')[0]
+  const cases = [
+    ['Task', { description: '로그 찾기', subagent_type: 'Explore', prompt: '긴 지시' }, '로그 찾기', '🤖'],
+    ['AskUserQuestion', { questions: [{ question: '어느 쪽으로 할까요?', header: '방식', options: [{ label: 'A' }] }, { question: '둘째' }] }, '어느 쪽으로 할까요?', '❓'],
+    ['WebFetch', { url: 'https://example.com/a', prompt: '요약해' }, 'https://example.com/a', '🌐'],
+    ['WebSearch', { query: 'node 24 릴리스' }, 'node 24 릴리스', '🌐'],
+    ['ToolSearch', { query: 'select:Read', max_results: 5 }, 'select:Read', '•'],
+    ['Skill', { skill: 'review', args: 'PR 12' }, 'review PR 12', '•'],
+    ['TaskStop', { task_id: 'b1x' }, 'b1x', '•'],
+    ['Monitor', { command: 'tail -f a.log', description: '로그 보기' }, '로그 보기', '•'],
+    ['SendMessage', { to: 'fe', summary: '끝났어', message: '긴 글' }, '끝났어', '•'],
+    ['Artifact', { file_path: '/a/b.html', label: '캡처' }, '캡처', '•'],
+    ['Yield', {}, '', '•'],
+  ]
+  for (const [name, input, text, icon] of cases) assert.deepEqual([name, tool(name, input).text, tool(name, input).tool.icon], [name, text, icon])
+  // 모르는 도구는 그대로 JSON 한 줄
+  assert.equal(tool('mcp__x__y', { a: 1 }).text, '{"a":1}')
 })
 
 test('Codex — 사람 글에서 AGENTS.md 안내 · environment_context 를 빼고 · developer 는 안 보이고 · 답 · 도구는 Claude 와 같은 모양', () => {
@@ -149,6 +175,74 @@ test('따라 읽기 — 처음은 최근 limit 개 · 그 뒤 늘어난 것만(�
     fs.appendFileSync(next, line({ type: 'user', message: { content: '닫은 뒤' } }))
     await chat.poll()
     assert.equal(sent.length, 2)
+  } finally {
+    chat.stop()
+  }
+})
+
+test('따라 읽기 — 새 세션 기록 파일이 아직 없으면 지금 파일 폴더만 보고, 폴더 전체 뒤지기는 CHAT_SCAN_MS 에 한 번', async () => {
+  const env = fixture()
+  // 다른 프로젝트 폴더 여럿(실제 ~/.claude/projects 는 수백 개)
+  for (let index = 0; index < 50; index += 1) fs.mkdirSync(path.join(env.dirs.projectsDir, `other-${index}`), { recursive: true })
+  // 훅의 cwd 는 지금 폴더라 시작 폴더(/work/start)와 다르다 — cwd 로 짐작한 자리에는 없다
+  env.writeRecord('p1', { pane: 'p1', session: SESSION, cwd: '/work/elsewhere', engine: 'claude', at: AT })
+  const file = env.claudeFile(SESSION)
+  fs.writeFileSync(file, line({ type: 'user', message: { content: '하나' } }))
+  const sent = []
+  let clock = 0
+  const chat = createPaneChat({ dirs: env.dirs, bodies: async () => [env.body], agent: async () => 'claude', emit: (message) => sent.push(message), pollMs: 60_000, now: () => clock })
+  const readdir = fs.promises.readdir
+  let scans = 0
+  fs.promises.readdir = function (dir, ...rest) {
+    if (path.resolve(String(dir)) === path.resolve(env.dirs.projectsDir)) scans += 1
+    return readdir.call(this, dir, ...rest)
+  }
+  try {
+    await chat.open('p1', 10)
+    scans = 0
+    // /clear — 훅이 새 session 을 적었지만 기록 파일은 아직 없다
+    env.writeRecord('p1', { pane: 'p1', session: SESSION2, cwd: '/work/elsewhere', engine: 'claude', at: '2026-12-01T15:00:00Z' })
+    for (let second = 0; second < 10; second += 1) {
+      clock += 1000
+      await chat.poll()
+    }
+    assert.ok(scans <= 1, `10초 동안 projects 폴더 전체를 ${scans}번 뒤졌다`)
+    assert.deepEqual(sent, [])
+    // 새 기록은 같은 시작 폴더에 생긴다 — 전체 뒤지기 없이 다음 주기에 찾는다
+    fs.writeFileSync(env.claudeFile(SESSION2), line({ type: 'user', message: { content: '새 대화' } }))
+    const before = scans
+    clock += 1000
+    await chat.poll()
+    assert.equal(scans, before)
+    assert.equal(sent[0]?.event, 'chat.reset')
+    assert.deepEqual(sent[0].messages.map((item) => item.text), ['새 대화'])
+  } finally {
+    fs.promises.readdir = readdir
+    chat.stop()
+  }
+})
+
+test('따라 읽기 — 지금 파일 폴더에 없는 새 기록도 CHAT_SCAN_MS 뒤 전체 뒤지기로 찾는다', async () => {
+  const env = fixture()
+  env.writeRecord('p1', { pane: 'p1', session: SESSION, cwd: '/work/start', engine: 'claude', at: AT })
+  fs.writeFileSync(env.claudeFile(SESSION), line({ type: 'user', message: { content: '하나' } }))
+  const sent = []
+  let clock = 0
+  const chat = createPaneChat({ dirs: env.dirs, bodies: async () => [env.body], agent: async () => 'claude', emit: (message) => sent.push(message), pollMs: 60_000, now: () => clock })
+  try {
+    await chat.open('p1', 10)
+    env.writeRecord('p1', { pane: 'p1', session: SESSION2, cwd: '/work/moved', engine: 'claude', at: '2026-12-01T15:00:00Z' })
+    clock += 1000
+    await chat.poll()
+    // 다른 시작 폴더에 생김 — 지금 파일 폴더 · cwd 짐작 자리 둘 다 아니다
+    fs.writeFileSync(env.claudeFile(SESSION2, '/work/other'), line({ type: 'user', message: { content: '딴 데' } }))
+    clock += 1000
+    await chat.poll()
+    assert.deepEqual(sent, [])
+    clock += CHAT_SCAN_MS
+    await chat.poll()
+    assert.equal(sent[0]?.event, 'chat.reset')
+    assert.deepEqual(sent[0].messages.map((item) => item.text), ['딴 데'])
   } finally {
     chat.stop()
   }
