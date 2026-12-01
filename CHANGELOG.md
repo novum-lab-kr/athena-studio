@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add phone chat view feed — Claude Code and Codex conversations sent as messages
 
+### Improved
+- Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count
+
 ## 0.77 (v0.77.0 – · Dec 1, 2026)
 
 ### New

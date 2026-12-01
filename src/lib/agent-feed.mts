@@ -11,7 +11,7 @@ type Loose = Record<string, unknown>
 export type GithubIssueMark = { repo: string; number: number; title: string }
 export type FeedEvent = { kind: 'tool' | 'say' | 'user'; icon: string; name: string; text: string; at: string | null; model?: string; exec?: ExecSummary; github?: GithubIssueMark }
 
-export const TOOL_ICON: Record<string, string> = { Exec: '⚙', Bash: '⚙', Read: '📖', Grep: '🔍', Glob: '📁', Edit: '✏️', Write: '📝', Agent: '🤖', WebFetch: '🌐', SubagentHandback: '📨' }
+export const TOOL_ICON: Record<string, string> = { Exec: '⚙', Bash: '⚙', Read: '📖', Grep: '🔍', Glob: '📁', Edit: '✏️', Write: '📝', Agent: '🤖', Task: '🤖', WebFetch: '🌐', WebSearch: '🌐', AskUserQuestion: '❓', SubagentHandback: '📨' }
 
 function isLoose(value: unknown): value is Loose {
   return Boolean(value) && typeof value === 'object'
@@ -49,7 +49,21 @@ export function summarizeTool(name: string, input: unknown): string {
   if (name === 'Read' || name === 'Edit' || name === 'Write') return oneLine(value.file_path)
   if (name === 'Grep' || name === 'Glob') return oneLine(`${value.pattern || ''}  in ${value.path || ''}`)
   if (name === 'SubagentHandback') return '최종 보고 전송'
-  if (name === 'Agent') return oneLine(value.description || value.subagent_type)
+  // Task 는 Agent 의 옛 이름(같은 입력)
+  if (name === 'Agent' || name === 'Task') return oneLine(value.description || value.subagent_type)
+  if (name === 'AskUserQuestion') {
+    const first = Array.isArray(value.questions) ? value.questions[0] : undefined
+    return oneLine(isLoose(first) ? first.question || first.header : '')
+  }
+  if (name === 'WebFetch') return oneLine(value.url)
+  if (name === 'WebSearch' || name === 'ToolSearch') return oneLine(value.query)
+  if (name === 'Skill') return oneLine(`${value.skill || ''} ${value.args || ''}`)
+  if (name === 'TaskStop') return oneLine(value.task_id)
+  if (name === 'Monitor') return oneLine(value.description || value.command)
+  if (name === 'SendMessage') return oneLine(value.summary || value.to)
+  if (name === 'Artifact') return oneLine(value.label || value.description || value.file_path || value.url || value.root || value.action)
+  // 입력이 없는 도구(Yield 등)는 '{}' 대신 빈 요약
+  if (!Object.keys(value).length) return ''
   return oneLine(JSON.stringify(value))
 }
 

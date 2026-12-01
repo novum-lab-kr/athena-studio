@@ -1,4 +1,5 @@
 {
+  "Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count": "폰 채팅 도구 줄 개선 — Task · AskUserQuestion · WebFetch 요약 · 그림 장 수",
   "Add phone chat view feed — Claude Code and Codex conversations sent as messages": "폰 채팅 보기 피드 추가 — Claude Code · Codex 대화를 메시지로",
   "Improve Board terminal mode — readable status bar, command-line style lists, filters and charts": "현황판 터미널 모드 개선 — 상태줄 글자 대비 · 목록 · 거르기 · 지표를 명령줄 모양으로",
   "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button": "현황판 터미널 모드 추가 — 클래식 cmd · PowerShell 모습 · 아이콘 버튼으로 켜고 끄기",

@@ -20,7 +20,13 @@ test('Claude — 사람 글은 줄바꿈 그대로 · 붙여넣은 알림은 풀
   assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: '<task-notification>\n<task-id>x</task-id>' } }, '1'), [])
   assert.deepEqual(chatMessagesFromRecord({ type: 'user', isMeta: true, message: { content: '숨은 글' } }, '1'), [])
   assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'tool_result', content: '출력' }] } }, '1'), [])
-  assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'text', text: '이 그림 봐' }, { type: 'image', source: {} }] } }, '1').map((item) => item.text), ['이 그림 봐'])
+  // 그림은 바이트 없이 글 끝에 장 수만 · 그림만 붙인 줄도 표시 · 시스템 글에 붙은 그림은 같이 뺀다
+  assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'text', text: '이 그림 봐 [Image #1]' }, { type: 'image', source: { type: 'base64', data: 'AAAA' } }] } }, '1').map((item) => item.text), ['이 그림 봐 [Image #1]\n\n🖼 그림 1장'])
+  assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'image', source: {} }, { type: 'image', source: {} }] } }, '1').map((item) => item.text), ['🖼 그림 2장'])
+  assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'text', text: '<command-name>/x</command-name>' }, { type: 'image', source: {} }] } }, '1'), [])
+  const longWithImage = chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'text', text: 'y'.repeat(CHAT_TEXT_MAX + 5) }, { type: 'image', source: {} }] } }, '1')[0]
+  assert.equal(longWithImage.cut, true)
+  assert.ok(longWithImage.text.endsWith('\n\n🖼 그림 1장'))
   // 대화 줄이 아닌 것(api-request-blob 등)은 같은 content 를 담아도 뺀다
   assert.deepEqual(chatMessagesFromRecord({ type: 'api-request-blob', message: { content: '글' } }, '1'), [])
 })
@@ -40,6 +46,26 @@ test('Claude — 답 글은 마크다운 그대로 · 도구 사용은 한 줄 �
   const long = chatMessagesFromRecord({ type: 'assistant', message: { content: [{ type: 'text', text: 'x'.repeat(CHAT_TEXT_MAX + 5) }] } }, '1')[0]
   assert.equal(long.text.length, CHAT_TEXT_MAX)
   assert.equal(long.cut, true)
+})
+
+test('도구 줄 — Task · AskUserQuestion · WebFetch 등은 JSON 원문 대신 한 줄 요약 + 아이콘 · 입력 없는 도구는 빈 요약', () => {
+  const tool = (name, input) => chatMessagesFromRecord({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } }, '1')[0]
+  const cases = [
+    ['Task', { description: '로그 찾기', subagent_type: 'Explore', prompt: '긴 지시' }, '로그 찾기', '🤖'],
+    ['AskUserQuestion', { questions: [{ question: '어느 쪽으로 할까요?', header: '방식', options: [{ label: 'A' }] }, { question: '둘째' }] }, '어느 쪽으로 할까요?', '❓'],
+    ['WebFetch', { url: 'https://example.com/a', prompt: '요약해' }, 'https://example.com/a', '🌐'],
+    ['WebSearch', { query: 'node 24 릴리스' }, 'node 24 릴리스', '🌐'],
+    ['ToolSearch', { query: 'select:Read', max_results: 5 }, 'select:Read', '•'],
+    ['Skill', { skill: 'review', args: 'PR 12' }, 'review PR 12', '•'],
+    ['TaskStop', { task_id: 'b1x' }, 'b1x', '•'],
+    ['Monitor', { command: 'tail -f a.log', description: '로그 보기' }, '로그 보기', '•'],
+    ['SendMessage', { to: 'fe', summary: '끝났어', message: '긴 글' }, '끝났어', '•'],
+    ['Artifact', { file_path: '/a/b.html', label: '캡처' }, '캡처', '•'],
+    ['Yield', {}, '', '•'],
+  ]
+  for (const [name, input, text, icon] of cases) assert.deepEqual([name, tool(name, input).text, tool(name, input).tool.icon], [name, text, icon])
+  // 모르는 도구는 그대로 JSON 한 줄
+  assert.equal(tool('mcp__x__y', { a: 1 }).text, '{"a":1}')
 })
 
 test('Codex — 사람 글에서 AGENTS.md 안내 · environment_context 를 빼고 · developer 는 안 보이고 · 답 · 도구는 Claude 와 같은 모양', () => {
