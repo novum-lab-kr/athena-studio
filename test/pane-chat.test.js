@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { tempDir } = require('./temp-dirs')
 const { chatMessagesFromRecord, chatMessagesFromChunk, userText, CHAT_TEXT_MAX } = require('../src/lib/pane-chat.mts')
-const { createPaneChat, paneSession, sessionFile } = require('../src/main/pane-chat.mts')
+const { createPaneChat, paneSession, sessionFile, CHAT_SCAN_MS } = require('../src/main/pane-chat.mts')
 
 const AT = '2026-12-01T14:00:00.000Z'
 const SESSION = 'aaaaaaaa-1111-2222-3333-444444444444'
@@ -175,6 +175,74 @@ test('따라 읽기 — 처음은 최근 limit 개 · 그 뒤 늘어난 것만(�
     fs.appendFileSync(next, line({ type: 'user', message: { content: '닫은 뒤' } }))
     await chat.poll()
     assert.equal(sent.length, 2)
+  } finally {
+    chat.stop()
+  }
+})
+
+test('따라 읽기 — 새 세션 기록 파일이 아직 없으면 지금 파일 폴더만 보고, 폴더 전체 뒤지기는 CHAT_SCAN_MS 에 한 번', async () => {
+  const env = fixture()
+  // 다른 프로젝트 폴더 여럿(실제 ~/.claude/projects 는 수백 개)
+  for (let index = 0; index < 50; index += 1) fs.mkdirSync(path.join(env.dirs.projectsDir, `other-${index}`), { recursive: true })
+  // 훅의 cwd 는 지금 폴더라 시작 폴더(/work/start)와 다르다 — cwd 로 짐작한 자리에는 없다
+  env.writeRecord('p1', { pane: 'p1', session: SESSION, cwd: '/work/elsewhere', engine: 'claude', at: AT })
+  const file = env.claudeFile(SESSION)
+  fs.writeFileSync(file, line({ type: 'user', message: { content: '하나' } }))
+  const sent = []
+  let clock = 0
+  const chat = createPaneChat({ dirs: env.dirs, bodies: async () => [env.body], agent: async () => 'claude', emit: (message) => sent.push(message), pollMs: 60_000, now: () => clock })
+  const readdir = fs.promises.readdir
+  let scans = 0
+  fs.promises.readdir = function (dir, ...rest) {
+    if (path.resolve(String(dir)) === path.resolve(env.dirs.projectsDir)) scans += 1
+    return readdir.call(this, dir, ...rest)
+  }
+  try {
+    await chat.open('p1', 10)
+    scans = 0
+    // /clear — 훅이 새 session 을 적었지만 기록 파일은 아직 없다
+    env.writeRecord('p1', { pane: 'p1', session: SESSION2, cwd: '/work/elsewhere', engine: 'claude', at: '2026-12-01T15:00:00Z' })
+    for (let second = 0; second < 10; second += 1) {
+      clock += 1000
+      await chat.poll()
+    }
+    assert.ok(scans <= 1, `10초 동안 projects 폴더 전체를 ${scans}번 뒤졌다`)
+    assert.deepEqual(sent, [])
+    // 새 기록은 같은 시작 폴더에 생긴다 — 전체 뒤지기 없이 다음 주기에 찾는다
+    fs.writeFileSync(env.claudeFile(SESSION2), line({ type: 'user', message: { content: '새 대화' } }))
+    const before = scans
+    clock += 1000
+    await chat.poll()
+    assert.equal(scans, before)
+    assert.equal(sent[0]?.event, 'chat.reset')
+    assert.deepEqual(sent[0].messages.map((item) => item.text), ['새 대화'])
+  } finally {
+    fs.promises.readdir = readdir
+    chat.stop()
+  }
+})
+
+test('따라 읽기 — 지금 파일 폴더에 없는 새 기록도 CHAT_SCAN_MS 뒤 전체 뒤지기로 찾는다', async () => {
+  const env = fixture()
+  env.writeRecord('p1', { pane: 'p1', session: SESSION, cwd: '/work/start', engine: 'claude', at: AT })
+  fs.writeFileSync(env.claudeFile(SESSION), line({ type: 'user', message: { content: '하나' } }))
+  const sent = []
+  let clock = 0
+  const chat = createPaneChat({ dirs: env.dirs, bodies: async () => [env.body], agent: async () => 'claude', emit: (message) => sent.push(message), pollMs: 60_000, now: () => clock })
+  try {
+    await chat.open('p1', 10)
+    env.writeRecord('p1', { pane: 'p1', session: SESSION2, cwd: '/work/moved', engine: 'claude', at: '2026-12-01T15:00:00Z' })
+    clock += 1000
+    await chat.poll()
+    // 다른 시작 폴더에 생김 — 지금 파일 폴더 · cwd 짐작 자리 둘 다 아니다
+    fs.writeFileSync(env.claudeFile(SESSION2, '/work/other'), line({ type: 'user', message: { content: '딴 데' } }))
+    clock += 1000
+    await chat.poll()
+    assert.deepEqual(sent, [])
+    clock += CHAT_SCAN_MS
+    await chat.poll()
+    assert.equal(sent[0]?.event, 'chat.reset')
+    assert.deepEqual(sent[0].messages.map((item) => item.text), ['딴 데'])
   } finally {
     chat.stop()
   }

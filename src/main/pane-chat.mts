@@ -2,7 +2,8 @@
 // pane ↔ 대화는 코어 훅 pane-session.py 가 적는 <본체>/.pack-data/state/pane-sessions/<pane>.json 의 session · engine(catch-up.mts 와 같은 기록).
 // 기록 파일: Claude 는 ~/.claude/projects/<시작 폴더>/<session>.jsonl — 훅의 cwd 는 지금 폴더라 시작 폴더와 다를 수 있어 못 찾으면 폴더들을 뒤진다.
 // Codex 는 $CODEX_HOME/sessions/YYYY/MM/DD/rollout-<시각>-<session>.jsonl.
-// 화면(터미널) 바이트가 아니라 글만 보낸다 — 연 pane 마다 1초에 한 번 크기만 보고 늘어난 만큼만 읽는다
+// 화면(터미널) 바이트가 아니라 글만 보낸다 — 연 pane 마다 1초에 한 번 크기만 보고 늘어난 만큼만 읽는다.
+// 대화가 바뀌었는데 새 기록 파일이 아직 없으면 지금 파일 폴더(+ cwd 짐작 자리)만 보고, 기록 폴더 전체 뒤지기는 CHAT_SCAN_MS 에 한 번
 import fs from 'node:fs'
 import path from 'node:path'
 import { projectDirName } from '../lib/agent-feed.mts'
@@ -14,6 +15,8 @@ export type ChatSource = { engine: ChatEngine; session: string; file: string }
 export type ChatDirs = { projectsDir: string; codexSessionsDir: string | null }
 
 export const CHAT_POLL_MS = 1000
+// 새 기록 파일을 못 찾았을 때 기록 폴더 전체를 다시 뒤지는 간격(~/.claude/projects 는 폴더가 수백 개)
+export const CHAT_SCAN_MS = 30_000
 export const CHAT_LIMIT = 100
 export const CHAT_LIMIT_MAX = 300
 // 처음 열 때 끝에서 읽는 양 — 도구 결과가 큰 줄이 많아 넉넉히. 그보다 앞은 읽지 않는다
@@ -42,14 +45,17 @@ export async function paneSession(pane: string, bodies: string[], agent: unknown
 const isFile = (file: string) => fs.promises.stat(file).then((stat) => stat.isFile(), () => false)
 const listDir = (dir: string) => fs.promises.readdir(dir).catch(() => [] as string[])
 
-// 대화 기록 파일 — 못 찾으면 null
-export async function sessionFile(found: { engine: ChatEngine; session: string; cwd: string | null }, dirs: ChatDirs): Promise<string | null> {
+// 대화 기록 파일 — 못 찾으면 null. near — 먼저 볼 폴더(같은 pane 의 지금 기록 파일 폴더 · 새 대화도 거기 생긴다)
+// scan 이 false 면 짐작 자리만 보고 기록 폴더 전체는 뒤지지 않는다
+export async function sessionFile(found: { engine: ChatEngine; session: string; cwd: string | null }, dirs: ChatDirs, { near = null, scan = true }: { near?: string | null; scan?: boolean } = {}): Promise<string | null> {
   const name = `${found.session}.jsonl`
   if (found.engine === 'claude') {
-    if (found.cwd) {
-      const guess = path.join(dirs.projectsDir, projectDirName(found.cwd), name)
+    const guesses = new Set([found.cwd ? path.join(dirs.projectsDir, projectDirName(found.cwd)) : null, near].filter((dir): dir is string => Boolean(dir)))
+    for (const dir of guesses) {
+      const guess = path.join(dir, name)
       if (await isFile(guess)) return guess
     }
+    if (!scan) return null
     for (const dir of await listDir(dirs.projectsDir)) {
       const file = path.join(dirs.projectsDir, dir, name)
       if (await isFile(file)) return file
@@ -57,6 +63,11 @@ export async function sessionFile(found: { engine: ChatEngine; session: string; 
     return null
   }
   if (!dirs.codexSessionsDir) return null
+  if (near) {
+    const hit = (await listDir(near)).find((file) => file.startsWith('rollout-') && file.endsWith(`-${name}`))
+    if (hit) return path.join(near, hit)
+  }
+  if (!scan) return null
   // 새 날짜부터(이어 쓴 세션도 처음 만든 날 폴더에 있다)
   const desc = (list: string[]) => list.filter((item) => /^\d+$/.test(item)).sort().reverse()
   for (const year of desc(await listDir(dirs.codexSessionsDir))) {
@@ -90,19 +101,20 @@ export async function readRecent(file: string, limit: number): Promise<{ message
   return { messages: read.messages.slice(-limit), offset: size - read.rest.length, rest: read.rest }
 }
 
-type Watched = { source: ChatSource; offset: number; rest: Buffer }
+// scanAt — 이 pane 의 새 기록을 찾으려 기록 폴더 전체를 마지막으로 뒤진 때(대화가 바뀐 뒤에만 쓴다)
+type Watched = { source: ChatSource; offset: number; rest: Buffer; scanAt?: number }
 export type ChatEmit = (message: { event: 'chat.messages'; pane: string; messages: ChatMessage[] } | ({ event: 'chat.reset'; pane: string; messages: ChatMessage[] } & Omit<ChatSource, 'file'>)) => void
 
 // 브리지 하나(기기 하나)의 채팅 보기들. bodies(pane) — 그 pane 기록을 찾을 본체 목록 · agent(pane) — 지금 pane 의 에이전트(claude · codex · 그 밖)
-export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_MS }: { dirs: ChatDirs; bodies: (pane: string) => Promise<string[]>; agent: (pane: string) => Promise<unknown>; emit: ChatEmit; pollMs?: number }) {
+export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_MS, now = Date.now }: { dirs: ChatDirs; bodies: (pane: string) => Promise<string[]>; agent: (pane: string) => Promise<unknown>; emit: ChatEmit; pollMs?: number; now?: () => number }) {
   const watched = new Map<string, Watched>()
   let timer: NodeJS.Timeout | null = null
   let polling = false
   let stopped = false
 
-  async function find(pane: string, paneAgent: unknown): Promise<ChatSource | null> {
+  async function find(pane: string, paneAgent: unknown, options?: { near?: string | null; scan?: boolean }): Promise<ChatSource | null> {
     const found = await paneSession(pane, await bodies(pane), paneAgent)
-    const file = found && (await sessionFile(found, dirs))
+    const file = found && (await sessionFile(found, dirs, options))
     return found && file ? { engine: found.engine, session: found.session, file } : null
   }
 
@@ -129,7 +141,10 @@ export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_M
     const paneAgent = await agent(pane)
     const found = await paneSession(pane, await bodies(pane), paneAgent)
     if (found && (found.session !== item.source.session || found.engine !== item.source.engine)) {
-      const source = await find(pane, paneAgent)
+      // 새 기록 파일이 아직 없을 수 있다(/clear 직후) — 매초는 지금 파일 폴더만, 전체 뒤지기는 CHAT_SCAN_MS 에 한 번
+      const scan = item.scanAt === undefined || now() - item.scanAt >= CHAT_SCAN_MS
+      if (scan) item.scanAt = now()
+      const source = await find(pane, paneAgent, { near: path.dirname(item.source.file), scan })
       if (!source || watched.get(pane) !== item) return
       const recent = await readRecent(source.file, CHAT_LIMIT)
       watched.set(pane, { source, offset: recent.offset, rest: recent.rest })
