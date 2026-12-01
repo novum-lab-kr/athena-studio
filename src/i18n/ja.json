@@ -695,6 +695,8 @@
   "server.reason.timeout": "タイムアウト",
   "server.reason.core-old": "コアの更新が必要",
   "server.reason.failed": "読み取れない",
+  "serverWatch.stale": "{server} サーバー監視停止",
+  "serverWatch.staleBody": "最終更新 {time}",
   "serverAlert.problem": "{server} の問題",
   "serverAlert.recovered": "{server} 回復",
   "serverAlert.down": "接続できない — {reason}",

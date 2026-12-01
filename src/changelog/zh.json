@@ -307,5 +307,6 @@
   "Fix PR auto review not re-running after deleting the plan's Auto review line": "修复删除计划书 Auto review 行后自动评审不再运行",
   "Fix PR · merge setting changes leaving no trace — recorded in the event log": "修复 PR · 合并设置变更不留痕迹 — 记入事件日志",
   "Fix successful pack commands missing from pack.log — command, pack, exit code, duration": "修复成功的包命令不记入 pack.log — 命令 · 包 · 退出码 · 耗时",
-  "Fix pack.log growing without limit — moved to pack.log.1 past 5 MB": "修复 pack.log 无限增长 — 超过 5MB 移到 pack.log.1"
+  "Fix pack.log growing without limit — moved to pack.log.1 past 5 MB": "修复 pack.log 无限增长 — 超过 5MB 移到 pack.log.1",
+  "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line": "新增服务器监控通知 — 将 status.json 异常发送为 Mac 通知和 Athena 窗格一行"
 }

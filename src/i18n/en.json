@@ -695,6 +695,8 @@
   "server.reason.timeout": "Timed out",
   "server.reason.core-old": "Core update needed",
   "server.reason.failed": "Could not read",
+  "serverWatch.stale": "{server} server watch stopped",
+  "serverWatch.staleBody": "Last update {time}",
   "serverAlert.problem": "{server} problem",
   "serverAlert.recovered": "{server} recovered",
   "serverAlert.down": "Can't connect — {reason}",
