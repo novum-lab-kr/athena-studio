@@ -1,4 +1,13 @@
 {
+  "0.76": [
+    {
+      "tag": "new",
+      "en": "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button",
+      "ko": "현황판 터미널 모드 추가 — 클래식 cmd · PowerShell 모습 · 아이콘 버튼으로 켜고 끄기",
+      "ja": "ボードのターミナルモードを追加 — クラシックな cmd・PowerShell 風 · アイコンボタンで切り替え",
+      "zh": "新增看板终端模式 — 经典 cmd · PowerShell 外观 · 图标按钮切换"
+    }
+  ],
   "0.75": [
     {
       "tag": "improved",

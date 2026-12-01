@@ -12,6 +12,7 @@
   "tab.metrics": "指标",
   "live.connecting": "连接中…",
   "theme.toggle": "深色 · 浅色模式",
+  "skin.toggle": "终端模式",
   "issues.heading": "待解决的问题",
   "history.heading": "归档 — 已完成的工作 (archive/,保留在 git 中)",
   "history.kind": "类型",

@@ -1,4 +1,5 @@
 {
+  "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button": "ボードのターミナルモードを追加 — クラシックな cmd・PowerShell 風 · アイコンボタンで切り替え",
   "Fix simulator panel cut off when another window on the same device closes": "同じデバイスの別ウィンドウを閉じるとシミュレーター欄が切れる問題を修正",
   "Fix phone work list — shorter card lines, plain Board errors, merge updates on every phone": "スマホの作業一覧を修正 — カード行を短く・平易なエラー文言・マージ更新は全スマホに",
   "Fix Board plan lines garbled by `$` in branch or path names — pane ids matched as plain text": "ブランチ・パス名の `$` で現況ボードの計画書の行が崩れる問題を修正 — ペイン ID も文字どおり照合",
