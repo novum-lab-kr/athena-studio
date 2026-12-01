@@ -244,6 +244,35 @@ group('비밀값 가리기 — 코드 모양 값은 그대로 · 진짜 값 모�
   ['이름이 _KEY · token 이어도 함수 호출 · 색인 · 여는 괄호 값은 그대로', codeLines.every((line) => maskSecrets(line).masked === line && maskSecrets(line).count === 0), JSON.stringify(codeLines.map((line) => maskSecrets(line).masked))],
   ['따옴표 안 값 · 그냥 글자 값은 이름만 보고 지금처럼 가린다', secretLines.every((line) => !maskSecrets(line).masked.includes(fakeValue)), JSON.stringify(secretLines.map((line) => maskSecrets(line).masked))]
 ])
+// _KEY 상수의 따옴표 안 소문자 이름표 오탐(슝 PR #236 재현) — 이름표는 그대로, 숫자 · 대문자 섞임 · 긴 값 · 안 닫힌 따옴표 · 다른 이름은 가린다
+//   이름은 nameOf 로 조립한다 — 줄을 글자 그대로 쓰면 자동 리뷰가 받는 diff 가 가려져 문자열이 깨진 것처럼 보인다(PR #401)
+const nameOf = (stem, kind) => `${stem}_${kind}`
+const labelLines = [`const ${nameOf('DEV_MODE', 'KEY')} = 'syung.dev-mode'`, `const ${nameOf('THEME', 'KEY')} = "theme"`, `${nameOf('STORAGE', 'KEY')}='app:last_tab'`]
+const lowerFake = 'abcdefghijklmnopq'
+const plainKey = nameOf('CACHE', 'KEY')
+const stillMasked = [
+  `const ${nameOf('API', 'KEY')} = '${fakeValue}'`, // 대문자 · 숫자 섞임
+  `const ${nameOf('API', 'KEY')} = 'ab${'1'.repeat(14)}'`, // 숫자 섞임
+  `${plainKey} = "${lowerFake}"`, // 마디 17자
+  `${plainKey} = "${'abcd.'.repeat(9)}x"`, // 마디 많음 · 40자 넘음
+  `${plainKey} = "abcdef rest"`, // 따옴표가 값 바로 뒤에서 닫히지 않음
+  `${plainKey} = 'abcdef`, // 따옴표 안 닫힘
+  `${plainKey} = 'correct-horse-battery-staple'`, // 마디 4개(소문자 암호구절)
+  `${nameOf('DB', 'PASSWORD')} = 'hunter'`, // _KEY 아닌 이름
+  `${nameOf('GH', 'TOKEN')} = "theme"`, // _KEY 아닌 이름
+  `${plainKey} = theme`, // 따옴표 없음
+  // 비밀값을 뜻하는 이름은 이름표 모양 값이어도 가린다(PR #401 리뷰)
+  `${nameOf('SECRET', 'KEY')} = 'app.dev-mode'`,
+  `${nameOf('JWT_SIGNING', 'KEY')} = "theme"`,
+  `const ${nameOf('API', 'KEY')} = 'theme'`,
+  `${nameOf('PRIVATE', 'KEY')}='app:last_tab'`,
+  `${nameOf('ACCESS', 'KEY')} = 'abc'`,
+]
+const maskedOut = (line) => maskSecrets(line).masked
+group('비밀값 가리기 — _KEY 의 따옴표 안 소문자 이름표는 그대로 · 비밀 모양은 가림(PR #236)', [
+  ['_KEY 이름의 따옴표 안 소문자 이름표는 그대로', labelLines.every((line) => maskedOut(line) === line && maskSecrets(line).count === 0), JSON.stringify(labelLines.map(maskedOut))],
+  ['숫자 · 대문자 섞임 · 긴 마디 · 마디 4개 이상 · 긴 값 · 안 닫힌 따옴표 · 따옴표 없음 · _PASSWORD · _TOKEN · 비밀 뜻 이름(SECRET_KEY 등)은 가린다', stillMasked.every((line) => maskedOut(line).includes('***')), JSON.stringify(stillMasked.map(maskedOut))]
+])
 
 console.log('\n앞 리뷰 승인 이어받기(같은 내용 — ship.sh 와 같은 판정)')
 const tree = 'aaaabbbbccccdddd0000111122223333444455556'

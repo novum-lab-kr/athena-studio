@@ -52,6 +52,7 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 ### Fixed
 - Fix sign-in button hidden on start screen — workspace and Explorer bars removed there
+- Fix review diffs masking plain quoted key names like 'app.dev-mode' as secrets
 
 ## 0.77 (v0.77.0 – · Dec 1, 2026)
 

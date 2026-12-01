@@ -22,14 +22,31 @@ const SECRET_PATTERNS = [
 //   따옴표 안 값 · 그냥 글자 값(`API_KEY=abc…`)은 지금처럼 가린다
 const CODE_VALUE = /^(?:[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*[([]|[{[(])/
 const looksLikeCode = (prefix, value) => !/["']$/.test(prefix) && CODE_VALUE.test(value)
+// `_KEY` 이름의 따옴표 안 값이 소문자 이름표(`'syung.dev-mode'` · `"theme"`)면 그대로 둔다 — 저장소 · 설정 키 이름이지 비밀값이 아니다.
+//   `const DEV_MODE_KEY = 'syung.dev-mode'` 가 `'***'` 로 가려져 리뷰어가 "키 값이 ***" 라고 막음 지적을 냈다(슝 PR #236 · 2026-12-02).
+//   숫자 · 대문자가 섞였거나 · 따옴표로 닫히지 않았거나 · 길면(마디 16자 · 마디 3개 · 전체 40자 넘음) 지금처럼 가린다 — 마디가 많은 소문자 암호구절(`correct-horse-battery-staple`)도 가린다. _TOKEN · _SECRET · _PASSWORD 등은 예외 없음
+//   이름에 비밀값을 뜻하는 말이 들어 있으면(`SECRET_KEY` · `JWT_SIGNING_KEY` · `API_KEY` …) 값 모양과 상관없이 늘 가린다 — 말 목록은 넓게(애매하면 가린다 · PR #401 리뷰)
+const PLAIN_LABEL = /^[a-z]{1,16}(?:[.:_-][a-z]{1,16}){0,2}$/
+const SECRET_NAME = /SECRET|PRIVATE|API|ACCESS|AUTH|SIGN|PASS|TOKEN|CRED|CRYPT|CIPHER|HMAC|JWT|MASTER|CLIENT|LICEN[CS]E|SESSION|SALT|SEED|SSH|PGP|GPG|AES|RSA/
+const looksLikeLabel = (prefix, value, after) => {
+  const [, name = '', quote] = prefix.match(/([A-Z0-9_]*)_KEY\s*=\s*(["'])$/) ?? []
+  return Boolean(quote) && !SECRET_NAME.test(name) && after === quote && value.length <= 40 && PLAIN_LABEL.test(value)
+}
 
 export const maskSecrets = (text) => {
   let masked = text
   let count = 0
   for (const entry of SECRET_PATTERNS) {
     const { pattern, name = false } = entry instanceof RegExp ? { pattern: entry } : entry
-    masked = masked.replace(pattern, (whole, prefix) => {
-      if (name && looksLikeCode(prefix, whole.slice(prefix.length))) return whole
+    masked = masked.replace(pattern, (whole, prefix, ...rest) => {
+      const value = whole.slice(prefix.length)
+      if (name && looksLikeCode(prefix, value)) return whole
+      if (name) {
+        // replace 콜백 끝 두 인자는 (위치, 원문) — 값 바로 뒤 글자로 따옴표가 닫혔는지 본다
+        const offset = /** @type {number} */ (rest.at(-2))
+        const source = /** @type {string} */ (rest.at(-1))
+        if (looksLikeLabel(prefix, value, source[offset + whole.length])) return whole
+      }
       count += 1
       return `${prefix}***`
     })
