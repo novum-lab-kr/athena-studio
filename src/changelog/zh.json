@@ -1,4 +1,5 @@
 {
+  "Add phone chat view feed — Claude Code and Codex conversations sent as messages": "新增手机聊天视图数据 — 以消息形式显示 Claude Code · Codex 对话",
   "Improve Board terminal mode — readable status bar, command-line style lists, filters and charts": "改进看板终端模式 — 状态栏更易读 · 列表、筛选与指标改为命令行样式",
   "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button": "新增看板终端模式 — 经典 cmd · PowerShell 外观 · 图标按钮切换",
   "Fix simulator panel cut off when another window on the same device closes": "修复关闭同一设备的另一个窗口时模拟器面板中断",
@@ -7,7 +8,7 @@
   "Improve finished agent pane auto-close per pane — closes once its own branch PRs are merged": "改进已完成窗格按窗格自动关闭 — 自己分支的 PR 合并后只关闭该窗格",
   "Fix agent panes added to a repo workspace splitting only sideways — grid, at least 40 columns": "修复工作区中添加的代理窗格只横向拆分的问题 — 网格 · 宽度至少 40 列",
   "Add big-file read notice for delegated agents — points to reading only the needed section": "新增委派代理整读大文件提醒 — 提示只读取所需章节",
-  "Add status filter to the Board issue list \u2014 All, To do, In progress, Done": "看板 Issue 列表新增状态筛选 — 全部 · 待办 · 进行中 · 已结束",
+  "Add status filter to the Board issue list — All, To do, In progress, Done": "看板 Issue 列表新增状态筛选 — 全部 · 待办 · 进行中 · 已结束",
   "Add server problem alerts — Mac notification and phone push, checked every 5 minutes": "新增服务器问题通知 — Mac 通知和手机推送 · 每 5 分钟检查",
   "Add phone connection to the released Mac app — production relay only": "发布版 Mac 应用新增手机连接 — 仅限正式 relay",
   "Fix slow phone server details — last reading shown at once, refreshed in the background": "修复手机服务器详情加载缓慢 — 立即显示上次的值并在后台刷新",

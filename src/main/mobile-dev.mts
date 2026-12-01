@@ -19,6 +19,7 @@ import { createMobileBridge, createMergeDetails, createGitMerges, createPaneCont
 import type { MergeRunner, MergeBase } from './mobile-bridge.mts'
 import type { EventRow, LogEvent, RequestAnswer, AnswerResult, PackView, PackResultLike, RepoChanges, RepoSettings, LookSource, PlanView } from './mobile-bridge.mts'
 import { setMergeFromScreen } from './pack-repos.mts'
+import type { ChatDirs } from './pane-chat.mts'
 import { noMobileWork, createWorkWatch } from '../lib/work-model.mts'
 import type { MobileWork } from '../lib/work-model.mts'
 import { noMobileUsage } from '../lib/tray-model.mts'
@@ -138,6 +139,7 @@ type DevDeps = {
   onLoginFailed: (why: LoginFailure | 'expired_session' | 'account_deleted') => void
   pushGate: () => PushGate // 메뉴 막대의 지금 거르기(tray.mts pushGate) — 끊길 때 다시 보내기 직전에 한 번 더 본다
   onPhoneControl: (pane: string) => void // 맥 → 폰으로 제어가 넘어감(D9) — 그 pane 을 보는 맥 창에 잠깐 알림
+  chatDirs?: ChatDirs // 폰 채팅 보기 — Claude · Codex 대화 기록 자리(main 의 CLAUDE_PROJECTS · CODEX_SESSIONS)
   log?: (line: string) => void
 }
 
@@ -415,6 +417,7 @@ export function startMobileDev(deps: DevDeps) {
           return (await ctx.packOpen(id)) as PackResultLike
         },
         logEvent,
+        ...(deps.chatDirs ? { chatDirs: deps.chatDirs } : {}),
       })
     )
     workWatch.add(bridge)

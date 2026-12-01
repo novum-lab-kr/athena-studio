@@ -1,0 +1,180 @@
+// ── 폰 채팅 보기 — pane 의 대화 기록 파일을 찾아 따라 읽는다(맥 브리지 chat.open · chat.close) ──
+// pane ↔ 대화는 코어 훅 pane-session.py 가 적는 <본체>/.pack-data/state/pane-sessions/<pane>.json 의 session · engine(catch-up.mts 와 같은 기록).
+// 기록 파일: Claude 는 ~/.claude/projects/<시작 폴더>/<session>.jsonl — 훅의 cwd 는 지금 폴더라 시작 폴더와 다를 수 있어 못 찾으면 폴더들을 뒤진다.
+// Codex 는 $CODEX_HOME/sessions/YYYY/MM/DD/rollout-<시각>-<session>.jsonl.
+// 화면(터미널) 바이트가 아니라 글만 보낸다 — 연 pane 마다 1초에 한 번 크기만 보고 늘어난 만큼만 읽는다
+import fs from 'node:fs'
+import path from 'node:path'
+import { projectDirName } from '../lib/agent-feed.mts'
+import { chatMessagesFromChunk } from '../lib/pane-chat.mts'
+import type { ChatMessage } from '../lib/pane-chat.mts'
+
+export type ChatEngine = 'claude' | 'codex'
+export type ChatSource = { engine: ChatEngine; session: string; file: string }
+export type ChatDirs = { projectsDir: string; codexSessionsDir: string | null }
+
+export const CHAT_POLL_MS = 1000
+export const CHAT_LIMIT = 100
+export const CHAT_LIMIT_MAX = 300
+// 처음 열 때 끝에서 읽는 양 — 도구 결과가 큰 줄이 많아 넉넉히. 그보다 앞은 읽지 않는다
+export const CHAT_TAIL_BYTES = 8 * 1024 * 1024
+// 한 번에 따라 읽는 양 — 이보다 많이 늘었으면 나눠 읽는다(다음 주기)
+const CHAT_STEP_BYTES = 4 * 1024 * 1024
+
+const SESSION_ID = /^[0-9a-fA-F-]{8,64}$/
+const PANE_ID = /^[\w-]{1,32}$/
+
+// 본체들 중 그 pane 의 기록 — 여럿이면 가장 최근(at). engine 이 지금 pane 의 에이전트와 다르면 옛 기록이라 쓰지 않는다
+export async function paneSession(pane: string, bodies: string[], agent: unknown): Promise<{ engine: ChatEngine; session: string; cwd: string | null } | null> {
+  if (!PANE_ID.test(pane) || (agent !== 'claude' && agent !== 'codex')) return null
+  let best: { engine: ChatEngine; session: string; cwd: string | null; at: string } | null = null
+  for (const body of new Set(bodies)) {
+    const record: unknown = await fs.promises.readFile(path.join(body, '.pack-data', 'state', 'pane-sessions', `${pane}.json`), 'utf8').then(JSON.parse, () => null)
+    if (!record || typeof record !== 'object') continue
+    const { session, engine = 'claude', cwd, at } = record as { session?: unknown; engine?: unknown; cwd?: unknown; at?: unknown }
+    if (typeof session !== 'string' || !SESSION_ID.test(session) || engine !== agent) continue
+    const stamp = typeof at === 'string' ? at : ''
+    if (!best || stamp > best.at) best = { engine: agent, session, cwd: typeof cwd === 'string' ? cwd : null, at: stamp }
+  }
+  return best && { engine: best.engine, session: best.session, cwd: best.cwd }
+}
+
+const isFile = (file: string) => fs.promises.stat(file).then((stat) => stat.isFile(), () => false)
+const listDir = (dir: string) => fs.promises.readdir(dir).catch(() => [] as string[])
+
+// 대화 기록 파일 — 못 찾으면 null
+export async function sessionFile(found: { engine: ChatEngine; session: string; cwd: string | null }, dirs: ChatDirs): Promise<string | null> {
+  const name = `${found.session}.jsonl`
+  if (found.engine === 'claude') {
+    if (found.cwd) {
+      const guess = path.join(dirs.projectsDir, projectDirName(found.cwd), name)
+      if (await isFile(guess)) return guess
+    }
+    for (const dir of await listDir(dirs.projectsDir)) {
+      const file = path.join(dirs.projectsDir, dir, name)
+      if (await isFile(file)) return file
+    }
+    return null
+  }
+  if (!dirs.codexSessionsDir) return null
+  // 새 날짜부터(이어 쓴 세션도 처음 만든 날 폴더에 있다)
+  const desc = (list: string[]) => list.filter((item) => /^\d+$/.test(item)).sort().reverse()
+  for (const year of desc(await listDir(dirs.codexSessionsDir))) {
+    for (const month of desc(await listDir(path.join(dirs.codexSessionsDir, year)))) {
+      for (const day of desc(await listDir(path.join(dirs.codexSessionsDir, year, month)))) {
+        const dayDir = path.join(dirs.codexSessionsDir, year, month, day)
+        const hit = (await listDir(dayDir)).find((file) => file.startsWith('rollout-') && file.endsWith(`-${name}`))
+        if (hit) return path.join(dayDir, hit)
+      }
+    }
+  }
+  return null
+}
+
+async function readRange(file: string, start: number, end: number): Promise<Buffer> {
+  const handle = await fs.promises.open(file, 'r')
+  try {
+    const buffer = Buffer.alloc(end - start)
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, start)
+    return buffer.subarray(0, bytesRead)
+  } finally {
+    await handle.close()
+  }
+}
+
+// 처음 열기 — 끝에서 최근 limit 개. offset 은 다음에 읽을 자리(덜 쓴 줄의 시작)
+export async function readRecent(file: string, limit: number): Promise<{ messages: ChatMessage[]; offset: number; rest: Buffer }> {
+  const { size } = await fs.promises.stat(file)
+  const start = Math.max(0, size - CHAT_TAIL_BYTES)
+  const read = chatMessagesFromChunk(await readRange(file, start, size), start, start > 0)
+  return { messages: read.messages.slice(-limit), offset: size - read.rest.length, rest: read.rest }
+}
+
+type Watched = { source: ChatSource; offset: number; rest: Buffer }
+export type ChatEmit = (message: { event: 'chat.messages'; pane: string; messages: ChatMessage[] } | ({ event: 'chat.reset'; pane: string; messages: ChatMessage[] } & Omit<ChatSource, 'file'>)) => void
+
+// 브리지 하나(기기 하나)의 채팅 보기들. bodies(pane) — 그 pane 기록을 찾을 본체 목록 · agent(pane) — 지금 pane 의 에이전트(claude · codex · 그 밖)
+export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_MS }: { dirs: ChatDirs; bodies: (pane: string) => Promise<string[]>; agent: (pane: string) => Promise<unknown>; emit: ChatEmit; pollMs?: number }) {
+  const watched = new Map<string, Watched>()
+  let timer: NodeJS.Timeout | null = null
+  let polling = false
+  let stopped = false
+
+  async function find(pane: string, paneAgent: unknown): Promise<ChatSource | null> {
+    const found = await paneSession(pane, await bodies(pane), paneAgent)
+    const file = found && (await sessionFile(found, dirs))
+    return found && file ? { engine: found.engine, session: found.session, file } : null
+  }
+
+  async function open(pane: string, limit: number): Promise<({ messages: ChatMessage[] } & Omit<ChatSource, 'file'>) | null> {
+    const paneAgent = await agent(pane)
+    const source = await find(pane, paneAgent)
+    if (!source || stopped) return null
+    const recent = await readRecent(source.file, limit)
+    watched.set(pane, { source, offset: recent.offset, rest: recent.rest })
+    if (!timer) timer = setInterval(() => void poll(), pollMs)
+    return { engine: source.engine, session: source.session, messages: recent.messages }
+  }
+
+  function close(pane: string) {
+    watched.delete(pane)
+    if (!watched.size && timer) {
+      clearInterval(timer)
+      timer = null
+    }
+  }
+
+  // 한 pane — 대화가 바뀌었으면(/clear · 새 세션) reset · 아니면 늘어난 만큼만
+  async function step(pane: string, item: Watched) {
+    const paneAgent = await agent(pane)
+    const found = await paneSession(pane, await bodies(pane), paneAgent)
+    if (found && (found.session !== item.source.session || found.engine !== item.source.engine)) {
+      const source = await find(pane, paneAgent)
+      if (!source || watched.get(pane) !== item) return
+      const recent = await readRecent(source.file, CHAT_LIMIT)
+      watched.set(pane, { source, offset: recent.offset, rest: recent.rest })
+      emit({ event: 'chat.reset', pane, engine: source.engine, session: source.session, messages: recent.messages })
+      return
+    }
+    const stat = await fs.promises.stat(item.source.file).catch(() => null)
+    if (!stat) return
+    const end = item.offset + item.rest.length
+    if (stat.size < end) {
+      // 파일이 줄었다(지워 새로 씀) — 처음부터 다시
+      const recent = await readRecent(item.source.file, CHAT_LIMIT)
+      if (watched.get(pane) !== item) return
+      Object.assign(item, { offset: recent.offset, rest: recent.rest })
+      emit({ event: 'chat.reset', pane, engine: item.source.engine, session: item.source.session, messages: recent.messages })
+      return
+    }
+    if (stat.size === end) return
+    const more = await readRange(item.source.file, end, Math.min(stat.size, end + CHAT_STEP_BYTES))
+    if (watched.get(pane) !== item) return
+    const read = chatMessagesFromChunk(Buffer.concat([item.rest, more]), item.offset)
+    item.offset = end + more.length - read.rest.length
+    item.rest = read.rest
+    if (read.messages.length) emit({ event: 'chat.messages', pane, messages: read.messages })
+  }
+
+  async function poll() {
+    if (polling || stopped) return
+    polling = true
+    try {
+      for (const [pane, item] of [...watched]) await step(pane, item).catch(() => {})
+    } finally {
+      polling = false
+    }
+  }
+
+  return {
+    open,
+    close,
+    poll,
+    stop() {
+      stopped = true
+      watched.clear()
+      if (timer) clearInterval(timer)
+      timer = null
+    },
+  }
+}

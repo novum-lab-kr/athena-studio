@@ -147,7 +147,7 @@ export function codexModelOf(record: unknown): string | null | undefined {
   return typeof context.model === 'string' && /^[a-z]/i.test(context.model) ? context.model : null
 }
 
-function toolIcon(name: string, input: unknown): string {
+export function toolIcon(name: string, input: unknown): string {
   if (name === 'apply_patch' && isLoose(input) && Array.isArray(input.changes) && input.changes.length) {
     return input.changes.every(change => isLoose(change) && change.kind === 'Add') ? TOOL_ICON.Write! : TOOL_ICON.Edit!
   }

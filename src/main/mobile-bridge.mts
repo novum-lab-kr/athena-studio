@@ -28,6 +28,8 @@ import type { MobileWork, PlanDetail } from '../lib/work-model.mts'
 import { noMobileUsage } from '../lib/tray-model.mts'
 import type { MobileUsage } from '../lib/tray-model.mts'
 import { isWheelInput, splitWheel, spreadOffsets } from '../lib/wheel-spread.mts'
+import { createPaneChat, CHAT_LIMIT, CHAT_LIMIT_MAX } from './pane-chat.mts'
+import type { ChatDirs } from './pane-chat.mts'
 
 type Connection = NonNullable<Awaited<ReturnType<typeof daemonClient.peekDaemon>>>
 type DaemonPaths = Parameters<typeof daemonClient.peekDaemon>[0]['paths']
@@ -118,6 +120,7 @@ export type BridgeDeps = {
   wheelHoldMs?: number
   sizePollMs?: number
   liveMs?: number
+  chatDirs?: ChatDirs // 채팅 보기(chat.open) — Claude · Codex 대화 기록 자리. 없으면 모든 pane 이 no-chat
   wheelSpreadMs?: number // 폰 휠 묶음을 나눠 넣을 간격 — 폰이 그 길에서 휠 msg 를 보내는 간격(relay WHEEL_SPREAD_MS · 직접 mobile-lan DIRECT_WHEEL_SPREAD_MS)
 }
 
@@ -1073,6 +1076,44 @@ export function createMobileBridge(deps: BridgeDeps) {
     if (!stopped) transport.send(message)
   }
 
+  // 채팅 보기 — pane 의 에이전트 · 기록을 찾을 본체(그 작업 공간 본체 · 앞 창 본체 · 팩 본체들). 데몬 목록은 2초 동안 같이 쓴다(연 pane 마다 1초에 한 번 묻는다)
+  let paneLookup: { at: number; read: Promise<{ panes: ListedPane[]; state: StateWorkspaces }> } | null = null
+  const lookupPanes = () => {
+    if (paneLookup && Date.now() - paneLookup.at < 2000) return paneLookup.read
+    const read = (async () => {
+      const connection = await connectControl()
+      const listed = (await connection.call('pane list')) as { panes?: ListedPane[] } | null
+      const state = (await connection.call('state').catch(() => null)) as StateWorkspaces
+      return { panes: (listed && listed.panes) || [], state }
+    })()
+    paneLookup = { at: Date.now(), read }
+    read.catch(() => (paneLookup = null))
+    return read
+  }
+  const chat = deps.chatDirs
+    ? createPaneChat({
+        dirs: deps.chatDirs,
+        agent: async (pane) => (await lookupPanes()).panes.find((row) => row.id === pane)?.agent ?? null,
+        bodies: async (pane) => {
+          const { panes, state } = await lookupPanes()
+          const row = panes.find((item) => item.id === pane)
+          const where = paneWhere(state)
+          const own = row && typeof row.workspace_id === 'string' ? where.workspaces.get(row.workspace_id)?.body : null
+          return [own, deps.athenaDir(), ...Object.keys(deps.bodyPacks ? deps.bodyPacks() : {})].filter((body): body is string => typeof body === 'string' && body !== '')
+        },
+        emit: (message) => emit(message),
+      })
+    : null
+
+  // 채팅 보기 열기 — 최근 limit 개 + 그 뒤로는 chat.messages · chat.reset 알림. 대화 기록이 없는 pane(일반 셸 등)은 no-chat
+  async function chatOpen(args: Record<string, unknown>) {
+    const pane = text(args.pane, 'pane')
+    const limit = args.limit === undefined ? CHAT_LIMIT : Number.isInteger(args.limit) && (args.limit as number) >= 1 && (args.limit as number) <= CHAT_LIMIT_MAX ? (args.limit as number) : fail('usage', `limit 는 1~${CHAT_LIMIT_MAX}`)
+    const opened = chat ? await chat.open(pane, limit) : null
+    if (!opened) return fail('no-chat', '이 pane 은 채팅 보기가 없어요')
+    return { pane, ...opened }
+  }
+
   function flush() {
     if (flushTimer) clearTimeout(flushTimer)
     flushTimer = null
@@ -1742,6 +1783,13 @@ export function createMobileBridge(deps: BridgeDeps) {
         return mergeDetail(args)
       case 'look.icon':
         return lookIcon(args)
+      case 'chat.open':
+        return chatOpen(args)
+      case 'chat.close': {
+        const pane = text(args.pane, 'pane')
+        if (chat) chat.close(pane)
+        return { pane }
+      }
       case 'push.key':
         // 알림 내용 암호화(athena-push v1)에 쓸 폰 푸시 공개 열쇠 — X25519 raw 32B 를 base64 로
         if (!deps.pushKey || !deps.pushKey(args.publicKey)) fail('usage', 'publicKey 가 필요해요')
@@ -1796,6 +1844,7 @@ export function createMobileBridge(deps: BridgeDeps) {
       for (const pane of owners.heldBy(holder)) await owners.phoneRelease(holder, pane)
       owners.unregister(holder)
       stopped = true
+      if (chat) chat.stop()
       if (sizeTimer) clearTimeout(sizeTimer)
       sizeTimer = null
       open.clear()

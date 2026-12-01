@@ -1268,6 +1268,7 @@ async function loadMobileDev() {
     onPhoneControl: (pane) => {
       for (const ctx of packWindows) ctx.send('mobile:phone-control', pane)
     },
+    chatDirs: { projectsDir: CLAUDE_PROJECTS, codexSessionsDir: CODEX_SESSIONS },
   })
 }
 // 사용자에게 보이는 컴퓨터 이름(시스템 설정 → 일반 → 공유) — 맥에서만 · 못 읽으면 null(호스트 이름으로 대신하지 않는다)
