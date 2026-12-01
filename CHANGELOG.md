@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button
 
+### Improved
+- Improve Board terminal mode — readable status bar, command-line style lists, filters and charts
+
 ## 0.75 (v0.75.0 – · Nov 30, 2026)
 
 ### Improved

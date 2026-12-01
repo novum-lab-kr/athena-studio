@@ -1,4 +1,5 @@
 {
+  "Improve Board terminal mode — readable status bar, command-line style lists, filters and charts": "현황판 터미널 모드 개선 — 상태줄 글자 대비 · 목록 · 거르기 · 지표를 명령줄 모양으로",
   "Add Board terminal mode — classic cmd/PowerShell look, toggled by an icon button": "현황판 터미널 모드 추가 — 클래식 cmd · PowerShell 모습 · 아이콘 버튼으로 켜고 끄기",
   "Fix simulator panel cut off when another window on the same device closes": "같은 기기를 보던 다른 창을 닫으면 시뮬레이터 칸이 끊기던 것 수정",
   "Fix phone work list — shorter card lines, plain Board errors, merge updates on every phone": "폰 작업 목록 수정 — 카드 줄 짧게 · 쉬운 오류 문구 · 머지 갱신은 모든 폰에",
