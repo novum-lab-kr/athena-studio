@@ -42,6 +42,14 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.80 (v0.80.0 – · Dec 2, 2026)
+
+### New
+- Add phone chat photo thumbnails — photos attached to your messages sent as small images
+
+### Fixed
+- Fix phone chat missing messages sent while the agent is working
+
 ## 0.79 (v0.79.0 – · Dec 2, 2026)
 
 ### New

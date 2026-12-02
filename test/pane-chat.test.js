@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { tempDir } = require('./temp-dirs')
-const { chatMessagesFromRecord, chatMessagesFromChunk, userText, toolCallAt, toolResultIn, chatToolDetail, CHAT_TEXT_MAX, CHAT_TOOL_RESULT_LINES } = require('../src/lib/pane-chat.mts')
+const { chatMessagesFromRecord, chatMessagesFromChunk, userText, toolCallAt, toolResultIn, chatToolDetail, fitPhoto, withChatPhotos, CHAT_TEXT_MAX, CHAT_TOOL_RESULT_LINES, CHAT_PHOTO_MAX_CHARS } = require('../src/lib/pane-chat.mts')
 const { createPaneChat, paneSession, sessionFile, readToolDetail, CHAT_SCAN_MS } = require('../src/main/pane-chat.mts')
 
 const AT = '2026-12-01T14:00:00.000Z'
@@ -342,5 +342,123 @@ test('도구 줄 펼치기 — id 의 줄을 읽고 뒤 줄에서 결과를 찾�
     assert.equal(await readToolDetail(file, `${at(1)}.1.2`, end), null)
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+// 가짜 사진 줄이기 — 바이트 길이를 크기로 · 'bad' 로 시작하면 못 읽는 사진
+const fakeThumb = (bytes) => (bytes.toString('latin1').startsWith('bad') ? null : { width: bytes.length, height: 1, jpeg: Buffer.from(`small:${bytes.length}`) })
+const b64 = (text) => Buffer.from(text).toString('base64')
+const claudeImage = (text) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64(text) } })
+
+test('끼어든 내 말 — 일하는 중에 보낸 글(attachment queued_command · human)은 내 말풍선 · 백그라운드 알림 · 다른 에이전트 글은 뺀다', () => {
+  const queued = (attachment, extra = {}) => ({ type: 'attachment', timestamp: AT, attachment: { type: 'queued_command', commandMode: 'prompt', ...attachment }, ...extra })
+  assert.deepEqual(chatMessagesFromRecord(queued({ prompt: '그리고 사진도 보여 줘', origin: { kind: 'human' }, humanTurn: true }), '7'), [{ id: '7.0', role: 'user', text: '그리고 사진도 보여 줘', at: AT }])
+  assert.equal(chatMessagesFromRecord(queued({ prompt: '<pasted_content id="1">\n붙여넣은 글\n</pasted_content>', origin: { kind: 'human' } }), '7')[0].text, '붙여넣은 글')
+  assert.equal(chatMessagesFromRecord(queued({ prompt: [{ type: 'text', text: '[Image #86] 이렇게 보임' }, claudeImage('사진')], origin: { kind: 'human' } }), '7')[0].text, '[Image #86] 이렇게 보임\n\n🖼 그림 1장')
+  assert.deepEqual(chatMessagesFromRecord(queued({ prompt: '<task-notification>\n<task-id>x</task-id>', commandMode: 'task-notification', origin: { kind: 'task-notification' } }), '7'), [])
+  assert.deepEqual(chatMessagesFromRecord(queued({ prompt: '알림 글', commandMode: 'task-notification', origin: { kind: 'task-notification' } }), '7'), [])
+  assert.deepEqual(chatMessagesFromRecord(queued({ prompt: '<agent-message from="a">글</agent-message>', origin: { kind: 'peer' } }), '7'), [])
+  assert.deepEqual(chatMessagesFromRecord(queued({ prompt: '출처 없음' }), '7'), [])
+  assert.deepEqual(chatMessagesFromRecord(queued({ prompt: '곁가지', origin: { kind: 'human' } }, { isSidechain: true }), '7'), [])
+  // 훅이 넣은 글 같은 다른 attachment 는 뺀다
+  assert.deepEqual(chatMessagesFromRecord({ type: 'attachment', attachment: { type: 'hook_additional_context', content: ['훅 글'] } }, '7'), [])
+})
+
+test('사진 — pictures 표를 주면 글에 장 수를 붙이지 않고 images · 원본은 표에(Claude base64 · Codex data 주소)', () => {
+  const pictures = new Map()
+  assert.deepEqual(chatMessagesFromRecord({ type: 'user', timestamp: AT, message: { content: [{ type: 'text', text: '[Image #1] 봐' }, claudeImage('하나'), { type: 'image', source: { type: 'url', url: 'https://x' } }] } }, '5', pictures), [
+    { id: '5.0', role: 'user', text: '봐', at: AT, images: 2 },
+  ])
+  // 사진을 따로 싣는 메시지는 글의 [Image #N] 자리 표시를 뺀다(가운데 · 끝 · 표시뿐인 글) · 사진이 없는 글의 같은 글자는 그대로
+  const slots = (text, images = [claudeImage('가')]) => chatMessagesFromRecord({ type: 'user', message: { content: [{ type: 'text', text }, ...images] } }, '4', new Map())[0].text
+  assert.equal(slots('이건 [Image #1] 이고 저건 [Image #12]'), '이건 이고 저건')
+  assert.equal(slots('[Image #1][Image #2]'), '')
+  assert.equal(slots('[Image #1] 은 뭐야', []), '[Image #1] 은 뭐야')
+  assert.deepEqual(pictures.get('5.0'), [{ data: b64('하나') }])
+  assert.deepEqual(chatMessagesFromRecord({ type: 'user', message: { content: [claudeImage('둘')] } }, '6', pictures), [{ id: '6.0', role: 'user', text: '', at: null, images: 1 }])
+  // Codex — 사진을 감싼 <image …> · </image> 글은 빠지고 input_image 의 data 주소만
+  const codex = {
+    type: 'response_item',
+    timestamp: AT,
+    payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<image name=[Image #1] path="sample.png">' }, { type: 'input_image', image_url: `data:image/png;base64,${b64('셋')}`, detail: 'high' }, { type: 'input_text', text: '</image>' }, { type: 'input_text', text: '무슨 색이야' }] },
+  }
+  assert.deepEqual(chatMessagesFromRecord(codex, '8', pictures), [{ id: '8.0', role: 'user', text: '무슨 색이야', at: AT, images: 1 }])
+  assert.deepEqual(pictures.get('8.0'), [{ data: b64('셋') }])
+  // 표가 없으면(옛 앱) Codex 도 글 끝에 장 수 · data 주소가 아닌 사진은 장 수에만
+  assert.equal(chatMessagesFromRecord(codex, '8')[0].text, '무슨 색이야\n\n🖼 그림 1장')
+  const linked = new Map()
+  assert.equal(chatMessagesFromRecord({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_image', image_url: 'https://x/a.png' }] } }, '9', linked)[0].images, 1)
+  assert.deepEqual(linked.get('9.0'), [])
+})
+
+test('사진 줄여 싣기 — 새 말풍선부터 합계 상한까지 · 말풍선 하나에 4장 · 못 읽거나 너무 큰 사진은 빠진다', () => {
+  assert.deepEqual(fitPhoto(2000, 1500), { width: 512, height: 384 })
+  assert.deepEqual(fitPhoto(923, 2000), { width: 236, height: 512 })
+  assert.deepEqual(fitPhoto(300, 200), { width: 300, height: 200 })
+  const messages = [
+    { id: '1.0', role: 'user', text: '옛', at: null, images: 1 },
+    { id: '2.0', role: 'agent', text: '답', at: null },
+    { id: '3.0', role: 'user', text: '새', at: null, images: 6 },
+  ]
+  const pictures = new Map([
+    ['1.0', [{ data: b64('aaaa') }]],
+    ['3.0', [{ data: b64('bad 사진') }, { data: b64('bb') }, { data: b64('ccc') }, { data: b64('dddd') }, { data: b64('eeeee') }, { data: b64('ffffff') }]],
+  ])
+  const photo = (length) => ({ type: 'jpeg', width: length, height: 1, data: b64(`small:${length}`) })
+  const all = withChatPhotos(messages, pictures, fakeThumb)
+  assert.deepEqual(all[0].photos, [photo(4)])
+  assert.equal(all[1].photos, undefined)
+  // 앞 4장만 보고(첫 장은 못 읽음) 3장 · images 는 붙인 장 수 그대로
+  assert.deepEqual(all[2].photos, [photo(2), photo(3), photo(4)])
+  assert.equal(all[2].images, 6)
+  // 합계 상한 — 새 말풍선부터 채우고 남은 옛 말풍선은 사진 없이
+  const tight = withChatPhotos(messages, pictures, fakeThumb, photo(2).data.length * 3)
+  assert.equal(tight[2].photos.length, 3)
+  assert.equal(tight[0].photos, undefined)
+  assert.deepEqual(messages[2], { id: '3.0', role: 'user', text: '새', at: null, images: 6 })
+  // 줄인 사진 한 장이 상한을 넘거나 줄이다 오류가 나면 그 사진만 뺀다
+  const big = withChatPhotos([{ id: '1.0', role: 'user', text: '', at: null, images: 1 }], new Map([['1.0', [{ data: b64('x') }]]]), () => ({ width: 1, height: 1, jpeg: Buffer.alloc(CHAT_PHOTO_MAX_CHARS) }))
+  assert.equal(big[0].photos, undefined)
+  const thrown = withChatPhotos([{ id: '1.0', role: 'user', text: '', at: null, images: 1 }], new Map([['1.0', [{ data: b64('x') }]]]), () => {
+    throw new Error('깨진 사진')
+  })
+  assert.equal(thrown[0].photos, undefined)
+  // 못 읽는 사진이 이어져도 줄여 보는 횟수는 상한까지(새 말풍선부터)
+  let tried = 0
+  const many = Array.from({ length: 30 }, (_, index) => ({ id: `${index}.0`, role: 'user', text: '', at: null, images: 4 }))
+  withChatPhotos(many, new Map(many.map((item) => [item.id, Array.from({ length: 4 }, () => ({ data: b64('x') }))])), () => {
+    tried += 1
+    return null
+  })
+  assert.equal(tried, 64)
+})
+
+test('따라 읽기 — 사진을 달라고 연 pane 만 photos(처음 · 새 줄 · reset) · 안 달라고 했으면 글 끝에 장 수', async () => {
+  const env = fixture()
+  env.writeRecord('p1', { pane: 'p1', session: SESSION, cwd: '/work/start', engine: 'claude', at: AT })
+  const file = env.claudeFile(SESSION)
+  const withImage = (text, image) => line({ type: 'user', message: { content: [{ type: 'text', text }, claudeImage(image)] } })
+  fs.writeFileSync(file, withImage('처음', 'aa'))
+  const sent = []
+  const chat = createPaneChat({ dirs: env.dirs, bodies: async () => [env.body], agent: async () => 'claude', emit: (message) => sent.push(message), thumb: fakeThumb, pollMs: 60_000 })
+  const plain = createPaneChat({ dirs: env.dirs, bodies: async () => [env.body], agent: async () => 'claude', emit: () => {}, pollMs: 60_000 })
+  try {
+    const photo = (length) => ({ type: 'jpeg', width: length, height: 1, data: b64(`small:${length}`) })
+    assert.deepEqual((await chat.open('p1', 10, true)).messages, [{ id: '0.0', role: 'user', text: '처음', at: null, images: 1, photos: [photo(2)] }])
+    // 끼어든 말에 붙인 사진도 같은 길
+    fs.appendFileSync(file, line({ type: 'attachment', attachment: { type: 'queued_command', origin: { kind: 'human' }, prompt: [{ type: 'text', text: '끼어듦' }, claudeImage('bbb')] } }))
+    await chat.poll()
+    assert.deepEqual(sent[0].messages.map((item) => [item.text, item.images, item.photos]), [['끼어듦', 1, [photo(3)]]])
+    fs.writeFileSync(file, withImage('새로 씀', 'c'))
+    await chat.poll()
+    assert.equal(sent[1].event, 'chat.reset')
+    assert.deepEqual(sent[1].messages[0].photos, [photo(1)])
+    // 사진을 안 달라고 했거나(옛 앱) 줄이는 함수가 없으면 옛 모양 그대로
+    chat.close('p1')
+    assert.deepEqual((await chat.open('p1', 10)).messages, [{ id: '0.0', role: 'user', text: '새로 씀\n\n🖼 그림 1장', at: null }])
+    assert.deepEqual((await plain.open('p1', 10, true)).messages, [{ id: '0.0', role: 'user', text: '새로 씀\n\n🖼 그림 1장', at: null }])
+  } finally {
+    chat.stop()
+    plain.stop()
   }
 })

@@ -30,6 +30,7 @@ import type { MobileUsage } from '../lib/tray-model.mts'
 import { isWheelInput, splitWheel, spreadOffsets } from '../lib/wheel-spread.mts'
 import { createPaneChat, CHAT_LIMIT, CHAT_LIMIT_MAX } from './pane-chat.mts'
 import type { ChatDirs } from './pane-chat.mts'
+import type { PhotoThumb } from '../lib/pane-chat.mts'
 
 type Connection = NonNullable<Awaited<ReturnType<typeof daemonClient.peekDaemon>>>
 type DaemonPaths = Parameters<typeof daemonClient.peekDaemon>[0]['paths']
@@ -121,6 +122,7 @@ export type BridgeDeps = {
   sizePollMs?: number
   liveMs?: number
   chatDirs?: ChatDirs // 채팅 보기(chat.open) — Claude · Codex 대화 기록 자리. 없으면 모든 pane 이 no-chat
+  chatThumb?: PhotoThumb // 채팅 보기 — 내 말에 붙인 사진 줄이기(chat.open photos: true 일 때만 쓴다). 없으면 사진을 싣지 않는다
   wheelSpreadMs?: number // 폰 휠 묶음을 나눠 넣을 간격 — 폰이 그 길에서 휠 msg 를 보내는 간격(relay WHEEL_SPREAD_MS · 직접 mobile-lan DIRECT_WHEEL_SPREAD_MS)
 }
 
@@ -1102,14 +1104,16 @@ export function createMobileBridge(deps: BridgeDeps) {
           return [own, deps.athenaDir(), ...Object.keys(deps.bodyPacks ? deps.bodyPacks() : {})].filter((body): body is string => typeof body === 'string' && body !== '')
         },
         emit: (message) => emit(message),
+        thumb: deps.chatThumb ?? null,
       })
     : null
 
-  // 채팅 보기 열기 — 최근 limit 개 + 그 뒤로는 chat.messages · chat.reset 알림. 대화 기록이 없는 pane(일반 셸 등)은 no-chat
+  // 채팅 보기 열기 — 최근 limit 개 + 그 뒤로는 chat.messages · chat.reset 알림. 대화 기록이 없는 pane(일반 셸 등)은 no-chat.
+  // photos: true — 내 말에 붙인 사진을 줄여 메시지의 images(장 수) · photos(jpeg) 로 싣는다(이 pane 의 뒤 알림에도). 없으면(옛 앱) 지금처럼 글 끝에 「🖼 그림 N장」
   async function chatOpen(args: Record<string, unknown>) {
     const pane = text(args.pane, 'pane')
     const limit = args.limit === undefined ? CHAT_LIMIT : Number.isInteger(args.limit) && (args.limit as number) >= 1 && (args.limit as number) <= CHAT_LIMIT_MAX ? (args.limit as number) : fail('usage', `limit 는 1~${CHAT_LIMIT_MAX}`)
-    const opened = chat ? await chat.open(pane, limit) : null
+    const opened = chat ? await chat.open(pane, limit, args.photos === true) : null
     if (!opened) return fail('no-chat', '이 pane 은 채팅 보기가 없어요')
     return { pane, ...opened }
   }

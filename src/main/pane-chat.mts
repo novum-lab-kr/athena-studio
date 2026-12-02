@@ -7,8 +7,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { projectDirName } from '../lib/agent-feed.mts'
-import { chatMessagesFromChunk, chatToolDetail, toolCallAt, toolResultIn } from '../lib/pane-chat.mts'
-import type { ChatMessage, ChatToolCall, ChatToolDetail } from '../lib/pane-chat.mts'
+import { chatMessagesFromChunk, chatToolDetail, toolCallAt, toolResultIn, withChatPhotos } from '../lib/pane-chat.mts'
+import type { ChatMessage, ChatPictures, ChatToolCall, ChatToolDetail, PhotoThumb } from '../lib/pane-chat.mts'
 
 export type ChatEngine = 'claude' | 'codex'
 export type ChatSource = { engine: ChatEngine; session: string; file: string }
@@ -97,12 +97,15 @@ async function readRange(file: string, start: number, end: number): Promise<Buff
   }
 }
 
-// 처음 열기 — 끝에서 최근 limit 개. offset 은 다음에 읽을 자리(덜 쓴 줄의 시작)
-export async function readRecent(file: string, limit: number): Promise<{ messages: ChatMessage[]; offset: number; rest: Buffer }> {
+// 처음 열기 — 끝에서 최근 limit 개. offset 은 다음에 읽을 자리(덜 쓴 줄의 시작).
+// thumb — 폰이 사진을 달라고 했을 때만(내 말의 사진을 줄여 싣는다 · 보낼 limit 개만 줄인다)
+export async function readRecent(file: string, limit: number, thumb: PhotoThumb | null = null): Promise<{ messages: ChatMessage[]; offset: number; rest: Buffer }> {
   const { size } = await fs.promises.stat(file)
   const start = Math.max(0, size - CHAT_TAIL_BYTES)
-  const read = chatMessagesFromChunk(await readRange(file, start, size), start, start > 0)
-  return { messages: read.messages.slice(-limit), offset: size - read.rest.length, rest: read.rest }
+  const pictures: ChatPictures | undefined = thumb ? new Map() : undefined
+  const read = chatMessagesFromChunk(await readRange(file, start, size), start, start > 0, pictures)
+  const recent = read.messages.slice(-limit)
+  return { messages: thumb && pictures ? withChatPhotos(recent, pictures, thumb) : recent, offset: size - read.rest.length, rest: read.rest }
 }
 
 function parseLine(line: Buffer): unknown {
@@ -150,11 +153,13 @@ export async function readToolDetail(file: string, id: string, end: number): Pro
 }
 
 // scanAt — 이 pane 의 새 기록을 찾으려 기록 폴더 전체를 마지막으로 뒤진 때(대화가 바뀐 뒤에만 쓴다)
-type Watched = { source: ChatSource; offset: number; rest: Buffer; scanAt?: number }
+// thumb — 이 pane 을 연 폰이 사진을 달라고 했으면 줄이는 함수(아니면 null — 옛 앱 · 글 끝에 장 수만)
+type Watched = { source: ChatSource; offset: number; rest: Buffer; thumb: PhotoThumb | null; scanAt?: number }
 export type ChatEmit = (message: { event: 'chat.messages'; pane: string; messages: ChatMessage[] } | ({ event: 'chat.reset'; pane: string; messages: ChatMessage[] } & Omit<ChatSource, 'file'>)) => void
 
 // 브리지 하나(기기 하나)의 채팅 보기들. bodies(pane) — 그 pane 기록을 찾을 본체 목록 · agent(pane) — 지금 pane 의 에이전트(claude · codex · 그 밖)
-export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_MS, now = Date.now }: { dirs: ChatDirs; bodies: (pane: string) => Promise<string[]>; agent: (pane: string) => Promise<unknown>; emit: ChatEmit; pollMs?: number; now?: () => number }) {
+// thumb — 사진 줄이기(없으면 폰이 달라고 해도 사진을 싣지 않는다)
+export function createPaneChat({ dirs, bodies, agent, emit, thumb = null, pollMs = CHAT_POLL_MS, now = Date.now }: { dirs: ChatDirs; bodies: (pane: string) => Promise<string[]>; agent: (pane: string) => Promise<unknown>; emit: ChatEmit; thumb?: PhotoThumb | null; pollMs?: number; now?: () => number }) {
   const watched = new Map<string, Watched>()
   let timer: NodeJS.Timeout | null = null
   let polling = false
@@ -166,12 +171,14 @@ export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_M
     return found && file ? { engine: found.engine, session: found.session, file } : null
   }
 
-  async function open(pane: string, limit: number): Promise<({ messages: ChatMessage[] } & Omit<ChatSource, 'file'>) | null> {
+  // photos — 폰이 내 말의 사진을 달라고 했다(chat.open photos: true)
+  async function open(pane: string, limit: number, photos = false): Promise<({ messages: ChatMessage[] } & Omit<ChatSource, 'file'>) | null> {
     const paneAgent = await agent(pane)
     const source = await find(pane, paneAgent)
     if (!source || stopped) return null
-    const recent = await readRecent(source.file, limit)
-    watched.set(pane, { source, offset: recent.offset, rest: recent.rest })
+    const paneThumb = photos ? thumb : null
+    const recent = await readRecent(source.file, limit, paneThumb)
+    watched.set(pane, { source, offset: recent.offset, rest: recent.rest, thumb: paneThumb })
     if (!timer) timer = setInterval(() => void poll(), pollMs)
     return { engine: source.engine, session: source.session, messages: recent.messages }
   }
@@ -201,8 +208,8 @@ export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_M
       if (scan) item.scanAt = now()
       const source = await find(pane, paneAgent, { near: path.dirname(item.source.file), scan })
       if (!source || watched.get(pane) !== item) return
-      const recent = await readRecent(source.file, CHAT_LIMIT)
-      watched.set(pane, { source, offset: recent.offset, rest: recent.rest })
+      const recent = await readRecent(source.file, CHAT_LIMIT, item.thumb)
+      watched.set(pane, { source, offset: recent.offset, rest: recent.rest, thumb: item.thumb })
       emit({ event: 'chat.reset', pane, engine: source.engine, session: source.session, messages: recent.messages })
       return
     }
@@ -211,7 +218,7 @@ export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_M
     const end = item.offset + item.rest.length
     if (stat.size < end) {
       // 파일이 줄었다(지워 새로 씀) — 처음부터 다시
-      const recent = await readRecent(item.source.file, CHAT_LIMIT)
+      const recent = await readRecent(item.source.file, CHAT_LIMIT, item.thumb)
       if (watched.get(pane) !== item) return
       Object.assign(item, { offset: recent.offset, rest: recent.rest })
       emit({ event: 'chat.reset', pane, engine: item.source.engine, session: item.source.session, messages: recent.messages })
@@ -220,10 +227,11 @@ export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_M
     if (stat.size === end) return
     const more = await readRange(item.source.file, end, Math.min(stat.size, end + CHAT_STEP_BYTES))
     if (watched.get(pane) !== item) return
-    const read = chatMessagesFromChunk(Buffer.concat([item.rest, more]), item.offset)
+    const pictures: ChatPictures | undefined = item.thumb ? new Map() : undefined
+    const read = chatMessagesFromChunk(Buffer.concat([item.rest, more]), item.offset, false, pictures)
     item.offset = end + more.length - read.rest.length
     item.rest = read.rest
-    if (read.messages.length) emit({ event: 'chat.messages', pane, messages: read.messages })
+    if (read.messages.length) emit({ event: 'chat.messages', pane, messages: item.thumb && pictures ? withChatPhotos(read.messages, pictures, item.thumb) : read.messages })
   }
 
   async function poll() {
