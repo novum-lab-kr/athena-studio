@@ -96,6 +96,10 @@ for KEEP in blocked done; do
 done
 printf '# p\n\n## Checkpoint\n- Status: in_progress — 메모\n' > "$FILE"; commit_one 메모진행 >/dev/null
 check "in_progress 뒤 메모 — 값만 바꾸고 메모는 둔다" '[ "$(status_of)" = "ready_for_review — 메모" ]' "$(cat "$FILE")"
+printf '# p\n\n## Checkpoint\n- Status: in-progress — 메모\n' > "$FILE"; commit_one 하이픈진행 >/dev/null
+check "in-progress(하이픈)도 진행 중 — ready_for_review 로 · 메모는 둔다" '[ "$(status_of)" = "ready_for_review — 메모" ]' "$(cat "$FILE")"
+printf '# p\n\n## Checkpoint\n- Status: in progress\n' > "$FILE"; commit_one 공백진행 >/dev/null
+check "in progress(공백) → ready_for_review" '[ "$(status_of)" = "ready_for_review" ]' "$(cat "$FILE")"
 printf '# p\n\n## Checkpoint\n- Status: blocked — 메모\n' > "$FILE"; commit_one 메모막힘 >/dev/null
 check "blocked 뒤 메모 — 그대로 둔다" '[ "$(status_of)" = "blocked — 메모" ]' "$(cat "$FILE")"
 printf '# p\n\n- Status: in_progress\n\n## Checkpoint\n- Status: blocked\n' > "$FILE"; commit_one 다섯 >/dev/null

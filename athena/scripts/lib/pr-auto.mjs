@@ -6,6 +6,7 @@
 //         · 상한 뒤 이어받음(바뀐 부분 짧은 리뷰 후 머지) → 머지 확인 대기 / 바로 머지(확인 없음) — 라운드가 상한을 넘은 HEAD(리뷰어 하나가 바뀐 부분만 짧게 보고 승인이면 같은 HEAD 검증 · 충돌 확인)
 //         · 멈춤 — 상한 뒤 짧은 리뷰 …(막는 지적 · 리뷰어 실패 — 아테나가 이어받는다)
 //   같은 PR · 같은 HEAD(sha7) 가 이미 적혀 있으면 다시 돌지 않는다 — 본문 고침(ship.sh --auto-push --body-file 이 커밋 없이 본문만 바꿈)만 같은 HEAD 를 다시 본다
+import { statusWordOf } from './plan-status.mjs'
 
 // 자동 머지 합의 — 리뷰어 하나의 승인(+ 같은 HEAD 검증 통과 · 충돌 없음 · 결정 없음). 2026-11-08 사용자 결정으로 결정 D2 "Claude·Codex 둘 다 승인"을 바꿨다 —
 // 리뷰어는 주 도구 반대쪽 하나 · CLI 를 하나만 쓸 수 있으면 그 하나(아래 reviewerSlot). 리뷰어가 실패 · 로그인 안 됨 · 반려면 머지하지 않는다
@@ -503,11 +504,16 @@ export const securityResumeOf = (result, fast) => {
 export const AUTO_REVIEW_STATUSES = ['in_progress', 'ready_for_review']
 export const REOPEN_STATUSES = ['done', 'planned']
 export const REOPEN_STATUS = 'ready_for_review'
-const STATUS_WORD = /planned|in_progress|blocked|ready_for_review|done/
-// 계획서 Checkpoint 의 Status 값(현황판 readPlan 과 같은 읽기 — ** · ` 는 걷고 첫 상태 낱말)
-export const planStatusOf = (planText) => {
-  const raw = String(planText ?? '').match(/^-\s*Status:\s*(.+)$/m)?.[1] ?? ''
-  return raw.replace(/[*`]/g, '').match(STATUS_WORD)?.[0] ?? ''
+// 계획서 Checkpoint 의 Status 값(현황판 readPlan 과 같은 읽기 statusWordOf — ** · ` 는 걷고 첫 상태 낱말 · in-progress 같은 하이픈 · 공백 표기도)
+export const planStatusOf = (planText) => statusWordOf(planStatusRaw(planText))
+// Status 줄 값 그대로(못 읽었을 때 경고에 보인다)
+export const planStatusRaw = (planText) => String(planText ?? '').match(/^-\s*Status:\s*(.+)$/m)?.[1]?.trim() ?? ''
+// 자동 리뷰에 안 넣는(skip) 이유 한 줄 — ship.sh 경고
+export const autoReviewSkipReason = (planText) => {
+  const status = planStatusOf(planText)
+  if (status) return `계획서 Status 가 ${status}`
+  const raw = planStatusRaw(planText)
+  return raw ? `계획서 Status 를 읽지 못함("${raw.slice(0, 60)}")` : '계획서에 Status 줄이 없음'
 }
 // 'review'(그대로 대상) · 'reopen'(ready_for_review 로 되돌린 뒤 대상) · 'skip'
 export const autoReviewAction = (status) => {

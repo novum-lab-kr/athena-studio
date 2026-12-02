@@ -6,6 +6,13 @@
       "ko": "폰 채팅 사진 미리보기 추가 — 내 말에 붙인 사진을 작게 줄여 전송",
       "ja": "スマホのチャットの写真サムネイルを追加 — 自分のメッセージの添付写真を縮小して送信",
       "zh": "新增手机聊天照片缩略图 — 缩小发送自己消息中附带的照片"
+    },
+    {
+      "tag": "fixed",
+      "en": "Fix PRs left out of auto review — plan Status written as in-progress",
+      "ko": "PR 이 자동 리뷰에서 빠지던 것 수정 — 계획서 Status 가 in-progress 일 때",
+      "ja": "PR が自動レビューから漏れる問題を修正 — 計画書 Status が in-progress のとき",
+      "zh": "修复 PR 未进入自动审查 — 计划书 Status 写成 in-progress 时"
     }
   ],
   "0.79": [
