@@ -2186,7 +2186,17 @@ test('chat.open · chat.close — pane 작업 공간 본체의 기록으로 최�
     fs.appendFileSync(file, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '네' }] } }) + '\n')
     await waitFor(() => env.events('chat.messages').length === 1, 'chat.messages')
     assert.deepEqual(env.events('chat.messages')[0].messages.map((item) => item.text), ['네'])
+    // 도구 줄 펼치기 — 연 pane 의 도구 메시지 id 로 명령 · 결과 · 다른 대화 id · 도구가 아닌 줄은 no-tool · 인자 빠지면 usage
+    const toolAt = fs.statSync(file).size
+    fs.appendFileSync(file, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'gh pr view 234', description: 'PR 234 상태보기' } }] } }) + '\n' + JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'OPEN' }] } }) + '\n')
+    await waitFor(() => env.events('chat.messages').length === 2, 'chat.messages — 도구 줄')
+    assert.deepEqual(env.events('chat.messages')[1].messages, [{ id: `${toolAt}.0`, role: 'tool', text: 'PR 234 상태보기', at: null, tool: { name: 'Bash', icon: '⚙' } }])
+    assert.deepEqual((await env.ask('chat.tool', { pane: 'p1', session, id: `${toolAt}.0` })).result, { pane: 'p1', id: `${toolAt}.0`, command: 'gh pr view 234', result: 'OPEN' })
+    assert.equal((await env.ask('chat.tool', { pane: 'p1', session: 'dddddddd-1111-2222-3333-444444444444', id: `${toolAt}.0` })).error.code, 'no-tool')
+    assert.equal((await env.ask('chat.tool', { pane: 'p1', session, id: '0.0' })).error.code, 'no-tool')
+    assert.equal((await env.ask('chat.tool', { pane: 'p1', session })).error.code, 'usage')
     assert.deepEqual((await env.ask('chat.close', { pane: 'p1' })).result, { pane: 'p1' })
+    assert.equal((await env.ask('chat.tool', { pane: 'p1', session, id: `${toolAt}.0` })).error.code, 'no-chat')
     // p2 는 codex 인데 기록이 없다 · limit 범위 밖 · 대화 자리를 안 준 브리지
     assert.equal((await env.ask('chat.open', { pane: 'p2' })).error.code, 'no-chat')
     assert.equal((await env.ask('chat.open', { pane: 'p1', limit: 0 })).error.code, 'usage')

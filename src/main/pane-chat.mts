@@ -7,8 +7,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { projectDirName } from '../lib/agent-feed.mts'
-import { chatMessagesFromChunk } from '../lib/pane-chat.mts'
-import type { ChatMessage } from '../lib/pane-chat.mts'
+import { chatMessagesFromChunk, chatToolDetail, toolCallAt, toolResultIn } from '../lib/pane-chat.mts'
+import type { ChatMessage, ChatToolCall, ChatToolDetail } from '../lib/pane-chat.mts'
 
 export type ChatEngine = 'claude' | 'codex'
 export type ChatSource = { engine: ChatEngine; session: string; file: string }
@@ -23,6 +23,10 @@ export const CHAT_LIMIT_MAX = 300
 export const CHAT_TAIL_BYTES = 8 * 1024 * 1024
 // 한 번에 따라 읽는 양 — 이보다 많이 늘었으면 나눠 읽는다(다음 주기)
 const CHAT_STEP_BYTES = 4 * 1024 * 1024
+
+// 도구 줄 펼치기 — 그 줄부터 결과를 찾아 앞으로 읽는 한 번의 양 · 다 합쳐 CHAT_TAIL_BYTES 까지만 찾는다
+const CHAT_TOOL_STEP_BYTES = 1024 * 1024
+const TOOL_ID = /^(\d{1,15})\.(\d{1,4})$/
 
 const SESSION_ID = /^[0-9a-fA-F-]{8,64}$/
 const PANE_ID = /^[\w-]{1,32}$/
@@ -101,6 +105,50 @@ export async function readRecent(file: string, limit: number): Promise<{ message
   return { messages: read.messages.slice(-limit), offset: size - read.rest.length, rest: read.rest }
 }
 
+function parseLine(line: Buffer): unknown {
+  try {
+    return JSON.parse(line.toString('utf8'))
+  } catch {
+    return null
+  }
+}
+
+// 도구 줄 하나의 명령 · 결과 — id(`<줄 바이트 위치>.<블록 번호>`)의 줄을 읽고, 그 뒤 줄에서 같은 호출 id 의 결과를 찾는다.
+// end — 다 쓴 줄의 끝(그 뒤는 덜 쓴 줄일 수 있다). 줄 시작이 아닌 위치 · 도구 호출이 아닌 블록이면 null
+export async function readToolDetail(file: string, id: string, end: number): Promise<ChatToolDetail | null> {
+  const match = TOOL_ID.exec(id)
+  if (!match) return null
+  const start = Number(match[1])
+  const index = Number(match[2])
+  if (start >= end) return null
+  if (start > 0 && (await readRange(file, start - 1, start))[0] !== 10) return null
+  const stop = Math.min(end, start + CHAT_TAIL_BYTES)
+  let call: ChatToolCall | null = null
+  let rest: Buffer = Buffer.alloc(0)
+  for (let position = start; position < stop; ) {
+    const more = await readRange(file, position, Math.min(stop, position + CHAT_TOOL_STEP_BYTES))
+    if (!more.length) break
+    position += more.length
+    const chunk = Buffer.concat([rest, more])
+    let lineStart = 0
+    for (let newline = chunk.indexOf(10, lineStart); newline >= 0; newline = chunk.indexOf(10, lineStart)) {
+      const line = chunk.subarray(lineStart, newline)
+      lineStart = newline + 1
+      if (!call) {
+        call = toolCallAt(parseLine(line), index)
+        if (!call) return null
+        if (!call.callId) return chatToolDetail(call, null)
+      } else if (line.includes(call.callId)) {
+        // 호출 id 글자가 든 줄만 JSON 으로 읽는다(결과가 큰 다른 줄은 건너뛴다)
+        const result = toolResultIn(parseLine(line), call.callId)
+        if (result) return chatToolDetail(call, result)
+      }
+    }
+    rest = Buffer.from(chunk.subarray(lineStart))
+  }
+  return call ? chatToolDetail(call, null) : null
+}
+
 // scanAt — 이 pane 의 새 기록을 찾으려 기록 폴더 전체를 마지막으로 뒤진 때(대화가 바뀐 뒤에만 쓴다)
 type Watched = { source: ChatSource; offset: number; rest: Buffer; scanAt?: number }
 export type ChatEmit = (message: { event: 'chat.messages'; pane: string; messages: ChatMessage[] } | ({ event: 'chat.reset'; pane: string; messages: ChatMessage[] } & Omit<ChatSource, 'file'>)) => void
@@ -134,6 +182,13 @@ export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_M
       clearInterval(timer)
       timer = null
     }
+  }
+
+  // 도구 줄 펼치기 — 채팅을 연 pane 의 지금 기록에서만. 대화가 바뀌었으면(session 이 다르면) 옛 id 라 null
+  async function tool(pane: string, session: string, id: string): Promise<ChatToolDetail | null> {
+    const item = watched.get(pane)
+    if (!item || item.source.session !== session) return null
+    return readToolDetail(item.source.file, id, item.offset).catch(() => null)
   }
 
   // 한 pane — 대화가 바뀌었으면(/clear · 새 세션) reset · 아니면 늘어난 만큼만
@@ -184,6 +239,8 @@ export function createPaneChat({ dirs, bodies, agent, emit, pollMs = CHAT_POLL_M
   return {
     open,
     close,
+    isOpen: (pane: string) => watched.has(pane),
+    tool,
     poll,
     stop() {
       stopped = true

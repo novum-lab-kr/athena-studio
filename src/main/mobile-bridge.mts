@@ -1114,6 +1114,17 @@ export function createMobileBridge(deps: BridgeDeps) {
     return { pane, ...opened }
   }
 
+  // 도구 줄 펼치기 — 채팅을 연 pane 의 도구 메시지 id 하나의 명령 · 결과(가림 · 결과는 앞부분만). 채팅을 안 열었으면 no-chat · 그 id 가 도구 줄이 아니거나 대화가 바뀌었으면 no-tool
+  async function chatTool(args: Record<string, unknown>) {
+    const pane = text(args.pane, 'pane')
+    const session = text(args.session, 'session')
+    const id = text(args.id, 'id')
+    if (!chat || !chat.isOpen(pane)) return fail('no-chat', '이 pane 은 채팅 보기가 없어요')
+    const detail = await chat.tool(pane, session, id)
+    if (!detail) return fail('no-tool', '이 도구 줄을 찾지 못했어요')
+    return { pane, id, ...detail }
+  }
+
   function flush() {
     if (flushTimer) clearTimeout(flushTimer)
     flushTimer = null
@@ -1785,6 +1796,8 @@ export function createMobileBridge(deps: BridgeDeps) {
         return lookIcon(args)
       case 'chat.open':
         return chatOpen(args)
+      case 'chat.tool':
+        return chatTool(args)
       case 'chat.close': {
         const pane = text(args.pane, 'pane')
         if (chat) chat.close(pane)

@@ -2,12 +2,21 @@
 // 에이전트 모니터(agent-feed.mts)는 한 줄 요약이라 줄바꿈을 지우지만, 여기는 글을 그대로(마크다운 · 코드 블록) 둔다. 도구 사용만 한 줄 요약.
 // Electron 없이 돌아 `npm test` 로 검사한다(test/pane-chat.test.js)
 import { codexRecord, summarizeTool, toolIcon } from './agent-feed.mts'
+import { maskText } from '../../athena/scripts/lib/mask.mjs'
 
 // user = 사람이 pane 에 넣은 글 · agent = 에이전트 답 · tool = 도구 사용 한 줄 요약
 export type ChatMessage = { id: string; role: 'user' | 'agent' | 'tool'; text: string; at: string | null; tool?: { name: string; icon: string }; cut?: true }
 
 // 말풍선 하나의 글 길이 상한 — 망이 느려도 가볍게(넘으면 자르고 cut)
 export const CHAT_TEXT_MAX = 16000
+
+// 도구 줄 펼치기(chat.tool) — 결과는 앞 CHAT_TOOL_RESULT_LINES 줄만(넘으면 resultCut) · 명령 · 결과 모두 비밀값을 가린 뒤 보낸다
+export const CHAT_TOOL_RESULT_LINES = 40
+// 기록에서 찾은 도구 호출 — callId 로 뒤 줄의 결과를 찾는다(없으면 '') · command 는 셸(Bash · Codex exec_command 등)이면 명령 원문, 그 밖의 도구는 입력
+export type ChatToolCall = { callId: string; command: string }
+export type ChatToolResult = { text: string; error: boolean }
+// 폰에 보내는 모양. result null = 아직 결과가 없다(도는 중이거나 기록에 안 남음)
+export type ChatToolDetail = { command: string; commandCut?: true; result: string | null; resultCut?: true; resultError?: true }
 
 type Loose = Record<string, unknown>
 const isLoose = (value: unknown): value is Loose => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -105,4 +114,95 @@ export function chatMessagesFromChunk(chunk: Buffer, start: number, skipFirst = 
     lineStart = newline + 1
   }
   return { messages, rest: Buffer.from(chunk.subarray(lineStart)) }
+}
+
+const CODEX_SHELL_TOOLS = ['exec_command', 'shell_command', 'shell']
+
+// 도구 입력 → 보여 줄 명령 글. 셸은 명령 원문 · 그 밖은 입력 JSON
+function inputText(input: unknown): string {
+  if (typeof input === 'string') return input
+  return input === undefined || input === null ? '' : JSON.stringify(input, null, 2)
+}
+
+// 결과 content — 글이거나 블록 배열(Claude {type:'text'} · Codex {type:'input_text'}). 그림 블록은 뺀다
+function blockText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .filter((block): block is Loose => isLoose(block) && typeof block.text === 'string')
+    .map((block) => block.text as string)
+    .join('\n')
+}
+
+// 기록 한 줄의 index 번째 블록이 도구 호출이면 그 호출(메시지 id `<줄 위치>.<index>` 의 index) · 아니면 null
+export function toolCallAt(record: unknown, index: number): ChatToolCall | null {
+  if (!isLoose(record)) return null
+  if (record.type === 'response_item') {
+    // Codex — 줄 하나가 호출 하나(index 0). function_call 은 arguments(JSON 글) · custom_tool_call 은 input(글 그대로)
+    const payload = record.payload
+    if (index !== 0 || !isLoose(payload)) return null
+    const callId = typeof payload.call_id === 'string' ? payload.call_id : ''
+    if (payload.type === 'custom_tool_call') return { callId, command: inputText(payload.input) }
+    if (payload.type !== 'function_call') return null
+    let args: unknown = payload.arguments
+    if (typeof args === 'string') {
+      try {
+        args = JSON.parse(args)
+      } catch {
+        return { callId, command: args as string }
+      }
+    }
+    const shell = CODEX_SHELL_TOOLS.includes(String(payload.name || '').split('.').at(-1) || '')
+    if (!shell || !isLoose(args)) return { callId, command: inputText(args) }
+    const cmd = args.cmd || args.command || ''
+    return { callId, command: Array.isArray(cmd) ? cmd.map(String).join(' ') : String(cmd) }
+  }
+  if (record.type !== 'assistant' || !isLoose(record.message) || !Array.isArray(record.message.content)) return null
+  const block: unknown = record.message.content[index]
+  if (!isLoose(block) || block.type !== 'tool_use') return null
+  const callId = typeof block.id === 'string' ? block.id : ''
+  const shell = block.name === 'Bash' && isLoose(block.input) && typeof block.input.command === 'string'
+  return { callId, command: shell ? ((block.input as Loose).command as string) : inputText(block.input) }
+}
+
+// 기록 한 줄이 그 호출(callId)의 결과면 결과 글 · 아니면 null
+export function toolResultIn(record: unknown, callId: string): ChatToolResult | null {
+  if (!callId || !isLoose(record)) return null
+  if (record.type === 'response_item') {
+    const payload = record.payload
+    if (!isLoose(payload) || payload.call_id !== callId) return null
+    if (payload.type !== 'function_call_output' && payload.type !== 'custom_tool_call_output') return null
+    return { text: blockText(payload.output), error: false }
+  }
+  if (record.type !== 'user' || !isLoose(record.message) || !Array.isArray(record.message.content)) return null
+  const block = record.message.content.find((item): item is Loose => isLoose(item) && item.type === 'tool_result' && item.tool_use_id === callId)
+  return block ? { text: blockText(block.content), error: block.is_error === true } : null
+}
+
+// 앞 limit 줄 — 긴 글을 통째로 나누지 않고 줄바꿈만 센다
+function headLines(text: string, limit: number): { text: string; cut: boolean } {
+  let end = -1
+  for (let count = 0; count < limit; count += 1) {
+    end = text.indexOf('\n', end + 1)
+    if (end < 0) return { text, cut: false }
+  }
+  return { text: text.slice(0, end), cut: end < text.length - 1 }
+}
+
+// 가린 뒤 자른다 — 자른 뒤 가리면 상한에 걸려 잘린 비밀값이 모양이 안 맞아 남을 수 있다.
+// 가리기 전에는 넉넉히(상한의 4배)만 줄여 아주 큰 결과에 정규식을 통째로 돌리지 않는다
+function maskClip(text: string): { text: string; cut: boolean } {
+  const room = CHAT_TEXT_MAX * 4
+  const clipped = clip(maskText(text.slice(0, room)))
+  return { text: clipped.text, cut: Boolean(clipped.cut) || text.length > room }
+}
+
+// 도구 호출 + 결과(아직 없으면 null) → 폰에 보내는 모양(가림 · 명령은 글 상한 · 결과는 앞 CHAT_TOOL_RESULT_LINES 줄 + 글 상한)
+export function chatToolDetail(call: ChatToolCall, result: ChatToolResult | null): ChatToolDetail {
+  const command = maskClip(call.command)
+  const detail: ChatToolDetail = { command: command.text, ...(command.cut && { commandCut: true as const }), result: null }
+  if (!result) return detail
+  const head = headLines(result.text.trimEnd(), CHAT_TOOL_RESULT_LINES)
+  const body = maskClip(head.text)
+  return { ...detail, result: body.text, ...((head.cut || body.cut) && { resultCut: true as const }), ...(result.error && { resultError: true as const }) }
 }

@@ -59,7 +59,8 @@ const SECRET_WORD = String.raw`[\w-]*(?:pass(?:word|wd)?|token|secret|api[-_]?ke
 
 /** @param {unknown} text */
 export const maskText = (text) => maskSecrets(String(text ?? '')).masked
-  .replace(new RegExp(`(${SECRET_WORD})=([^&;\\s"']+)`, 'gi'), '$1=***')
+  // 이름은 낱말이 시작하는 자리에서만 찾는다 — 없으면 낱말 글자만 길게 이어진 줄(16진수 · 압축한 코드 6만 자)에서 자리마다 다시 훑어 몇 초가 걸린다(맞는 것은 같다 — 앞의 [\w-]* 가 낱말 처음까지 삼킨다)
+  .replace(new RegExp(`(?<![\\w-])(${SECRET_WORD})=([^&;\\s"']+)`, 'gi'), '$1=***')
   .replace(new RegExp(`("${SECRET_WORD}"\\s*:\\s*)"[^"]*"`, 'gi'), '$1"***"')
   .replace(/\b(Bearer|Basic)\s+[\w.~+/=-]+/gi, '$1 ***')
   .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '***')
