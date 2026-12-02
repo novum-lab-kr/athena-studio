@@ -1,4 +1,13 @@
 {
+  "0.79": [
+    {
+      "tag": "new",
+      "en": "Add phone chat tool line details — command and first 40 result lines sent on tap, secrets masked",
+      "ko": "폰 채팅 도구 줄 자세히 보기 추가 — 누르면 명령 · 결과 앞 40줄 전송 · 비밀값 가림",
+      "ja": "スマホのチャットのツール行詳細を追加 — タップでコマンド・結果の先頭 40 行を送信・秘密値はマスク",
+      "zh": "新增手机聊天工具行详情 — 点按时发送命令 · 结果前 40 行 · 遮盖密钥"
+    }
+  ],
   "0.78": [
     {
       "tag": "new",

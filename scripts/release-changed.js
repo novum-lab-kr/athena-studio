@@ -14,7 +14,7 @@ const { execFileSync } = require('child_process')
 const version = require('../src/lib/version')
 const packageMac = require('./package-mac')
 
-// 배포판에 안 들어가는 파일 — scripts/package-mac.js 의 FILES(package.json · bin · dist/renderer · src · 로고 · main-tool.mjs) ·
+// 배포판에 안 들어가는 파일 — scripts/package-mac.js 의 FILES(package.json · bin · dist/renderer · src · 로고 · main-tool.mjs · mask.mjs) ·
 // extraResources(코어 번들 = athena/ 트리 · CHANGELOG · 만든 설정 · 고지) 어디에도 없고 배포판 결과도 바꾸지 않는 것만.
 // 배포판을 만드는 스크립트(package-mac · third-party-notices · notarize-mac · fix-spawn-helper)는 결과를 바꾸니 앱 안이다.
 // 모르는 새 파일은 앱 안으로 친다(만들어야 할 판을 건너뛰지 않게) — 새 개발 · 배포 스크립트를 더하면 여기에도 더한다
