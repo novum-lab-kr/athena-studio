@@ -359,8 +359,8 @@ const PLAN = {
   .pair .card { margin-bottom: 0; }
   @media (min-width: 720px) { .pair { grid-template-columns: 1fr 1fr; } }
   .checks { list-style: none; margin: 0; padding: 0; }
-  .checks li { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
-  .checks li:first-child { border-top: 0; }
+  .checks > li { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .checks > li:first-child { border-top: 0; }
   .checks .box {
     flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 4px;
     border: 1.5px solid var(--line-strong); display: grid; place-items: center;
@@ -371,7 +371,9 @@ const PLAN = {
     border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg);
   }
   .checks li:not(.done) .what { font-weight: 700; }
-  .checks .how { font-size: 12.5px; color: var(--muted); }
+  .checks .how, .checks .more { font-size: 12.5px; color: var(--muted); }
+  .checks .more > :first-child { margin-top: .3em; }
+  .checks .more > :last-child { margin-bottom: 0; }
   .why { margin: 10px 0 0; font-size: 13px; }
   .why b { margin-right: 6px; color: var(--muted); font-weight: 600; }
   details.plan-doc { margin-bottom: 12px; }
@@ -823,24 +825,59 @@ const PLAN = {
     const facts = rows.slice(1).map((cells) => '<dt>' + mdInline(cells[0]) + '</dt><dd>' + mdInline(cells[1]) + '</dd>').join('');
     return '<p class="lead">' + mdInline(rest.join(' ').trim()) + '</p>' + (facts ? '<dl class="facts">' + facts + '</dl>' : '');
   }
-  // 완료 조건 — 「- [x] 조건 — 확인: 방법」 을 체크 목록으로
-  function checksOf(body) {
-    return body.split('\n').map((line) => line.match(/^\s*-\s+\[([ xX])\]\s+(.*)$/)).filter(Boolean).map((found) => {
+  // 완료 조건 — 「- [x] 조건 — 확인: 방법」 줄에만 체크 표시를 입히고 나머지 글(설명 문단 · 목록)은 제자리에 그대로 둔다
+  // 체크 줄보다 깊이 들여 쓴 줄(여러 줄 확인 방법 · 중첩 목록)은 그 항목에 딸린 글이다 — 개수는 맨 바깥 체크 줄만 센다
+  function indentOf(line) { return line.match(/^\s*/)[0].length; }
+  function checkBlocks(body) {
+    const blocks = [];
+    let item = null;
+    let blanks = [];
+    const addText = (lines) => {
+      const last = blocks[blocks.length - 1];
+      if (last && last.type === 'text') last.lines.push(...lines);
+      else blocks.push({ type: 'text', lines: [...lines] });
+    };
+    body.split('\n').forEach((line) => {
+      if (!line.trim()) { blanks.push(line); return; }
+      if (item && indentOf(line) > item.indent) {
+        item.more.push(...blanks, line);
+        blanks = [];
+        return;
+      }
+      const found = line.match(/^\s*-\s+\[([ xX])\]\s+(.*)$/);
+      if (!found) {
+        item = null;
+        addText([...blanks, line]);
+        blanks = [];
+        return;
+      }
       const parts = found[2].split(' — ');
-      return { done: found[1] !== ' ', what: parts[0], how: parts.slice(1).join(' — ') };
+      item = { indent: indentOf(line), done: found[1] !== ' ', what: parts[0], how: parts.slice(1).join(' — '), more: [] };
+      const last = blocks[blocks.length - 1];
+      if (last && last.type === 'checks') last.items.push(item);
+      else blocks.push({ type: 'checks', items: [item] });
+      blanks = [];
     });
+    return blocks;
+  }
+  function dedent(lines) {
+    const cut = Math.min(...lines.filter((line) => line.trim()).map(indentOf));
+    return lines.map((line) => line.slice(cut)).join('\n');
   }
   function checksHtml(checks) {
     return '<ul class="checks">' + checks.map((check) =>
       '<li class="' + (check.done ? 'done' : '') + '"><span class="box" aria-hidden="true"></span><div><div class="what">' + mdInline(check.what) + '</div>' +
-      (check.how ? '<div class="how">' + mdInline(check.how) + '</div>' : '') + '</div></li>').join('') + '</ul>';
+      (check.how ? '<div class="how">' + mdInline(check.how) + '</div>' : '') +
+      (check.more.length ? '<div class="more">' + miniMarkdown(dedent(check.more)) + '</div>' : '') + '</div></li>').join('') + '</ul>';
   }
   function humanCard(section) {
     if (section.title === '한눈에 보기') return briefCard(section, overviewHtml(section.body));
-    const checks = section.title === '완료 조건' ? checksOf(section.body) : [];
+    const blocks = section.title === '완료 조건' ? checkBlocks(section.body) : [];
+    const checks = blocks.filter((block) => block.type === 'checks').flatMap((block) => block.items);
     // 체크 줄이 하나도 없는 완료 조건은 글 그대로 보인다
-    if (checks.length) return briefCard(section, checksHtml(checks), checks.filter((check) => check.done).length + '/' + checks.length);
-    return briefCard(section, miniMarkdown(section.body));
+    if (!checks.length) return briefCard(section, miniMarkdown(section.body));
+    const bodyHtml = blocks.map((block) => (block.type === 'checks' ? checksHtml(block.items) : miniMarkdown(block.lines.join('\n')))).join('');
+    return briefCard(section, bodyHtml, checks.filter((check) => check.done).length + '/' + checks.length);
   }
   function renderPlanBody() {
     let raw = (document.getElementById('plan-md').textContent || '').trim();
