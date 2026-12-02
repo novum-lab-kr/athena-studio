@@ -11,7 +11,9 @@
   이 파일 하나가 작업계획서의 라이프사이클 전체를 담는다.
     (1) 승인 전 → 머리(제목·요약·상태) 아래 "결정 콘솔"에서 선택지를 고르고
                   [이대로 진행] — 결정이 PLAN.leadPane(계획서를 만든 아테나 pane)에 바로
-                  입력된다. .md 본문은 그 아래 "계획서 전문"으로 렌더링된다. 현황판 주소
+                  입력된다. .md 본문은 「## 」 제목으로 나눠 그린다 — 결정 위에 한눈에 보기 · 목표 ·
+                  안 할 것 · 완료 조건 · 위험, 아래에 결정과 이유 · 되돌리기, 그 밑에 접힌
+                  "AI 이어받기용"(Checkpoint 부터) · "전달 기록"(옛 형식은 "계획서 전문" 하나). 현황판 주소
                   (scripts/board.sh open <이 파일>)로 열어야 보낼 수 있고, 보낼 수 없으면
                   [프롬프트로 복사] 로 바뀐다
     (2) 확정 후 → 각 결정에 decided 값을 채우면 결정 카드가 "확정" 으로 잠기고(고른 것만
@@ -30,7 +32,7 @@
      [A] script#plan-data 의 PLAN 객체
          - title/type/scope/mdFile/summary
          - leadPane : [이대로 진행] 이 보낼 pane id — 계획서를 만든 아테나, 리뷰 뒤 결정이면 그 작업 에이전트 (비우면 부른 pane — scripts/screen self, 화면 밖이면 scripts/screen pane current · 예 'w2:p33')
-         - decisions[] : .md "사용자 결정 사항"과 1:1
+         - decisions[] : .md "결정과 이유" 표와 1:1 (확정 뒤 reason 에 고른 이유 한 줄 — 결정 카드에 보인다)
            · 승인 전: options[] 만 채운다 (decided 생략)
            · 확정 후: 각 결정에 decided 를 채운다
                       (택1이면 문자열, 복수면 배열) → 해당 결정이 "✅ 확정"으로 잠김
@@ -54,7 +56,7 @@ const PLAN = {
   summary: '한 줄 요약 — 무엇을 왜 하는지.',
   leadPane: '',             // [이대로 진행] 이 보낼 아테나 pane id — 계획서를 만든 pane
 
-  // .md "사용자 결정 사항" 과 1:1.
+  // .md "결정과 이유" 표와 1:1.
   // 승인 전: options 만. 확정 후: decided 채움(택1=문자열, 복수=배열).
   decisions: [
     {
@@ -69,6 +71,7 @@ const PLAN = {
         { label: '옵션 C', desc: '옵션 C 설명' },
       ],
       // decided: '옵션 A',   // ← 확정되면 주석 해제하여 채운다
+      // reason: '고른 이유 한 줄',   // ← 확정 뒤(선택) — 확정된 결정 카드에 "고른 이유" 로 보인다
     },
     {
       id: 'example-2',
@@ -340,6 +343,39 @@ const PLAN = {
     font-size: 13px; font-weight: 600; transition: opacity .2s, transform .2s;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ── 사람이 먼저 읽는 부분 — 한눈에 보기 · 목표 · 안 할 것 · 완료 조건 · 위험 · 결정과 이유 · 되돌리기 ── */
+  .brief-card { padding: 16px 18px; }
+  .brief-card > h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 700; }
+  .brief-card > h2 .count { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .brief-card .plan-body { padding: 0; }
+  .brief-card .plan-body table { margin: .5em 0 0; }
+  .brief-card .plan-body ul { margin: 0; }
+  .lead { margin: 0 0 10px; font-size: 15px; line-height: 1.65; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+  .facts dt { color: var(--muted); white-space: nowrap; }
+  .facts dd { margin: 0; overflow-wrap: anywhere; }
+  .pair { display: grid; gap: 12px; margin-bottom: 12px; }
+  .pair .card { margin-bottom: 0; }
+  @media (min-width: 720px) { .pair { grid-template-columns: 1fr 1fr; } }
+  .checks { list-style: none; margin: 0; padding: 0; }
+  .checks li { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .checks li:first-child { border-top: 0; }
+  .checks .box {
+    flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 4px;
+    border: 1.5px solid var(--line-strong); display: grid; place-items: center;
+  }
+  .checks li.done .box { border-color: var(--ok); background: var(--ok); }
+  .checks li.done .box::after {
+    content: ''; width: 5px; height: 9px; margin-top: -2px;
+    border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+  .checks li:not(.done) .what { font-weight: 700; }
+  .checks .how { font-size: 12.5px; color: var(--muted); }
+  .why { margin: 10px 0 0; font-size: 13px; }
+  .why b { margin-right: 6px; color: var(--muted); font-weight: 600; }
+  details.plan-doc { margin-bottom: 12px; }
+  details.plan-doc > summary .hint { font-weight: 400; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -357,6 +393,9 @@ const PLAN = {
       <a class="jump" id="jump-doc" href="#plan-doc" style="display:none" data-t="jumpDoc">계획서 전문 ↓</a>
     </div>
   </header>
+
+  <!-- 사람이 먼저 읽는 부분 — 결정 위: 한눈에 보기 · 목표 · 안 할 것 · 완료 조건 · 위험 -->
+  <section id="brief"></section>
 
   <section id="decisions-wrap">
     <div class="section-head">
@@ -377,9 +416,15 @@ const PLAN = {
     </details>
   </section>
 
+  <!-- 결정 아래: 결정과 이유 · 되돌리기 → 접힌 AI 이어받기용 → 접힌 전달 기록 -->
+  <section id="after"></section>
   <details class="plan-doc" id="plan-doc" open style="display:none">
     <summary id="body-title" data-t="bodyTitle">계획서 전문</summary>
     <article class="plan-body" id="plan-body"></article>
+  </details>
+  <details class="plan-doc" id="plan-log" style="display:none">
+    <summary id="log-title"></summary>
+    <article class="plan-body" id="log-body"></article>
   </details>
 </div>
 
@@ -429,6 +474,7 @@ const PLAN = {
       'type.feature': '기능', 'type.bugfix': '버그 수정', 'type.refactor': '리팩터링', 'type.task': '작업',
       docTitle: '{title} — 작업계획서', scope: '영향 범위 · {scope}', source: '원본',
       reviewSummary: '리뷰 뒤 다시 결정할 사항',
+      jumpDecisions: '결정 ↓', whyPicked: '고른 이유', aiTitle: 'AI 이어받기용', logTitle: '전달 기록', logHint: '{count}개',
       jumpDoc: '계획서 전문 ↓', decisions: '결정', decisionsConfirmed: '확정된 결정',
       notesTitle: '추가 메모', optionalTag: '선택', notesDesc: '결정 외에 전달할 제약 · 우선순위 · 주의사항',
       notesPlaceholder: '예: 마이그레이션은 이번 배포에 넣지 말 것', previewSummary: '보낼 프롬프트 미리보기', bodyTitle: '계획서 전문',
@@ -451,6 +497,7 @@ const PLAN = {
       'type.feature': 'Feature', 'type.bugfix': 'Bug fix', 'type.refactor': 'Refactor', 'type.task': 'Task',
       docTitle: '{title} — Work plan', scope: 'Scope · {scope}', source: 'Source',
       reviewSummary: 'Decisions to make again after review',
+      jumpDecisions: 'Decisions ↓', whyPicked: 'Why this one', aiTitle: 'For AI handoff', logTitle: 'Delivery log', logHint: '{count} items',
       jumpDoc: 'Full plan ↓', decisions: 'Decisions', decisionsConfirmed: 'Confirmed decisions',
       notesTitle: 'Extra notes', optionalTag: 'Optional', notesDesc: 'Constraints · priorities · cautions beyond the decisions',
       notesPlaceholder: 'e.g. Leave the migration out of this release', previewSummary: 'Preview the prompt to send', bodyTitle: 'Full plan',
@@ -473,6 +520,7 @@ const PLAN = {
       'type.feature': '機能', 'type.bugfix': 'バグ修正', 'type.refactor': 'リファクタリング', 'type.task': '作業',
       docTitle: '{title} — 作業計画書', scope: '影響範囲 · {scope}', source: '原本',
       reviewSummary: 'レビュー後にもう一度決めること',
+      jumpDecisions: '決定 ↓', whyPicked: '選んだ理由', aiTitle: 'AI 引き継ぎ用', logTitle: '送信記録', logHint: '{count}件',
       jumpDoc: '計画書の全文 ↓', decisions: '決定', decisionsConfirmed: '確定した決定',
       notesTitle: '追加メモ', optionalTag: '任意', notesDesc: '決定以外に伝える制約 · 優先順位 · 注意点',
       notesPlaceholder: '例: マイグレーションは今回のリリースに入れない', previewSummary: '送るプロンプトのプレビュー', bodyTitle: '計画書の全文',
@@ -495,6 +543,7 @@ const PLAN = {
       'type.feature': '功能', 'type.bugfix': '修复缺陷', 'type.refactor': '重构', 'type.task': '任务',
       docTitle: '{title} — 工作计划书', scope: '影响范围 · {scope}', source: '原文',
       reviewSummary: '评审后需要重新决定的事项',
+      jumpDecisions: '决定 ↓', whyPicked: '选择理由', aiTitle: 'AI 接手用', logTitle: '传达记录', logHint: '{count}条',
       jumpDoc: '计划书全文 ↓', decisions: '决定', decisionsConfirmed: '已确定的决定',
       notesTitle: '补充备注', optionalTag: '可选', notesDesc: '决定之外要传达的约束 · 优先级 · 注意事项',
       notesPlaceholder: '例: 迁移不要放进这次发布', previewSummary: '预览要发送的提示', bodyTitle: '计划书全文',
@@ -592,6 +641,8 @@ const PLAN = {
       opts.appendChild(row);
     });
     card.appendChild(opts);
+    // 확정된 결정은 고른 이유(PLAN.decisions[].reason)를 한 줄 남긴다
+    if (confirmed && dec.reason) card.appendChild(el('p', 'why', '<b>' + escapeText(t('whyPicked')) + '</b>' + escapeText(dec.reason)));
     // 확정된 카드는 고른 것만 — 나머지는 펼쳐 볼 수 있게
     const others = dec.options.length - preset.filter((label) => dec.options.some((opt) => opt.label === label)).length;
     if (confirmed && others > 0) {
@@ -731,23 +782,125 @@ const PLAN = {
     if (!PLAN.decisions.length) document.getElementById('decisions-wrap').style.display = 'none';
   }
 
-  // --- .md 본문 ---
+  // --- .md 본문 — 「## 」 제목으로 잘라 사람용(결정 위 · 아래) · AI 이어받기용 · 전달 기록으로 나눠 그린다 ---
+  // 절 제목은 docs/plan-template.md · plan-template-light.md 의 것 — 스크립트가 읽는 이름이라 언어가 달라도 그대로다
+  const ABOVE = ['한눈에 보기', '목표', '안 할 것', '완료 조건', '위험'];
+  const PAIR = ['목표', '안 할 것'];
+  const AI_FROM = 'Checkpoint';
+  const LOG = '전달 기록';
+  // 접힌 칸으로 갈 곳 — 새 형식이면 결정, 옛 형식이면 계획서 전문
+  let jumpTarget = 'plan-doc';
   renderPlanBody();
+  function splitSections(raw) {
+    const sections = [];
+    let current = { title: '', lines: [] };
+    raw.split('\n').forEach((line) => {
+      const heading = line.match(/^##\s+(.+)$/);
+      if (heading) {
+        sections.push(current);
+        current = { title: heading[1].trim(), lines: [] };
+      } else current.lines.push(line);
+    });
+    sections.push(current);
+    return sections.map((section) => ({ title: section.title, body: section.lines.join('\n').trim() }));
+  }
+  function briefCard(section, bodyHtml, countText) {
+    const card = el('div', 'card brief-card');
+    card.appendChild(el('h2', '', escapeText(section.title) + (countText ? '<span class="count">' + escapeText(countText) + '</span>' : '')));
+    card.appendChild(el('div', 'plan-body', bodyHtml));
+    return card;
+  }
+  // 한눈에 보기 — 첫 문단은 크게, 「항목 | 내용」 표는 이름 · 값 목록으로
+  function overviewHtml(body) {
+    const rows = [];
+    const rest = [];
+    body.split('\n').forEach((line) => {
+      if (!/^\s*\|.*\|\s*$/.test(line)) { rest.push(line); return; }
+      const cells = mdSplitRow(line);
+      if (cells.length === 2 && !/^[\s:-]+$/.test(cells[0])) rows.push(cells);
+    });
+    // 첫 줄은 표 머리(항목 | 내용)라 뺀다
+    const facts = rows.slice(1).map((cells) => '<dt>' + mdInline(cells[0]) + '</dt><dd>' + mdInline(cells[1]) + '</dd>').join('');
+    return '<p class="lead">' + mdInline(rest.join(' ').trim()) + '</p>' + (facts ? '<dl class="facts">' + facts + '</dl>' : '');
+  }
+  // 완료 조건 — 「- [x] 조건 — 확인: 방법」 을 체크 목록으로
+  function checksOf(body) {
+    return body.split('\n').map((line) => line.match(/^\s*-\s+\[([ xX])\]\s+(.*)$/)).filter(Boolean).map((found) => {
+      const parts = found[2].split(' — ');
+      return { done: found[1] !== ' ', what: parts[0], how: parts.slice(1).join(' — ') };
+    });
+  }
+  function checksHtml(checks) {
+    return '<ul class="checks">' + checks.map((check) =>
+      '<li class="' + (check.done ? 'done' : '') + '"><span class="box" aria-hidden="true"></span><div><div class="what">' + mdInline(check.what) + '</div>' +
+      (check.how ? '<div class="how">' + mdInline(check.how) + '</div>' : '') + '</div></li>').join('') + '</ul>';
+  }
+  function humanCard(section) {
+    if (section.title === '한눈에 보기') return briefCard(section, overviewHtml(section.body));
+    const checks = section.title === '완료 조건' ? checksOf(section.body) : [];
+    // 체크 줄이 하나도 없는 완료 조건은 글 그대로 보인다
+    if (checks.length) return briefCard(section, checksHtml(checks), checks.filter((check) => check.done).length + '/' + checks.length);
+    return briefCard(section, miniMarkdown(section.body));
+  }
   function renderPlanBody() {
     let raw = (document.getElementById('plan-md').textContent || '').trim();
     if (!raw) return;
     // 맨 앞 # 제목이 PLAN.title 과 같으면 뺀다 — 머리에 이미 있다
     const first = raw.match(/^#\s+(.+)\n?/);
     if (first && first[1].trim() === String(PLAN.title).trim()) raw = raw.slice(first[0].length).trim();
-    document.getElementById('plan-doc').style.display = '';
+    const sections = splitSections(raw).filter((section) => section.title);
+    const aiStart = sections.findIndex((section) => section.title === AI_FROM);
     document.getElementById('jump-doc').style.display = '';
-    document.getElementById('plan-body').innerHTML = miniMarkdown(raw);
+    // 옛 형식(Checkpoint 앞에 「한눈에 보기」 가 없음)은 전처럼 계획서 전문을 펼쳐 보인다
+    if (!sections.slice(0, Math.max(aiStart, 0)).some((section) => section.title === ABOVE[0])) {
+      document.getElementById('plan-doc').style.display = '';
+      document.getElementById('plan-body').innerHTML = miniMarkdown(raw);
+      return;
+    }
+    const human = sections.slice(0, aiStart);
+    const machine = sections.slice(aiStart).filter((section) => section.title !== LOG);
+    const logSection = sections.find((section) => section.title === LOG);
+    // 사람용 끝의 구분선(---)과 그 아래 안내 줄은 화면에서 뺀다 — 접힌 칸 제목이 대신한다
+    const last = human[human.length - 1];
+    last.body = last.body.split(/\n---+\s*(\n|$)/)[0].trim();
+
+    const brief = document.getElementById('brief');
+    const after = document.getElementById('after');
+    let pair = null;
+    human.forEach((section) => {
+      const card = humanCard(section);
+      if (PAIR.includes(section.title)) {
+        if (!pair) { pair = el('div', 'pair'); brief.appendChild(pair); }
+        pair.appendChild(card);
+      } else (ABOVE.includes(section.title) ? brief : after).appendChild(card);
+    });
+
+    const doc = document.getElementById('plan-doc');
+    doc.style.display = '';
+    doc.open = false;
+    document.getElementById('body-title').removeAttribute('data-t');
+    document.getElementById('body-title').innerHTML = escapeText(t('aiTitle')) + ' <span class="hint">' + escapeText(machine.map((section) => section.title).join(' · ')) + '</span>';
+    document.getElementById('plan-body').innerHTML = miniMarkdown(machine.map((section) => '## ' + section.title + '\n' + section.body).join('\n\n'));
+    // 전달 기록은 적힌 글이 있을 때만 보인다
+    const logCount = logSection ? logSection.body.split('\n').filter((line) => /^\s*-\s+/.test(line)).length : 0;
+    if (logCount) {
+      document.getElementById('plan-log').style.display = '';
+      document.getElementById('log-title').innerHTML = escapeText(t('logTitle')) + ' <span class="hint">' + escapeText(t('logHint', { count: logCount })) + '</span>';
+      document.getElementById('log-body').innerHTML = miniMarkdown(logSection.body);
+    }
+    const jump = document.getElementById('jump-doc');
+    if (PLAN.decisions.length) {
+      jumpTarget = 'decisions-wrap';
+      jump.removeAttribute('data-t');
+      jump.textContent = t('jumpDecisions');
+      jump.href = '#decisions-wrap';
+    } else jump.style.display = 'none';
   }
   document.getElementById('jump-doc').addEventListener('click', (ev) => {
     ev.preventDefault();
-    const doc = document.getElementById('plan-doc');
-    doc.open = true;
-    doc.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const target = document.getElementById(jumpTarget);
+    if (jumpTarget === 'plan-doc') target.open = true;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   // 의존성 없는 경량 마크다운 렌더러 (중첩목록 미지원)

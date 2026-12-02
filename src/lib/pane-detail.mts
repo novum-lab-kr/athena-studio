@@ -208,7 +208,7 @@ const isNone = (value: string): boolean => !value || /^(없음|\(확정 전\)|�
 const items = (lines: readonly string[]): string[] => lines.map((line) => line.trim()).filter((line) => /^(-|\d+\.)\s+/.test(line)).map((line) => plain(line.replace(/^(-|\d+\.)\s+(\[[ xX]\]\s+)?/, ''))).filter((line) => !isNone(line))
 const field = (text: string, name: string): string => plain((text.match(new RegExp(`^\\s*-\\s*${name}:\\s*(.+)$`, 'm')) || [])[1] || '')
 
-// 요청 — 경량은 '## 지시'(> 인용 · 요청마다 ### 절), 정식은 개요의 '요청 사항' 아래 번호 줄
+// 요청 — '## 지시'(> 인용 · 요청마다 ### 절), 지시 절이 없는 옛 정식은 개요의 '요청 사항' 아래 번호 줄
 function requestLines(source: string): string[] {
   const instruction = section(source, '지시').map((line) => plain(line.replace(/^>\s?/, '').replace(/^#+\s*/, ''))).filter(Boolean)
   if (instruction.length) return instruction.slice(-10).map((line) => clip(line, 400))

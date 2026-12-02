@@ -14,7 +14,7 @@
   떠 있는 아테나가 없으면 같은 담당 앞으로 모아 두고 기다린다(떠 있는 아테나가 생기면 그때 넘긴다). 살아 있는데 잠깐 못 받는 담당은 넘기지 않는다.
 - 계획서 Lead session 또는 대기열에 저장한 대화가 달라졌다 → 새 대화로 넣지 않고 기록한다.
 - 기록만 — 전송을 확인하지 못했다(글이 입력칸에 남았을 수 있어 다시 넣지 않는다) · 담당 대화가 달라졌다 · 6시간을 넘겼다 ·
-  옛 구조(팩 데이터 없음)에서 못 보냈다 → 계획서 결과 절에 글 그대로 한 줄 + 사건 기록(state/events.jsonl `lead-send-unsent`)
+  옛 구조(팩 데이터 없음)에서 못 보냈다 → 계획서 끝 '## 전달 기록' 절에 글 그대로 한 줄 + 사건 기록(state/events.jsonl `lead-send-unsent`)
 기다리는 값은 기존 장치 그대로 — 2초마다 · 최대 6시간(pane_request.py POLL_SECONDS · GIVE_UP_SECONDS · agent-done-notify.py 와 같다).
 받음 확인(scripts/lib/agent_turn.py · state/lead-notices) — 전송을 확인하지 못한 글은 늘, --track(끝 알림 훅이 붙인다)이면 넣은 글도 남긴다.
   에이전트 pane 이 직접 넣은 보고(ATHENA_AGENT 있음 · --track 없음)도 넣은 글을 남기고, 그 차례에 보고했다고 적는다
@@ -282,23 +282,27 @@ def sent(entry: dict, lead: str) -> None:
         track(entry, 'turn', lead)
 
 
+# 못 보낸 글이 쌓이는 절 — 정식 · 경량 계획서 맨 끝(docs/plan-template.md · plan-template-light.md)
+UNSENT_HEAD = '## 전달 기록'
+
+
 def record_unsent(entry: dict, reason: str) -> bool:
     """넣지 못한(또는 넣었는지 모르는) 글을 기록만 한다 — 요청은 열지 않는다(고를 것이 없다).
-    계획서 결과 절 끝에 글 그대로 한 줄 + 사건 기록(scripts/lib/events.mjs) 한 줄. 계획서에 적었으면 True"""
+    계획서 끝 '## 전달 기록' 절에 글 그대로 한 줄 + 사건 기록(scripts/lib/events.mjs) 한 줄. 계획서에 적었으면 True"""
     if reason.startswith(UNCONFIRMED_HEAD) and not entry.pop('_tracked', False):
         track(entry, 'unconfirmed')   # 넣었는지 모른다 — 아테나가 받았는지로 가린다(안 받았으면 현황판이 다시 넣는다)
     written = False
     path = plan_file(str(entry.get('plan') or ''))
     if path is not None:
-        stamp = time.strftime('%Y-%m-%d %H:%M', time.localtime(float(entry.get('at') or time.time())))
+        stamp = time.strftime('%m-%d %H:%M', time.localtime(float(entry.get('at') or time.time())))
         who = entry.get('from') or '에이전트'
-        line = f'- ⚠️ {stamp} {who} 가 아테나(pane {entry["lead"]})에 못 보낸 글 — {reason}: {entry["text"]}'
+        line = f'- {stamp} · {who} → 아테나({entry["lead"]}) · {reason} — {entry["text"]}'
 
         def append(text: str) -> str:
-            # 결과 절 끝(다음 ## 앞)에 — 결과 절이 없으면 파일 끝에
-            found = re.search(r'^## 결과[^\n]*\n', text, re.M)
+            # 전달 기록 절 끝(다음 ## 앞)에 — 절이 없으면 파일 끝에 절을 만든다(본문 사이에 끼우지 않는다 · docs/plan-template.md)
+            found = re.search(r'^## 전달 기록[^\n]*\n', text, re.M)
             if not found:
-                return text.rstrip('\n') + '\n\n' + line + '\n'
+                return text.rstrip('\n') + '\n\n' + UNSENT_HEAD + '\n' + line + '\n'
             after = re.search(r'^## ', text[found.end():], re.M)
             if not after:
                 return text.rstrip('\n') + '\n' + line + '\n'
@@ -412,7 +416,7 @@ def send(lead: str, text: str, plan: str, tracked: bool = False, note: bool = Fa
 
 def recorded(entry: dict, reason: str) -> int:
     if record_unsent(entry, reason):
-        print(f'⚠️ 아테나 pane {entry["lead"]} 에 넣지 않고 계획서 결과 절에 기록했다 — {reason}. 요청을 따로 열지 않는다')
+        print(f'⚠️ 아테나 pane {entry["lead"]} 에 넣지 않고 계획서 전달 기록 절에 기록했다 — {reason}. 요청을 따로 열지 않는다')
         return 0
     print(f'❌ 아테나 pane {entry["lead"]} 에 보내지 못했고 계획서에도 적지 못했다 — {reason}. 보낼 글을 계획서 Checkpoint 에 적고 보고에 알린다')
     return 1

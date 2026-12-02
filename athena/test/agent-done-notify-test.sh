@@ -277,7 +277,7 @@ printf -- '- Lead session: session-a\n\n## 결과\n- (요약)\n' >> "$BODY/$PLAN
 before="$(sent)"
 hook prompt '{"prompt":"다른 대화"}'; hook stop
 check "담당 대화가 바뀌었으면 끝 알림을 넣지 않는다" "$(sent)" "$before"
-check "넣지 못한 끝 알림은 계획서 결과 절에 기록" "$(grep -c '담당 대화가 바뀌었거나 확인되지 않아요: \[athena-studio-fe → 아테나\] 끝 · p9' "$BODY/$PLAN")" 1
+check "넣지 못한 끝 알림은 계획서 전달 기록 절에 기록" "$(grep -c '담당 대화가 바뀌었거나 확인되지 않아요 — \[athena-studio-fe → 아테나\] 끝 · p9' "$BODY/$PLAN")" 1
 printf '{"session":"session-a"}' > "$DATA/state/pane-sessions/p1.json"
 hook prompt '{"prompt":"같은 대화"}'; hook stop
 check "담당 대화가 같으면 넣는다" "$(sent)" "$((before + 1))"

@@ -246,6 +246,10 @@ check "하나만 정하면 열린 채" 'A request list | grep -q "plan:plans/fea
 env ATHENA_SCREEN=studio ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p9 ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/bin/athena-studio-cli" node scripts/plan-html.mjs plans/feature/20261021-y.md --decide D2='다' > /dev/null 2>&1
 check "다 정하면 delivered(답 기록)" 'A request list --all | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)[\"requests\"] if x[\"dedupeKey\"]==\"plan:plans/feature/20261021-y.md\"]; sys.exit(0 if r and r[-1][\"state\"]==\"delivered\" and \"D1=가\" in r[-1][\"answer\"][\"choice\"] else 1)"'
 
+node scripts/plan-html.mjs plans/feature/20261021-y.md --reason D1='겹치면 탁해서' > /dev/null 2>&1
+check "--reason 은 그 결정에 고른 이유를 남긴다(확정값 그대로)" 'python3 -c "import json,re,sys; plan=json.loads(re.search(r\"const PLAN = (.*?)\\n</script>\", open(\"plans/feature/20261021-y.html\").read(), re.S).group(1)); d1=[d for d in plan[\"decisions\"] if d[\"id\"]==\"D1\"][0]; sys.exit(0 if d1.get(\"reason\")==\"겹치면 탁해서\" and d1.get(\"decided\") else 1)"'
+check "--reason 에 없는 결정 id 면 실패" '! node scripts/plan-html.mjs plans/feature/20261021-y.md --reason D9="없음" > /dev/null 2>&1'
+
 section "결정 콘솔 [이대로 진행] → 현황판이 답을 적는다"
 printf '# 기능 Z\n\n## Checkpoint\n- Status: planned\n' > plans/feature/20261021-z.md
 env ATHENA_SCREEN=studio ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p9 ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/bin/athena-studio-cli" node scripts/plan-html.mjs plans/feature/20261021-z.md --data "$WORK/plan.json" --pane p9 > /dev/null 2>&1

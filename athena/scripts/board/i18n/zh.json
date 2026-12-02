@@ -288,6 +288,7 @@
   "m.k.orig-token": "原文值缺失",
   "m.k.handoff-scatter": "移交用语分散",
   "m.k.todo-conflict": "要做与不做冲突",
+  "m.k.human-empty": "给人看的栏目为空",
   "m.k.unknown": "新警告类型（{kind}）",
   "m.lead": "总耗时 {value}",
   "m.unrecorded": "未记录",

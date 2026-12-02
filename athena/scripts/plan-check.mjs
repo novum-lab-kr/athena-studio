@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * 계획서 '## 지시' 칸 검사 — 경고만 하고 막지 않는다(언제나 종료 0 · 인자가 틀렸을 때만 2). 기준은 scripts/lib/plan-check.mjs · 칸 형식은 docs/plan-template-light.md "지시 칸"
+ * 계획서 '## 지시' 칸 · 사람용 앞부분 빈 칸 검사 — 경고만 하고 막지 않는다(언제나 종료 0 · 인자가 틀렸을 때만 2). 기준은 scripts/lib/plan-check.mjs · 칸 형식은 docs/plan-template-light.md "지시 칸"
  *
  *   node scripts/plan-check.mjs --plan <plans/…md> [--agent <에이전트> | --repo <레포>] [--ship <올리는 방식>] [--dir <작업 트리>] [--orig <원본 파일>] [--log] [--json]
  *     --agent / --repo : 팩 레포 설정(prBase · direct · autoMerge · autoPr)과 레포 파일 목록으로 맞춰 본다(없으면 그 검사만 건너뜀)
@@ -9,7 +9,7 @@
  *     --dir   : 적힌 경로를 찾을 트리(기본 repos/<레포>)
  *     --orig  : 줄이기 전 원본 — 주면 (←N) 대조를 한다
  *     --log   : 검사 결과를 사건 기록(plan.check)에 남긴다 — 지표 탭이 센다. 새 칸이 없어 건너뛴 계획서는 남기지 않는다
- *   출력: 경고가 있을 때만 "⚠ 지시 칸 경고 N개 …" + 한 줄씩. 새 칸이 없는 옛 계획서는 아무것도 찍지 않는다
+ *   출력: 경고가 있을 때만 "⚠ 계획서 경고 N개 …" + 한 줄씩. 새 칸이 없는 옛 계획서는 아무것도 찍지 않는다
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -60,6 +60,6 @@ if (result.checked && flag('log')) {
 if (flag('json')) {
   console.log(JSON.stringify({ plan: planRel, ...result }))
 } else if (result.warnings.length) {
-  console.log(`⚠ 지시 칸 경고 ${result.warnings.length}개 — ${planRel} (경고만 · 띄우기는 그대로 · 줄 번호는 '## 지시' 다음 줄이 1)`)
+  console.log(`⚠ 계획서 경고 ${result.warnings.length}개 — ${planRel} (경고만 · 띄우기는 그대로 · 줄 번호는 '## 지시' 다음 줄이 1)`)
   for (const warning of result.warnings) console.log(`  - ${warning.line ? `${warning.line}줄 ` : ''}${warning.message} [${warning.kind}]`)
 }
