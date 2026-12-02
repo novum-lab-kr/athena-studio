@@ -1067,5 +1067,9 @@
   "mobile.failed.network": "Could not reach the server",
   "mobile.failed.bad_reply": "Could not read the server reply",
   "mobile.failed.expired_session": "Signed out. Sign in again",
-  "mobile.failed.account_deleted": "Account deleted. Signed out"
+  "mobile.failed.account_deleted": "Account deleted. Signed out",
+  "hookTrust.banner": "Codex doesn't trust this body's hooks yet, so guard hooks, first-run setup and language settings are off. In the Athena pane's Codex, trust this folder and mark the hooks trusted in /hooks, then press Recheck.",
+  "hookTrust.recheck": "Recheck",
+  "hookTrust.checking": "Checking…",
+  "hookTrust.trusted": "Codex hooks are on"
 }

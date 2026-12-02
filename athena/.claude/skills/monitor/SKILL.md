@@ -8,6 +8,8 @@ argument-hint: "(없음) | <분> — 최근 몇 분치 로그를 볼지 (기본 
 
 인자: $ARGUMENTS
 
+Claude는 `/monitor`, Codex는 `$monitor`으로 같은 정본을 읽는다. 인자는 사용자가 스킬 이름 뒤에 쓴 텍스트를 읽고 `$ARGUMENTS`가 치환되지 않았으면 그 문자열을 명령에 넘기지 않는다.
+
 `scripts/monitor-pane.sh [분]` 을 실행한다(인자가 숫자일 때만 넘긴다). 코드·문서를 수정하지 않는다.
 
 - **Athena Studio 화면이면 pane 을 띄우지 않는다** — 앱 가운데 맨 아래 칸(AGENT MONITOR)이 같은 로그를 보여 준다. 스크립트는 그 사실을 표준오류에 한 줄로 알리고 0 으로 끝난다

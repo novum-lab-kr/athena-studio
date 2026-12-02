@@ -157,6 +157,9 @@ hook stop; hook stop
 check "회신 턴은 새 입력 없이 Stop 이 다시 와도 알리지 않는다" "$(sent)" 2
 hook prompt '{"prompt":"새 요청"}'; hook stop
 check "그 다음 평범한 입력 뒤에는 다시 알린다" "$(sent)" 3
+# 언어 설정이 다른 스튜디오 — 아테나가 영어로 답해도 [ack] 표식이면 알리지 않는다
+hook prompt '{"prompt":"[Athena p1 → athena-studio-fe] [ack] end notice received — thanks"}'; hook stop
+check "[ack] 표식 답은 언어와 무관하게 알리지 않는다" "$(sent)" 3
 
 sed -i.bak 's/^- Status:.*/- Status: in_progress/' "$BODY/$PLAN"
 hook prompt '{"prompt":"또"}'; hook stop

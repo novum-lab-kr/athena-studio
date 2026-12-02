@@ -1067,5 +1067,9 @@
   "mobile.failed.network": "サーバーに接続できませんでした",
   "mobile.failed.bad_reply": "サーバーの応答を読み取れませんでした",
   "mobile.failed.expired_session": "ログインが終了しました。もう一度ログインしてください",
-  "mobile.failed.account_deleted": "アカウントが削除されたためログアウトしました"
+  "mobile.failed.account_deleted": "アカウントが削除されたためログアウトしました",
+  "hookTrust.banner": "Codex がこの本体のフックをまだ信頼していないため、保護フック・初回案内・言語設定がオフです。アテナ pane の Codex でこのフォルダを信頼し、/hooks で信頼にしてから［再確認］を押してください。",
+  "hookTrust.recheck": "再確認",
+  "hookTrust.checking": "確認中…",
+  "hookTrust.trusted": "Codex フックがオンになりました"
 }

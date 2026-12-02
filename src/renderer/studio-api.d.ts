@@ -34,7 +34,7 @@ declare global {
   // 데몬에 붙기(src/main/daemon-link.mts attachScreen) — 상태 + pane 마다 되살릴 화면. 못 붙으면 { error } 만 온다(부르는 쪽이 error 를 먼저 본다)
   type AttachReply = { state: ScreenState; snapshots: Record<string, string>; error?: string }
   // 아테나 에이전트 켜기(src/main/athena-agent.mts openAthenaAgent)
-  type OpenAgentResult = { error?: string; skipped?: boolean; existing?: boolean; focused?: boolean; started?: string; restore?: import('./ui/notices.tsx').RestoreResult | null }
+  type OpenAgentResult = { error?: string; skipped?: boolean; existing?: boolean; focused?: boolean; cancelled?: boolean; started?: string; restore?: import('./ui/notices.tsx').RestoreResult | null }
 
   type MergeMode = 'auto' | 'confirm' | 'manual'
   type MergeRepo = { name: string; autoMerge: boolean; autoPr: boolean; review: boolean; mergeMode: MergeMode; prBase: string }
@@ -216,6 +216,8 @@ declare global {
     i18n(): I18nPayload
     screenAttach(): Promise<AttachReply>
     openAgent(size: CellSize | null, options?: { keepView?: boolean }): Promise<OpenAgentResult>
+    // 이 창 아테나가 codex 면 본체 훅 믿음(src/main/athena-agent.mts codexHookTrust) — codex 가 아니면 skip
+    codexHookTrust(engine?: string): Promise<{ trust: 'trusted' | 'untrusted' | 'unknown' | 'skip' }>
     tabNew(size: CellSize | null): Promise<DaemonReply>
     tabSelect(tabId: string): Promise<DaemonReply>
     tabClose(tabId: string): Promise<CloseReply>

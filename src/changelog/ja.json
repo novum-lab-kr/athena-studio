@@ -1,4 +1,6 @@
 {
+  "Add Codex hook trust banner — shown above the Athena area when the body's hooks are off": "Codex フック信頼バナーを追加 — 本体のフックがオフならアテナ領域の上に表示",
+  "Fix logged-out main tool fallback — the other tool runs this time only, remembered tool kept": "記憶したメインツールがログアウト時の代替起動を修正 — 他のツールは今回のみ・記憶は維持",
   "Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count": "スマホのチャット表示のツール行を改善 — Task・AskUserQuestion・WebFetch 要約・画像枚数",
   "Fix sign-in button hidden on start screen — workspace and Explorer bars removed there": "スタート画面のログインボタン非表示を修正 — スタート画面のワークスペース・Explorer バーを非表示",
   "Add phone chat view feed — Claude Code and Codex conversations sent as messages": "スマホのチャット表示フィードを追加 — Claude Code・Codex の会話をメッセージで",

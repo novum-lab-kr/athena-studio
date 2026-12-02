@@ -39,6 +39,12 @@ def pack_state():
     return pack_data.resolve() / 'state' if pack_data.is_symlink() else None
 
 
+def headless_claude() -> bool:
+    """pane 안에서 다른 프로그램(플러그인 · 스크립트)이 띄운 headless claude(-p · SDK) 인가 — pane 환경을 물려받아 같은 pane 으로 보이지만
+    그 pane 의 대화가 아니다(다른 본체의 훅을 부를 수도 있다). 요청을 열면 엉뚱한 본체 [작업] 에 뜬다(pane-session.py headless_claude 와 같은 판정)"""
+    return os.environ.get('CLAUDE_CODE_ENTRYPOINT', '').startswith('sdk')
+
+
 def caller_pane() -> str:
     try:
         pane = str(screen.self_info().get('pane_id') or '')

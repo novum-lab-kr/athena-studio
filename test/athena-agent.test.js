@@ -189,6 +189,19 @@ test('둘이면 한 번 선택 · 기억한 도구로 재실행 · 취소하면 
 })
 
 
+test('기억한 도구가 로그아웃이면 남은 도구로 이번만 켜고 기억은 그대로', async (t) => {
+  const { root, daemon, makeCtx } = setup(t)
+  fs.writeFileSync(path.join(process.env.PATH, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  fs.writeFileSync(path.join(process.env.PATH, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  const body = fakeBody(root, 'fallback')
+  core.writeMainTool(body, 'claude')
+  const ctx = makeCtx(body)
+  assert.equal((await ctx.openAthenaAgent({})).started, 'codex')
+  // SessionStart 훅(setup-check.py)도 이 표시를 보고 기억을 덮지 않는다
+  assert.equal(started(daemon)[0].args.text, `ATHENA_MAIN_TOOL_KEEP=1 ${launched('codex', ' --no-daemon')}`)
+  assert.equal(core.readMainTool(body), 'claude')
+})
+
 test('로그인된 도구가 없으면 안내하고 재시도할 작업 공간을 남기지 않음', async (t) => {
   const { root, daemon, makeCtx } = setup(t)
   fs.writeFileSync(path.join(process.env.PATH, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })

@@ -147,6 +147,7 @@ async function init(): Promise<void> {
   studio.onCoreUpdate(showCoreUpdate)
   // 앱 업데이트 알림(좌측 하단) — 상태는 work.ts applyAppUpdate 가 넣는다
   StudioUi.appUpdateCorner.mount($('app-update-corner'))
+  StudioUi.hookTrust.mount($('hook-trust'))
   studio.onOldPanes(showOldPanes)
   // 코어 업데이트 중 표시 — 바뀔 때 알림을 받고, 처음 값은 한 번 묻는다
   studio.onCoreUpdateState((running) => ($('core-updating').hidden = !running))

@@ -264,6 +264,23 @@ export function agentDecision(available: Tool[], remembered: Tool | null = null)
   return decision.main ? { agent: decision.main } : { none: true }
 }
 
+// Codex 가 본체 .codex/hooks.json 훅을 믿는지 — 코어 scripts/codex-hook-trust.py 의 종료 코드(0 모두 믿음 · 1 믿음 표시가 필요한 훅 있음 · 그 밖은 점검 못 함)
+export type HookTrust = 'trusted' | 'untrusted' | 'unknown'
+export function hookTrustFromExit(code: number | null | undefined): HookTrust {
+  if (code === 0) return 'trusted'
+  if (code === 1) return 'untrusted'
+  return 'unknown'
+}
+
+// 기억한 도구가 있는데 다른 도구로 정해졌으면(기억한 쪽이 지금 로그아웃) 이번 실행만의 대체다
+export function isFallbackAgent(remembered: Tool | null, agent: Tool | undefined): boolean {
+  return Boolean(remembered && agent && agent !== remembered)
+}
+// 대체 실행 표시 — 그 도구 프로세스에만 붙는 환경 값이라 같은 pane 에서 손으로 다시 켠 세션은 평소대로 기록된다(athena/scripts/hooks/setup-check.py)
+export function keepMainTool(command: string): string {
+  return `ATHENA_MAIN_TOOL_KEEP=1 ${command}`
+}
+
 // 백업에서 되살린 아테나 대화를 잇는 명령 — 세션 id 모양만 받는다(pane 에 글로 쓰이니 셸 글자가 섞이면 안 된다)
 const SESSION_ID = /^[0-9a-f][0-9a-f-]{7,63}$/i
 // 공유 Codex 서버는 먼저 실행한 pane 환경을 재사용할 수 있어 pane 별 서버로 실행한다.

@@ -296,7 +296,7 @@ PY
 
 # 본체 훅 믿음 점검(codex-hook-trust.py) — hooks/list 의 project 훅 trustStatus 개수만 · 해시는 내보내지 않는다
 python3 - "$PWD" <<'PY'
-import os, pathlib, subprocess, sys, tempfile
+import json, os, pathlib, subprocess, sys, tempfile
 root = pathlib.Path(sys.argv[1])
 fake = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -321,7 +321,13 @@ with tempfile.TemporaryDirectory(prefix='codex-hook-trust-test-') as temp:
     assert check('trusted,trusted,managed') == (0, '3 0 0')
     assert check('trusted,untrusted,modified,untrusted') == (1, '4 2 1')   # user 출처(untrusted)는 세지 않는다
     assert check('', error='1')[0] == 2
-    print('  ✔ 본체 훅 믿음 점검: 모두 믿음 0 · 믿음 표시 필요 1 · 확인 못 함 2 · 해시 비출력')
+    assert check('') == (0, '0 0 0')   # 훅 파일이 없는 폴더
+    # 프로젝트 신뢰 전 — Codex 가 project 훅을 목록에 넣지 않는다. 폴더 .codex/hooks.json 의 훅 수를 믿음 없음으로 센다
+    (bindir / '.codex').mkdir()
+    (bindir / '.codex/hooks.json').write_text(json.dumps({'hooks': {'SessionStart': [{'hooks': [{'type': 'command', 'command': 'a'}, {'type': 'command', 'command': 'b'}]}], 'Stop': [{'hooks': [{'type': 'command', 'command': 'c'}]}]}}))
+    assert check('') == (1, '3 3 0')
+    assert check('trusted,trusted') == (0, '2 0 0')   # 목록에 나오면 목록이 우선
+    print('  ✔ 본체 훅 믿음 점검: 모두 믿음 0 · 믿음 표시 필요 1 · 프로젝트 신뢰 전 1 · 확인 못 함 2 · 해시 비출력')
 print('✅ Codex 본체 훅 믿음 점검 회귀 통과')
 PY
 
