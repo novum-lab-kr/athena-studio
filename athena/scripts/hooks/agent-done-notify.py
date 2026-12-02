@@ -50,7 +50,7 @@ import pane_request  # noqa: E402 — 선택 창 판정(prompt-menu.json · 데�
 
 PANE_ID = re.compile(r'^[\w-]{1,32}$')
 # 아테나가 끝 알림에 답하는 글의 표식 — 언어 설정과 무관하게 이 글자 그대로(docs/dispatch.md "결과 수신")
-ACK_TOKEN = '[ack]'
+ACK_TAG = '[ack]'
 # 옛 한국어 답(표식 없이 '[아테나 …] … 끝 알림 …') — 이미 떠 있는 아테나가 옛 규칙대로 보내도 왕복하지 않게 같이 본다
 ACK_MARK = '끝 알림'
 
@@ -58,7 +58,7 @@ ACK_MARK = '끝 알림'
 def is_ack(prompt: str) -> bool:
     """아테나가 끝 알림에 답한 입력인가 — 첫 줄에 [ack] 표식이 있거나 '[아테나 …' 로 시작하고 '끝 알림' 이 들어 있다"""
     text = prompt.lstrip()
-    if ACK_TOKEN in text.split('\n', 1)[0].lower():
+    if ACK_TAG in text.split('\n', 1)[0].lower():
         return True
     return text.startswith('[아테나') and ACK_MARK in prompt
 
