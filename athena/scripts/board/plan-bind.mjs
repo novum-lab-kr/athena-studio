@@ -19,6 +19,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { statusWordOf } from '../lib/plan-status.mjs'
 
 // 보호 브랜치(statusline.sh 와 같은 목록)는 여러 계획서가 같이 쓰므로 브랜치로는 붙이지 않는다.
 // athena 자체 작업은 모두 main 이라, 그냥 포함 검사를 하면 main 에서 도는 pane 하나가 hermes 계획서 전부를 진행 중으로 끌고 갔다
@@ -54,8 +55,8 @@ export const checkpointOf = (text) => {
   }
   return body.join('\n')
 }
-/** Checkpoint → Status(보관된 계획서는 done) @param {string} checkpoint @param {boolean} archived */
-export const statusOf = (checkpoint, archived) => (archived ? 'done' : (plain(field(checkpoint, 'Status')).match(/planned|in_progress|blocked|ready_for_review|done/)?.[0] ?? 'planned'))
+/** Checkpoint → Status(보관된 계획서는 done · in-progress 같은 하이픈 · 공백 표기도 — plan-status.mjs) @param {string} checkpoint @param {boolean} archived */
+export const statusOf = (checkpoint, archived) => (archived ? 'done' : (statusWordOf(field(checkpoint, 'Status')) || 'planned'))
 
 const readText = (/** @type {string} */ path) => {
   try {

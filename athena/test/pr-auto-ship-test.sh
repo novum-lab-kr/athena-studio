@@ -322,9 +322,17 @@ echo y3 >> "$WTY/y.txt" && G -C "$WTY" add y.txt && G -C "$WTY" commit -q -m y3
 FS3="$(git -C "$WTY" rev-parse HEAD)"
 followup_plan 'blocked — 사용자 답 기다림' "$FS3" '- PR: https://github.com/acme/web/pull/8 (feat/y → dev, draft · 2026-10-26 11:00)'; : > "$FLOG"
 OUT="$(fship FAKE_OPEN_URL=https://github.com/acme/web/pull/8)"; CODE=$?
-expect "blocked 계획서는 push 만 · Status 그대로 · 대기열에 안 넣음" '[ $CODE = 0 ] && grep -q "^- Status: blocked — 사용자 답 기다림" "$CORE/$FPLAN" && ! ls "$FQUEUE"/*.json >/dev/null 2>&1' "$OUT
+expect "blocked 계획서는 push 만 · Status 그대로 · 대기열에 안 넣음 · 이유를 경고 한 줄로" '[ $CODE = 0 ] && grep -q "^- Status: blocked — 사용자 답 기다림" "$CORE/$FPLAN" && ! ls "$FQUEUE"/*.json >/dev/null 2>&1 && echo "$OUT" | grep -q "자동 리뷰 대기열에 넣지 않았다: 계획서 Status 가 blocked"' "$OUT
 $(grep '^- Status' "$CORE/$FPLAN"; ls "$FQUEUE")"
-} > "$GRP"; grp_end "done 계획서에 이어 올림 — 새 PR · 열린 PR push · blocked 는 그대로"
+# 하이픈 표기 Status(2026-12-02 syung #254~#257 재현) — in-progress 도 in_progress 처럼 대기열에
+echo y4 >> "$WTY/y.txt" && G -C "$WTY" add y.txt && G -C "$WTY" commit -q -m y4
+FS4="$(git -C "$WTY" rev-parse HEAD)"
+followup_plan 'in-progress — 작업 중' "$FS4" '- PR: https://github.com/acme/web/pull/8 (feat/y → dev, draft · 2026-10-26 11:00)'; : > "$FLOG"
+OUT="$(fship FAKE_OPEN_URL=https://github.com/acme/web/pull/8)"; CODE=$?
+expect "in-progress(하이픈) 계획서의 push → 그 HEAD 가 대기열에 · 경고 없음" '[ $CODE = 0 ] && grep -l "web#8" "$FQUEUE"/*.json 2>/dev/null | xargs grep -lq "$FS4" && ! echo "$OUT" | grep -q "대기열에 넣지 않았다"' "$OUT
+$(grep '^- Status' "$CORE/$FPLAN"; ls "$FQUEUE")"
+rm -f "$FQUEUE"/*.json
+} > "$GRP"; grp_end "done 계획서에 이어 올림 — 새 PR · 열린 PR push · blocked 는 그대로 · 하이픈 Status"
 
 # 에이전트 0개 계획서(Agent 줄 · 작업 배분 표 없음 — 2026-11-21 PR #357) — ship.sh 는 PR 은 올리되 자동 리뷰 대기열에 넣지 않고,
 # 처리기에 들어와도 조용히 버리지 않는다 — 둘 다 같은 판정(singleRepoPlan)으로 계획서에 "- Auto skip:" 한 줄 · 처리기는 auto.skip 사건도

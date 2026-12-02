@@ -21,6 +21,9 @@ function makeBody() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'athena-studio-pane-watch-'))
   fs.mkdirSync(path.join(root, 'scripts', 'board'), { recursive: true })
   fs.copyFileSync(path.join(__dirname, '..', 'athena', 'scripts', 'board', 'plan-bind.mjs'), path.join(root, 'scripts', 'board', 'plan-bind.mjs'))
+  // plan-bind.mjs 가 Status 읽기로 import 하는 ../lib/plan-status.mjs
+  fs.mkdirSync(path.join(root, 'scripts', 'lib'), { recursive: true })
+  fs.copyFileSync(path.join(__dirname, '..', 'athena', 'scripts', 'lib', 'plan-status.mjs'), path.join(root, 'scripts', 'lib', 'plan-status.mjs'))
   fs.mkdirSync(path.join(root, 'plans', 'task'), { recursive: true })
   fs.writeFileSync(
     path.join(root, 'plans', 'task', '20261029-버그.md'),

@@ -120,19 +120,19 @@ fi
 # 같은 HEAD 는 한 번만 — pr-auto.mjs --enqueue 가 대기 · 처리 중인 같은 일을 막고, 끝난 HEAD 는 처리기가 계획서 "- Auto review:" 줄로 건너뛴다
 auto_review_now() {   # <PR 번호>
   [ "$AUTO_ON" = 1 ] && [ -z "$REPO_AGENT" ] || return 0
-  # 잠금 안에서 Status 를 읽고 필요하면 되돌린다 — review · reopened · skip · not-single <이유> 를 출력.
+  # 잠금 안에서 Status 를 읽고 필요하면 되돌린다 — review · reopened · skip <이유> · not-single <이유> 를 출력(skip 도 이유를 경고로 — 2026-12-02 in-progress 계획서가 조용히 빠졌다).
   # 레포 하나짜리 판정은 처리기 · 현황판과 같은 함수(singleRepoSkipReason) — 아니면 넣지 않고 계획서 "- Auto skip:" 줄에 이유를 남긴다(2026-11-21 PR #357 — 에이전트 0개)
   local action
   action="$(node --input-type=module -e '
     const [lib, update, config, root, plan, repo, number, stamp, sha] = process.argv.slice(1)
-    const { autoReviewAction, planStatusOf, reopenedPlan, reopenNote, singleRepoSkipReason, withAutoSkipLine } = await import(lib)
+    const { autoReviewAction, autoReviewSkipReason, planStatusOf, reopenedPlan, reopenNote, singleRepoSkipReason, withAutoSkipLine } = await import(lib)
     const { updatePlan } = await import(update)
     const { loadConfig } = await import(config)
     const settings = loadConfig(root)
-    let action = "skip"
+    let action = "skip 계획서를 읽지 못함"
     updatePlan(plan, (text) => {
       action = autoReviewAction(planStatusOf(text))
-      if (action === "skip") return text
+      if (action === "skip") { action = `skip ${autoReviewSkipReason(text)}`; return text }
       const why = singleRepoSkipReason(text, settings, repo)
       if (why) { action = `not-single ${why}`; return withAutoSkipLine(text, { repo, number, sha, reason: why, stamp }) }
       if (action !== "reopen") return text
@@ -145,6 +145,7 @@ auto_review_now() {   # <PR 번호>
   case "$action" in
     review) ;;
     reopened) echo "↩️ 계획서가 완료 · 계획 상태였다 — 이어 올린 PR #$1 이라 Status 를 ready_for_review 로 되돌렸다(자동 리뷰 대상)" ;;
+    skip*) echo "⚠️ PR #$1 — 자동 리뷰 대기열에 넣지 않았다: ${action#skip } — 대상은 in_progress · ready_for_review(done · planned 는 되돌려 넣는다)" >&2; return 0 ;;
     not-single*) AUTO_SKIPPED=1; echo "⏭ PR #$1 — 자동 리뷰 안 함: 레포 하나짜리 작업이 아니다(${action#not-single }) — 계획서 \"- Auto skip:\" 줄에 남겼다 · 리뷰 · 머지는 사람이"; return 0 ;;
     *) return 0 ;;
   esac

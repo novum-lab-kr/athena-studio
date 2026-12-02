@@ -47,6 +47,7 @@ import { scanSessions, workTotals } from '../lib/session-work.mjs'
 import { codexHome } from '../lib/codex-local.mjs'
 import { applyBatch, applyLearn, checkLearnWithJev, discardLearn, discardMany, editCandidates, editLearned, isLearnIssue, listLearn, removeLearned, tidyLine } from './learn.mjs'
 import { updatePlan, withPlanLock, writeAtomic } from '../lib/plan-update.mjs'
+import { STATUS_WORD } from '../lib/plan-status.mjs'
 import { createHandoffWatch, handoffStateOf, HANDOFF_EVERY_MS } from '../lib/handoff.mjs'
 import { jevEnabled } from '../lib/jev.mjs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -201,7 +202,7 @@ const readPlan = (path) => {
     // 정식은 Agent 줄이 없으니 Work ref 가 athena 체크아웃("hermes 메인 체크아웃 · main …")인 것으로 본다(FE 워크트리는 절대 경로라 안 걸린다)
     scope: ['athena', 'hermes'].includes(plain(field(checkpoint, 'Agent'))) || /^(?:athena|hermes)\b/.test(plain(field(checkpoint, 'Work ref'))) ? 'hermes' : 'service',
     status,
-    statusNote: plain(statusRaw.replace(/^(planned|in_progress|blocked|ready_for_review|done)\s*[—-]?\s*/, '')),
+    statusNote: plain(statusRaw.replace(new RegExp(`^(?:${STATUS_WORD.source})\\s*[—-]?\\s*`), '')),
     column: STATUS_COLUMN[status] ?? 'plan',
     blocked: status === 'blocked' || (blocked && !/^없음/.test(blocked)) ? blocked || say('srv.blocked') : '',
     next,
@@ -1384,8 +1385,8 @@ const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false) => 
       const oldUpdated = text.match(/^- Updated:.*$/m)?.[0]
       if (!oldStatus) return say('srv.err.planNoStatus')
       // 상태 값만 바꾸고 뒤의 설명은 둔다
-      const STATUS_TOKEN = /(planned|in_progress|blocked|ready_for_review|done)/
-      const replaced = STATUS_TOKEN.test(oldStatus) ? oldStatus.replace(STATUS_TOKEN, status) : oldStatus.replace(/^- Status:\s*/, `- Status: ${status} — `)
+      // in-progress 같은 하이픈 · 공백 표기도 정식 낱말로 바꾼다(plan-status.mjs)
+      const replaced = STATUS_WORD.test(oldStatus) ? oldStatus.replace(STATUS_WORD, status) : oldStatus.replace(/^- Status:\s*/, `- Status: ${status} — `)
       const newStatus = note ? `- Status: ${status} — ${note}` : replaced
       const newUpdated = `- Updated: ${stamp()} / ${reopen ? '현황판 자동(완료 되돌림)' : note ? '현황판 자동(PR 머지)' : '현황판에서 이동'}`
       let next = text.replace(oldStatus, () => newStatus)

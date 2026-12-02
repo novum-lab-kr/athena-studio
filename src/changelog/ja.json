@@ -317,5 +317,6 @@
   "Fix pack.log growing without limit — moved to pack.log.1 past 5 MB": "pack.log が際限なく大きくなるのを修正 — 5MB を超えると pack.log.1 へ移す",
   "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line": "サーバー監視通知を追加 — status.json の異常を Mac 通知と Athena ペイン 1 行で",
   "Add phone chat photo thumbnails — photos attached to your messages sent as small images": "スマホのチャットの写真サムネイルを追加 — 自分のメッセージの添付写真を縮小して送信",
-  "Fix phone chat missing messages sent while the agent is working": "エージェントの作業中に送ったメッセージがスマホのチャットに表示されない問題を修正"
+  "Fix phone chat missing messages sent while the agent is working": "エージェントの作業中に送ったメッセージがスマホのチャットに表示されない問題を修正",
+  "Fix PRs left out of auto review — plan Status written as in-progress": "PR が自動レビューから漏れる問題を修正 — 計画書 Status が in-progress のとき"
 }
