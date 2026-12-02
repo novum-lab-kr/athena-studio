@@ -18,7 +18,7 @@
 무한 왕복 막기 — 상태는 <팩 데이터>/state/agent-notify/<pane>.json
   - 첫 입력 전 Stop · 지시 없이 띄운 시작 안내(ATHENA_NOTIFY_BOOTSTRAP)는 알리지 않는다
   - 같은 줄은 사용자 입력이 새로 오기 전에는 다시 보내지 않는다(새 입력이 오면 같은 내용도 다시 알린다 — 같은 계획서에 요청을 이어 받는 경우)
-  - 아테나가 이 알림에 답한 입력("[아테나 …] … 끝 알림 …")으로 시작한 차례는 알리지 않는다
+  - 아테나가 이 알림에 답한 입력(첫 줄에 "[ack]" — 언어와 무관 · 옛 "[아테나 …] … 끝 알림 …")으로 시작한 차례는 알리지 않는다
   - 같은 차례에 에이전트가 lead-send.py 로 직접 보고했으면(reported — scripts/lib/agent_turn.py) "끝" 줄은 넣지 않는다 — 한 차례에 아테나를 두 번 깨웠다(2026-11-11).
     보고 뒤 Status · PR · Auto merge 줄이 바뀌었거나 멈춤 · 질문으로 끝난 차례는 그대로 알린다. 받음 확인 · 다시 넣기는 그 보고 기록이 맡는다
 백그라운드 명령이 아직 돌아도 그 차례는 알리고 줄 끝에 "(백그라운드 명령 N개 도는 중)" 을 붙인다 — 미루면 다음 Stop 이 안 와 알림이 영영 안 갔다.
@@ -49,12 +49,18 @@ import agent_turn  # noqa: E402 — 차례 상태 파일 · 받음 확인
 import pane_request  # noqa: E402 — 선택 창 판정(prompt-menu.json · 데몬 waiting 합집합)
 
 PANE_ID = re.compile(r'^[\w-]{1,32}$')
+# 아테나가 끝 알림에 답하는 글의 표식 — 언어 설정과 무관하게 이 글자 그대로(docs/dispatch.md "결과 수신")
+ACK_TAG = '[ack]'
+# 옛 한국어 답(표식 없이 '[아테나 …] … 끝 알림 …') — 이미 떠 있는 아테나가 옛 규칙대로 보내도 왕복하지 않게 같이 본다
 ACK_MARK = '끝 알림'
 
 
 def is_ack(prompt: str) -> bool:
-    """아테나가 끝 알림에 답한 입력인가 — '[아테나 …' 로 시작하고 '끝 알림' 이 들어 있다"""
-    return prompt.lstrip().startswith('[아테나') and ACK_MARK in prompt
+    """아테나가 끝 알림에 답한 입력인가 — 첫 줄에 [ack] 표식이 있거나 '[아테나 …' 로 시작하고 '끝 알림' 이 들어 있다"""
+    text = prompt.lstrip()
+    if ACK_TAG in text.split('\n', 1)[0].lower():
+        return True
+    return text.startswith('[아테나') and ACK_MARK in prompt
 
 
 GH_TIMEOUT = 3   # 초 — 훅이 느려지거나 네트워크가 없을 때 막히지 않게

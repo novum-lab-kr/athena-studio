@@ -1,4 +1,6 @@
 {
+  "Add Codex hook trust banner — shown above the Athena area when the body's hooks are off": "新增 Codex 钩子信任横幅 — 本体钩子关闭时显示在 Athena 区域上方",
+  "Fix logged-out main tool fallback — the other tool runs this time only, remembered tool kept": "修复记住的主工具已登出时的替代启动 — 另一工具仅本次使用 · 保留记忆",
   "Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count": "改进手机聊天视图工具行 — Task · AskUserQuestion · WebFetch 摘要 · 图片数量",
   "Fix review diffs masking plain quoted key names like 'app.dev-mode' as secrets": "修复审查 diff 将 'app.dev-mode' 等引号内的键名当作密钥遮盖的问题",
   "Fix sign-in button hidden on start screen — workspace and Explorer bars removed there": "修复开始界面不显示登录按钮 — 开始界面隐藏工作区 · Explorer 栏",

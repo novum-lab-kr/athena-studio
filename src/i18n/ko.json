@@ -1067,5 +1067,9 @@
   "mobile.failed.network": "서버에 연결하지 못했습니다",
   "mobile.failed.bad_reply": "서버 응답을 읽지 못했습니다",
   "mobile.failed.expired_session": "로그인이 끝났습니다. 다시 로그인해 주세요",
-  "mobile.failed.account_deleted": "계정이 삭제되어 로그아웃했습니다"
+  "mobile.failed.account_deleted": "계정이 삭제되어 로그아웃했습니다",
+  "hookTrust.banner": "Codex 가 이 본체 훅을 아직 믿지 않아 보호 훅 · 첫 실행 안내 · 언어 설정이 꺼져 있어요. 아테나 pane 의 Codex 에서 이 폴더를 신뢰하고 /hooks 에서 믿음 표시한 뒤 [다시 확인] 을 누르세요.",
+  "hookTrust.recheck": "다시 확인",
+  "hookTrust.checking": "확인 중…",
+  "hookTrust.trusted": "Codex 훅이 켜졌어요"
 }

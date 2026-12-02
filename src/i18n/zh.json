@@ -1067,5 +1067,9 @@
   "mobile.failed.network": "无法连接服务器",
   "mobile.failed.bad_reply": "无法读取服务器响应",
   "mobile.failed.expired_session": "登录已结束，请重新登录",
-  "mobile.failed.account_deleted": "账户已删除，已退出登录"
+  "mobile.failed.account_deleted": "账户已删除，已退出登录",
+  "hookTrust.banner": "Codex 还未信任此本体的钩子，保护钩子、首次运行引导和语言设置均未生效。请在 Athena pane 的 Codex 中信任此文件夹，并在 /hooks 中标记为信任，然后点击［重新检查］。",
+  "hookTrust.recheck": "重新检查",
+  "hookTrust.checking": "检查中…",
+  "hookTrust.trusted": "Codex 钩子已开启"
 }

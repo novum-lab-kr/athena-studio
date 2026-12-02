@@ -18,7 +18,8 @@ import * as serverAdd from './server-add.tsx'
 import * as appUpdateCorner from './app-update-corner.tsx'
 import * as spaces from './spaces.tsx'
 import * as serverStatus from './server-status.tsx'
+import * as hookTrust from './hook-trust.tsx'
 
-const StudioUi = { connect, textsChanged, explorer, monitor, settings, work, planView, paneDetail, welcome, browser, sim, notices, spaces, packRail, packMenu, packProgress, coreUpdate, appUpdateCorner, serverStatus, serverAdd }
+const StudioUi = { connect, textsChanged, explorer, monitor, settings, work, planView, paneDetail, welcome, browser, sim, notices, spaces, packRail, packMenu, packProgress, coreUpdate, appUpdateCorner, serverStatus, serverAdd, hookTrust }
 
 export { StudioUi }

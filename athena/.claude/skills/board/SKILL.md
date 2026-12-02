@@ -8,6 +8,8 @@ argument-hint: "(없음) | stop | url"
 
 인자: $ARGUMENTS
 
+Claude는 `/board`, Codex는 `$board`으로 같은 정본을 읽는다. 인자는 사용자가 스킬 이름 뒤에 쓴 텍스트를 읽고 `$ARGUMENTS`가 치환되지 않았으면 그 문자열을 명령에 넘기지 않는다.
+
 ## 동작
 `scripts/board.sh [stop|url|open <계획서>]` 을 실행한다. 이 스킬 자체는 코드나 문서를 수정하지 않는다(쓰기는 사용자가 화면에서 한다).
 

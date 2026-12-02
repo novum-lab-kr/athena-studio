@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/permission-to-request.py\" lead",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/permission-to-request.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/permission-to-request.py\" lead",
             "timeout": 10
           }
         ]
@@ -16,17 +16,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/setup-check.py\" --tool codex",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/setup-check.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/setup-check.py\" --tool codex",
             "timeout": 40
           },
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/workspace-up.py\" --tool codex",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/workspace-up.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/workspace-up.py\" --tool codex",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/pane-session.py\" --tool=codex",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/pane-session.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/pane-session.py\" --tool=codex",
             "timeout": 10
           }
         ]
@@ -35,7 +35,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/codex-context.py\"",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/codex-context.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/codex-context.py\"",
             "timeout": 20,
             "additionalContextLimit": 100000
           }
@@ -47,17 +47,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/pane-session.py\" --tool=codex",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/pane-session.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/pane-session.py\" --tool=codex",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/language.py\"",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/language.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/language.py\"",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/compact-checkpoint.py\" warn --tool=codex",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/compact-checkpoint.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/compact-checkpoint.py\" warn --tool=codex",
             "timeout": 10
           }
         ]
@@ -69,7 +69,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/ask-to-request.py\" lead",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/ask-to-request.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/ask-to-request.py\" lead",
             "timeout": 120
           }
         ]
@@ -79,17 +79,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/secret-guard.py\"",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/secret-guard.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/secret-guard.py\"",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/process-guard.py\"",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/process-guard.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/process-guard.py\"",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/server-guard.py\"",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/server-guard.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/server-guard.py\"",
             "timeout": 30
           }
         ]
@@ -100,7 +100,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/compact-checkpoint.py\" pre",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/compact-checkpoint.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/compact-checkpoint.py\" pre",
             "timeout": 10
           }
         ]
@@ -111,7 +111,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/compact-checkpoint.py\" warn --tool=codex",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/compact-checkpoint.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/compact-checkpoint.py\" warn --tool=codex",
             "timeout": 10
           }
         ]
@@ -122,7 +122,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/lead-log-stop.py\"",
+            "command": "d=\"$PWD\"; until [ -f \"$d/scripts/hooks/lead-log-stop.py\" ] || [ \"$d\" = / ]; do d=$(dirname \"$d\"); done; python3 \"$d/scripts/hooks/lead-log-stop.py\"",
             "timeout": 30
           }
         ]

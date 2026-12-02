@@ -45,12 +45,14 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ## 0.78 (v0.78.0 – · Dec 1, 2026)
 
 ### New
+- Add Codex hook trust banner — shown above the Athena area when the body's hooks are off
 - Add phone chat view feed — Claude Code and Codex conversations sent as messages
 
 ### Improved
 - Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count
 
 ### Fixed
+- Fix logged-out main tool fallback — the other tool runs this time only, remembered tool kept
 - Fix sign-in button hidden on start screen — workspace and Explorer bars removed there
 - Fix review diffs masking plain quoted key names like 'app.dev-mode' as secrets
 

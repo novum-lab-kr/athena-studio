@@ -1,6 +1,20 @@
 {
   "0.78": [
     {
+      "tag": "new",
+      "en": "Add Codex hook trust banner — shown above the Athena area when the body's hooks are off",
+      "ko": "Codex 훅 믿음 띠 추가 — 본체 훅이 꺼져 있으면 아테나 영역 위에 표시",
+      "ja": "Codex フック信頼バナーを追加 — 本体のフックがオフならアテナ領域の上に表示",
+      "zh": "新增 Codex 钩子信任横幅 — 本体钩子关闭时显示在 Athena 区域上方"
+    },
+    {
+      "tag": "fixed",
+      "en": "Fix logged-out main tool fallback — the other tool runs this time only, remembered tool kept",
+      "ko": "기억한 주 도구가 로그아웃일 때 대체 실행 수정 — 다른 도구는 이번만 · 기억은 유지",
+      "ja": "記憶したメインツールがログアウト時の代替起動を修正 — 他のツールは今回のみ・記憶は維持",
+      "zh": "修复记住的主工具已登出时的替代启动 — 另一工具仅本次使用 · 保留记忆"
+    },
+    {
       "tag": "improved",
       "en": "Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count",
       "ko": "폰 채팅 도구 줄 개선 — Task · AskUserQuestion · WebFetch 요약 · 그림 장 수",

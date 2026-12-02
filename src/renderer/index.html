@@ -59,6 +59,8 @@
       <div id="spaces-resize" class="edge-resize x" title="끌어서 너비 바꾸기 · 더블클릭하면 기본 너비" data-i18n-title="side.resizeHint"></div>
       <div class="center">
         <nav id="studio-tabs" class="studio-tabs"></nav>
+        <!-- Codex 훅 믿음 전 띠 — React(ui/hook-trust.tsx) · 아테나가 codex 이고 본체 훅을 Codex 가 아직 믿지 않을 때만 -->
+        <div id="hook-trust" class="hook-trust" role="status" hidden></div>
         <div class="work-area">
           <div id="panes" class="panes">
             <!-- 미리보기 — pane 배치의 한 칸(자리 · 크기는 layoutPanes 가 · preview-pane.ts) · 머리줄을 끌어 pane 처럼 옮긴다 -->

@@ -59,6 +59,19 @@ def repo_words(count: int) -> dict:
     return {'repos': 'repos', 'them': 'them'}
 
 
+def records_main_tool() -> bool:
+    """주 도구 기록(.athena-main-tool.json)을 이 세션으로 바꿔도 되는가 — Athena Studio pane 안의 아테나 세션만.
+    본체 루트에서 바깥 터미널로 켠 claude · codex, pane 이 띄운 headless claude(-p · SDK — pane-session.py 와 같은 판정),
+    앱이 기억한 도구가 로그아웃이라 이번만 다른 도구로 켠 세션(ATHENA_MAIN_TOOL_KEEP — src/main/athena-agent.mts)은 기억을 바꾸지 않는다"""
+    import screen
+    me = screen.self_info()
+    if not (me['inside'] and me['pane_id']):
+        return False
+    if TOOL == 'claude' and os.environ.get('CLAUDE_CODE_ENTRYPOINT', '').startswith('sdk'):
+        return False
+    return not os.environ.get('ATHENA_MAIN_TOOL_KEEP')
+
+
 def main() -> None:
     sys.path.insert(0, os.path.join(ATHENA_DIR, 'scripts', 'lib'))
     from athena_config import load, needs_first_run
@@ -79,7 +92,7 @@ def main() -> None:
     if cwd != ATHENA_DIR:
         return
     # 재개·압축을 포함해 실제 리드 세션의 엔진을 기억한다(작업자·다른 cwd 는 위에서 제외).
-    if TOOL in ('claude', 'codex'):
+    if TOOL in ('claude', 'codex') and records_main_tool():
         import tempfile
         fd, temp = tempfile.mkstemp(prefix='.athena-main-tool.', dir=ATHENA_DIR)
         with os.fdopen(fd, 'w', encoding='utf-8') as out:

@@ -105,6 +105,7 @@ type MainCalls = {
   callStart(name: string, options: { branch: string; reuse: boolean }): Promise<unknown>
   packRestore(options: { discard: boolean }): Promise<unknown>
   openAthenaAgent(size: Record<string, unknown>, options: { keepView: boolean }): Promise<unknown>
+  codexHookTrust(engine?: string): Promise<unknown>
   newTab(size: Size): Promise<unknown>
   closeTab(tabId: string): Promise<unknown>
   newWorkspace(size: Size): Promise<unknown>
@@ -982,6 +983,8 @@ handle('pack:restore-discard', (ctx) => ctx.packRestore({ discard: true }))
 const screenQueue = core.keyedQueue()
 const screenKey = (ctx: PackWindow) => core.realDir(ctx.athenaDir || '')
 handle('agent:open', (ctx, size: Loose, options: Loose) => screenQueue(screenKey(ctx), () => ctx.openAthenaAgent(cellSize(size), { keepView: Boolean(options && options.keepView) })))
+// 이 창 아테나가 codex 면 본체 훅을 Codex 가 믿는지(athena-agent.mts codexHookTrust · 확인만)
+handle('agent:hook-trust', (ctx, engine: unknown) => ctx.codexHookTrust(typeof engine === 'string' ? engine : undefined))
 handle('tab:new', (ctx, size: Loose) => screenQueue(screenKey(ctx), () => ctx.newTab(cellSize(size))))
 handle('tab:select', (ctx, tabId: unknown) => ctx.daemonCall('tab select', { tab: String(tabId) }))
 handle('tab:close', (ctx, tabId: unknown) => ctx.closeTab(String(tabId)))

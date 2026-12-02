@@ -122,6 +122,8 @@ def main() -> None:
     lead = sys.argv[1:2] == ['lead']
     if lead == bool(os.environ.get('ATHENA_AGENT')):
         return  # 아테나 설정(lead)은 에이전트 세션에서, 에이전트 설정은 아테나 세션에서 건너뛴다(같은 세션에 둘 다 실려도 한 번만)
+    if pane_request.headless_claude():
+        return  # pane 이 띄운 headless claude — 그 pane 의 대화가 아니다
     event = json.load(sys.stdin)
     questions = [item for item in (event.get('tool_input') or {}).get('questions') or [] if isinstance(item, dict) and str(item.get('question') or '').strip()]
     if not questions:

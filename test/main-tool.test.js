@@ -46,10 +46,14 @@ test('양쪽 SessionStart가 리드만 기록하고 재개도 갱신한다', (t)
   fs.cpSync(path.resolve('athena/scripts/hooks/setup-check.py'), path.join(root, 'scripts/hooks/setup-check.py'), { recursive: true })
   fs.mkdirSync(path.join(root, 'scripts/lib'), { recursive: true })
   fs.writeFileSync(path.join(root, 'scripts/lib/athena_config.py'), 'def needs_first_run(root): return False\ndef load(root): return {"repos": []}\n')
-  const run = (tool, payload = {}, extra = {}) => {
+  // 기록은 Studio pane 안의 아테나 세션만 — 화면 계층(screen.py)으로 pane 안인지 본다
+  fs.copyFileSync(path.resolve('athena/scripts/lib/screen.py'), path.join(root, 'scripts/lib/screen.py'))
+  const base = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('ATHENA_') && !key.startsWith('CLAUDE_CODE_')))
+  const pane = { ATHENA_SCREEN: 'studio', ATHENA_STUDIO: '1', ATHENA_STUDIO_PANE_ID: 'p9' }
+  const run = (tool, payload = {}, extra = {}, inPane = true) => {
     const result = spawnSync('python3', [path.join(root, 'scripts/hooks/setup-check.py'), '--tool', tool], {
       input: JSON.stringify({ cwd: root, source: 'resume', ...payload }), encoding: 'utf8',
-      env: { ...process.env, ATHENA_AGENT: '', ...extra },
+      env: { ...base, ...(inPane ? pane : {}), ...extra },
     })
     assert.equal(result.status, 0)
   }
@@ -61,9 +65,35 @@ test('양쪽 SessionStart가 리드만 기록하고 재개도 갱신한다', (t)
   run('claude', { agent_type: 'worker' })
   run('claude', { cwd: os.tmpdir() })
   run('claude', {}, { ATHENA_AGENT: 'worker' })
+  // 바깥 터미널 · pane 이 띄운 headless claude · 앱이 이번만 대체로 켠 실행은 기억을 바꾸지 않는다
+  run('claude', {}, {}, false)
+  run('claude', {}, { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' })
+  run('claude', {}, { ATHENA_MAIN_TOOL_KEEP: '1' })
   assert.equal(core.readMainTool(root), 'codex')
   core.writeMainTool(root, 'claude')
   assert.equal(core.readMainTool(root), 'claude')
   fs.writeFileSync(path.join(root, '.athena-main-tool.json'), '{broken')
   assert.equal(core.readMainTool(root), null)
+})
+
+test('기억한 도구가 로그아웃이면 남은 도구는 이번 실행만 — 기억을 바꾸지 않는 대체로 본다', () => {
+  // 기억한 claude 가 로그아웃 · codex 만 로그인
+  const decision = core.agentDecision(['codex'], 'claude')
+  assert.deepEqual(decision, { agent: 'codex' })
+  assert.equal(core.isFallbackAgent('claude', 'codex'), true)
+  // 기억이 없거나 같은 도구 · 정해진 도구가 없으면 대체가 아니다
+  assert.equal(core.isFallbackAgent(null, 'codex'), false)
+  assert.equal(core.isFallbackAgent('codex', 'codex'), false)
+  assert.equal(core.isFallbackAgent('claude', undefined), false)
+  // 대체 실행 표시는 그 명령 프로세스에만 붙는 환경 값(setup-check.py 가 보고 기록을 건너뛴다)
+  const command = core.keepMainTool(core.withToolPath('codex --no-daemon', 'codex', ''))
+  assert.equal(command, 'ATHENA_MAIN_TOOL_KEEP=1 codex --no-daemon')
+  const shell = spawnSync('/bin/sh', ['-c', 'ATHENA_MAIN_TOOL_KEEP=1 printenv ATHENA_MAIN_TOOL_KEEP; printenv ATHENA_MAIN_TOOL_KEEP || echo none'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
+  assert.equal(shell.stdout, '1\nnone\n')
+})
+
+test('Codex 훅 믿음 점검 종료 코드 — 0 믿음 · 1 믿음 표시 필요 · 그 밖은 점검 못 함', () => {
+  assert.equal(core.hookTrustFromExit(0), 'trusted')
+  assert.equal(core.hookTrustFromExit(1), 'untrusted')
+  for (const code of [2, null, undefined, 127]) assert.equal(core.hookTrustFromExit(code), 'unknown')
 })

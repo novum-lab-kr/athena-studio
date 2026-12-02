@@ -25,6 +25,8 @@ def main() -> None:
     lead = sys.argv[1:2] == ['lead']
     if lead == bool(os.environ.get('ATHENA_AGENT')):
         return
+    if pane_request.headless_claude():
+        return  # pane 이 띄운 headless claude — 그 pane 의 대화가 아니다
     event = json.load(sys.stdin)
     pane = pane_request.caller_pane()
     if not pane:

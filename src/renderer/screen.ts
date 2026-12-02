@@ -212,6 +212,8 @@ export async function openAgent(options?: { keepView?: boolean }): Promise<OpenA
   if (restoring) hidePackProgress()
   if (result.error) showToast(result.error)
   if (result.restore) showRestoreResult(result.restore)
+  // 아테나가 codex 면 Codex 가 본체 훅을 믿는지 — 기다리지 않는다(점검에 몇 초 걸린다 · 믿음 전이면 탭 줄 아래 띠)
+  if (!result.error && !result.skipped && !result.cancelled) void StudioUi.hookTrust.check(result.started)
   return result
 }
 
