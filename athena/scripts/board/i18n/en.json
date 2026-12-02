@@ -288,6 +288,7 @@
   "m.k.orig-token": "Original value dropped",
   "m.k.handoff-scatter": "Handoff words scattered",
   "m.k.todo-conflict": "Do / don't conflict",
+  "m.k.human-empty": "Empty reader section",
   "m.k.unknown": "New warning type ({kind})",
   "m.lead": "Total {value}",
   "m.unrecorded": "Not recorded",

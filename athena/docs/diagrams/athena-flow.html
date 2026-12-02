@@ -5821,7 +5821,7 @@ window.addEventListener('keydown', (event) => {
           <li>&bull; 기본은 프롬프트 없이 pane 을 열고 그 안에서 지시한다</li>
           <li>&bull; reviewer · 단발 조사는 --here 로 지금 탭에</li>
           <li>&bull; 같은 기능을 여러 서비스에 넣으면 계획서에 공통 스펙(문구·동작·env 키)을 적는다</li>
-          <li>&bull; 정식 계획서는 md + 같은 이름 html 결정 콘솔(plans/{feature,bugfix,refactor}/… · scripts/plan-html.mjs). PLAN.leadPane 에 계획서를 만든 아테나 pane</li>
+          <li>&bull; 정식 계획서는 md + 같은 이름 html 결정 콘솔(plans/{feature,bugfix,refactor}/… · scripts/plan-html.mjs). PLAN.leadPane 에 계획서를 만든 아테나 pane · 앞은 사람이 읽는 부분(한눈에 보기 · 목표 · 안 할 것 · 완료 조건 · 결정과 이유 · 위험 · 되돌리기), --- 뒤는 AI 이어받기용(Checkpoint · 지시 · 작업 배분 · 계약 정본 · 전달 기록) — 콘솔이 앞부분을 결정과 함께 보여 주고, 넘길 때 앞부분 빈 칸은 경고만 한다</li>
           <li>&bull; 프론트와 백엔드가 함께 바뀌면 백엔드 먼저 — 백엔드 보고의 &quot;계약 변경&quot; 을 프론트 지시에 그대로 싣는다. 여러 레포의 push · PR 은 아테나가 순서(공유 패키지 먼저)를 정해 레포마다 ship.sh --repo-agent</li>
         </ul>
       </div>

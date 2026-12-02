@@ -5821,7 +5821,7 @@ window.addEventListener('keydown', (event) => {
           <li>&bull; 既定はプロンプトなしで pane を開き、その中で指示する</li>
           <li>&bull; reviewer · 単発の調査は --here で今のタブに</li>
           <li>&bull; 同じ機能を複数のサービスに入れるなら、計画書に共通仕様(文言 · 動作 · env キー)を書く</li>
-          <li>&bull; 正式の計画書は md + 同じ名前の html 決定コンソール(plans/{feature,bugfix,refactor}/… · scripts/plan-html.mjs)。PLAN.leadPane に計画書を作ったアテナ pane</li>
+          <li>&bull; 正式の計画書は md + 同じ名前の html 決定コンソール(plans/{feature,bugfix,refactor}/… · scripts/plan-html.mjs)。PLAN.leadPane に計画書を作ったアテナ pane · 前半は人が読む部分(ひと目で · 目標 · やらないこと · 完了条件 · 決定と理由 · リスク · 戻し方)、--- の後ろは AI 引き継ぎ用(Checkpoint · 指示 · 作業配分 · 契約の正本 · 送信記録) — コンソールが前半を決定と一緒に見せ、渡すとき前半の空欄は警告のみ</li>
           <li>&bull; フロントとバックエンドが一緒に変わるならバックエンドが先 — バックエンド報告の「契約変更」をそのままフロントの指示に載せる。複数レポの push · PR はアテナが順番(共有パッケージが先)を決め、レポごとに ship.sh --repo-agent</li>
         </ul>
       </div>

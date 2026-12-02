@@ -1,6 +1,7 @@
 // @ts-check
 /**
  * 계획서 '## 지시' 칸 검사 — 잘못된 멈춤 · 줄이다 빠뜨린 내용을 찾는다. 경고만 하고 막지 않는다(scripts/plan-check.mjs · delegate.sh).
+ * 사람이 읽는 앞부분(## 한눈에 보기 … — docs/plan-template.md · plan-template-light.md)이 있는 계획서는 그 칸이 비었는지도 본다(human-empty · 앞부분이 없는 옛 계획서는 건너뜀).
  * 칸 형식은 docs/plan-template-light.md "지시 칸". 새 칸(handoff 전 · 후 · 멈춤 · 받은 뒤)이 하나도 없는 옛 계획서는 검사하지 않는다(checked: false).
  *
  * 줄 번호는 지시 절 안에서 센다 — '## 지시' 다음 줄이 1. 인용 표시(> )는 떼고 읽는다(new-plan.mjs 가 지시문을 인용으로 넣는다).
@@ -14,7 +15,7 @@ import { execFileSync } from 'node:child_process'
 export const KINDS = [
   'field-missing', 'stop-missing', 'after-missing', 'stop-ground', 'wait-without-stop', 'ship-option', 'branch-base',
   'progress-word', 'path-missing', 'orig-missing-line', 'orig-bad-number', 'orig-drop-reason', 'orig-negation', 'orig-token',
-  'handoff-scatter', 'todo-conflict',
+  'handoff-scatter', 'todo-conflict', 'human-empty',
 ]
 
 // 사람 확인을 기다린다는 뜻의 말 — "확인해"(검사) 같은 넓은 말은 넣지 않는다
@@ -157,15 +158,63 @@ const checkOrigin = (lines, names, origLines) => {
   return warnings
 }
 
+// 사람이 읽는 앞부분의 절 — '## Checkpoint' 앞에 있는 것만 본다(경량은 한눈에 보기 · 완료 조건 · 안 할 것만 둔다)
+const HUMAN_SECTIONS = ['한눈에 보기', '목표', '안 할 것', '완료 조건', '결정과 이유', '위험', '되돌리기']
+
+/** 줄에 틀의 안내 글 "(…)" 말고 적은 글이 있는가 — 목록 표시 · 체크 칸 · 표 칸막이 · "— 확인:" · 결정 번호는 글로 치지 않는다 */
+const hasWriting = (/** @type {string} */ line) =>
+  line.replace(/\([^()]*\)/g, '').replace(/확인:|\bD\d+\b|\[[ xX]\]/g, '').replace(/[\s|—·:-]/g, '') !== ''
+
 /**
- * 지시 칸 검사
+ * 사람용 앞부분의 빈 칸 — 절은 있는데 틀의 안내 글만 남았거나 아무것도 없으면 경고. 앞부분이 없는 계획서는 null
+ * @param {string} text 계획서 전문 @returns {Warning[] | null}
+ */
+export const checkHumanFields = (text) => {
+  const lines = text.split('\n')
+  const checkpoint = lines.findIndex((line) => /^## Checkpoint\s*$/.test(line))
+  const front = checkpoint < 0 ? [] : lines.slice(0, checkpoint)
+  if (!front.some((line) => /^## 한눈에 보기\s*$/.test(line))) return null
+  /** @type {Map<string, string[]>} */
+  const sections = new Map()
+  let current = ''
+  for (const line of front) {
+    const heading = line.match(/^## (.+?)\s*$/)
+    if (heading) {
+      current = heading[1] ?? ''
+      sections.set(current, [])
+    } else if (current) sections.get(current)?.push(line)
+  }
+  /** @type {Warning[]} */
+  const warnings = []
+  for (const name of HUMAN_SECTIONS) {
+    const body = sections.get(name)
+    if (!body) continue
+    // 표는 머리 줄(첫 줄)과 구분 줄을 빼고 본다 · 인용(> 안내)과 구분선도 글이 아니다
+    let tableRows = 0
+    const written = body.some((line) => {
+      if (/^\s*>/.test(line) || /^\s*---+\s*$/.test(line)) return false
+      if (/^\s*\|/.test(line)) {
+        tableRows += 1
+        // 한눈에 보기의 표는 틀에 보기 글이 든 채라 문단으로만 가린다
+        if (tableRows <= 2 || name === '한눈에 보기') return false
+      }
+      return hasWriting(line)
+    })
+    if (!written) warnings.push({ kind: 'human-empty', message: `사람용 칸 비었음: ${name} — 모르면 「아직 모름 — 확인할 것」 · 해당 없으면 「없음 — 이유」` })
+  }
+  return warnings
+}
+
+/**
+ * 지시 칸 검사(+ 사람용 앞부분 빈 칸)
  * @param {string} text 계획서 전문
  * @param {CheckOptions} [options]
  * @returns {{ checked: boolean, warnings: Warning[] }}
  */
 export const checkPlan = (text, options = {}) => {
   const lines = instructionLines(text)
-  if (!lines || !usesNewFields(lines)) return { checked: false, warnings: [] }
+  const human = checkHumanFields(text)
+  if (!lines || !usesNewFields(lines)) return { checked: human !== null, warnings: human ?? [] }
   const repo = options.repo ?? {}
   const roots = options.roots ?? []
   const names = fieldsOf(lines)
@@ -257,6 +306,8 @@ export const checkPlan = (text, options = {}) => {
     if (names[index] !== '할 것') return
     for (const item of banned) if (line.includes(item)) warn('todo-conflict', index, `할 것에 안 할 것 "${item}" 이 나옴`)
   })
+  // 12. 사람용 앞부분 빈 칸
+  warnings.push(...(human ?? []))
   return { checked: true, warnings }
 }
 

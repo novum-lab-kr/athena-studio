@@ -213,11 +213,16 @@ export type PlanDetail = {
 // templateLines — 코어 현황판이 알려 주는 고치지 않은 템플릿 자리 줄(plan-bind.mjs TEMPLATE_PLACEHOLDER_LINES). 이 줄은 진행 칸으로 세지 않는다
 export function planDetail(text: unknown, templateLines: string[] = []): PlanDetail {
   const source = String(text || '')
-  // 왜 — 개요의 "요청 사항:" 줄, 없으면 제목 아래 첫 문단(Checkpoint 전)
+  // 왜 — 개요의 "요청 사항:" 줄, 없으면 제목 아래 첫 문단(Checkpoint 전), 그것도 없으면 "한눈에 보기" 첫 문단(사람용 앞부분이 있는 계획서)
   let why = field(source, '요청 사항')
   if (!why) {
     const intro = (source.split(/^## /m)[0] ?? '').split('\n').slice(1).map((line) => line.trim()).filter((line) => line && !line.startsWith('>') && !line.startsWith('#'))
     why = plain(intro[0] || '')
+  }
+  if (!why) {
+    // 표 줄 · 틀의 안내 글 "(…)" 은 문단이 아니다
+    const overview = section(source, '한눈에 보기').map((line) => line.trim()).filter((line) => line && !/^[|>#]/.test(line) && !/^\(.*\)$/.test(line))
+    why = plain(overview[0] || '')
   }
   const progressLines = section(source, 'Progress').map((line) => line.trim()).filter((line) => /^-\s+\[[ xX]\]/.test(line) && !templateLines.includes(line))
   const checked = progressLines.filter((line) => /^-\s+\[[xX]\]/.test(line)).length

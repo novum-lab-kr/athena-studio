@@ -135,6 +135,8 @@ export const TEMPLATE_PLACEHOLDER_LINES = [
   '- [ ] (작업) → 확인: (방법) → 성공 조건: (기대 결과)',
   '- [ ] 표준 검증 + 동작 확인 결과 기록 — 실행 못 한 것은 이유',
   '- [ ] 근거 확인 — 외부 계약·제품 정책·기본 동작을 근거 없이 넣지 않았나. 확인 못 한 것은 Blocked 에 적고 완료로 보고하지 않는다(`AGENTS.md` 5절)',
+  // 사람용 앞부분 '완료 조건' 의 자리 줄 — Progress 밖이라 세지는 않지만 틀의 빈 칸 줄은 모두 여기 둔다
+  '- [ ] (관찰할 수 있는 조건) — 확인: (방법)',
 ]
 /** 고치지 않은 템플릿 자리 줄인가 @param {string} line */
 export const isTemplatePlaceholder = (line) => TEMPLATE_PLACEHOLDER_LINES.includes(line.trim())

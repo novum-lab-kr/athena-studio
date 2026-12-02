@@ -615,7 +615,7 @@
         "By default open the pane without a prompt and give instructions inside it",
         "reviewer · one-off investigations use --here in the current tab",
         "When the same feature goes into several services, write a common spec (copy · behavior · env keys) in the plan",
-        "A formal plan is md + an html decision console with the same name (plans/{feature,bugfix,refactor}/… · scripts/plan-html.mjs). PLAN.leadPane holds the Athena pane that created the plan",
+        "A formal plan is md + an html decision console with the same name (plans/{feature,bugfix,refactor}/… · scripts/plan-html.mjs). PLAN.leadPane holds the Athena pane that created the plan · the front is for people (at a glance · goals · out of scope · done criteria · decisions and reasons · risks · rollback) and everything after --- is for AI handoff (Checkpoint · instructions · work split · contracts · delivery log) — the console shows the front with the decisions, and empty front sections only warn at dispatch",
         "When frontend and backend change together, backend first — the backend report's \"contract change\" goes into the frontend instructions as is. Push · PR for multiple repos: Athena sets the order (shared packages first) and runs ship.sh --repo-agent per repo"
       ]
     },

@@ -8,10 +8,11 @@
  *                                                               html 이 없으면(경량 계획서) 템플릿으로 새로 만든다. 결정.json 은 decisions[] 배열(또는 { decisions: [] })
  *   node scripts/plan-html.mjs <plans/…md> --decide r1='<label>' [r2='<label>' …]  # 확정을 기록한다 — 그 id 에만 decided 를 채우고 나머지는 그대로
  *                                                               (--data 로 PLAN 전체를 바꾸면 기존 결정이 지워진다 — 확정에는 이걸 쓴다)
+ *   node scripts/plan-html.mjs <plans/…md> --reason r1='<고른 이유>' [r2='…' …]    # 확정된 결정에 고른 이유 한 줄을 남긴다(--decide 와 같이 써도 된다) — 콘솔 결정 카드에 보인다
  *   처음 만들 때(--data · plans/setup/ 고르기 콘솔 제외) 아테나 pane 에서 부르면 그 pane 이름을 '<레포> · <md 제목 앞 30자>'(레포는 작업 배분 표의 담당 에이전트 → 레포 · 모르면 제목만)로 바꾼다(lib/screen.mjs nameLeadPane)
  *   옵션 --pane <id> : [이대로 진행] 이 보낼 pane(계획서를 만든 아테나, 리뷰 뒤 결정이면 그 작업 에이전트). 없으면 PLAN.leadPane(옛 계획서는 hermesPane) → 없으면 부른 pane(`scripts/screen self`) → 화면 밖이면 포커스된 pane(`scripts/screen pane current`)
  *
- * PLAN.json 은 title·type·scope·summary·decisions[] (형식은 docs/plan-template.html 헤더 주석). mdFile 은 자동으로 채운다.
+ * PLAN.json 은 title·type·scope·summary·decisions[](md "결정과 이유" 표와 1:1) (형식은 docs/plan-template.html 헤더 주석). mdFile 은 자동으로 채운다.
  * 치환은 헤더 주석이 끝난 뒤에서만 한다 — 주석 안의 블록 이름까지 바꾸면 PLAN 이 주석에 갇혀 빈 화면이 된다.
  * 만든 뒤 `scripts/board.sh open <md>` 로 현황판 주소로 연다.
  * 안 정한 결정이 있으면 사람에게 묻는 요청(scripts/lib/requests.mjs · 계획서마다 하나)을 열고, 다 정해지면 받은 것으로 닫는다 — 앱 배지 · 알림이 이것을 센다.
@@ -56,8 +57,21 @@ if (decideIndex >= 0 && (!decides.length || decides.some((pair) => !/^[^=]+=.+/.
   console.error("⚠️  --decide 는 id='label' 형식이다 (예: --decide r1='A 유지' r2='B 되돌림')")
   process.exit(1)
 }
-if (decides.length && !existsSync(htmlPath)) {
-  console.error('⚠️  html 이 없다 — --decide 는 결정 콘솔이 있는 계획서에만 쓴다')
+// --reason 뒤의 id=이유 들 — 확정된 결정에 고른 이유 한 줄(콘솔 결정 카드의 "고른 이유")
+const reasonIndex = argv.indexOf('--reason')
+const reasons = []
+if (reasonIndex >= 0) {
+  for (const arg of argv.slice(reasonIndex + 1)) {
+    if (arg.startsWith('--')) break
+    reasons.push(arg)
+  }
+}
+if (reasonIndex >= 0 && (!reasons.length || reasons.some((pair) => !/^[^=]+=.+/.test(pair)))) {
+  console.error("⚠️  --reason 은 id='고른 이유' 형식이다 (예: --reason d1='겹치면 탁해서')")
+  process.exit(1)
+}
+if ((decides.length || reasons.length) && !existsSync(htmlPath)) {
+  console.error('⚠️  html 이 없다 — --decide · --reason 은 결정 콘솔이 있는 계획서에만 쓴다')
   process.exit(1)
 }
 if (!existsSync(htmlPath) && !dataPath && !addPath) {
@@ -211,6 +225,15 @@ for (const pair of decides) {
   }
   if (!decision.options.some((item) => item.label === label)) console.log(`   ${id}: '${label}' 는 선택지 label 과 다르다 — 그대로 기록한다`)
   decision.decided = label
+}
+for (const pair of reasons) {
+  const [id, ...rest] = pair.split('=')
+  const decision = (plan.decisions ?? []).find((item) => item.id === id)
+  if (!decision) {
+    console.error(`⚠️  그런 결정이 없다: ${id} (있는 것: ${(plan.decisions ?? []).map((item) => item.id).join(', ')})`)
+    process.exit(1)
+  }
+  decision.reason = rest.join('=')
 }
 plan.mdFile = mdFile
 

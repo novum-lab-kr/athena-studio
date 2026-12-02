@@ -4,7 +4,7 @@
 # 사용: test/plan-check-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
 #
 # 보는 것: 좋은 지시(G1~G4) 경고 0 · 잘못된 멈춤 · 칸 · 설정 · 경로(B1~B12) · 원본 대조(A1 통과 · A2~A7 걸림) · 할 것/안 할 것 충돌(C1) · 넘기기 흩어짐(C2) ·
-# 옛 계획서(새 칸 없음)는 건너뜀 · CLI 는 경고가 있어도 종료 0 · 옛 계획서에 아무것도 안 찍음 · --log 는 검사한 계획서만 plan.check 를 남김
+# 사람용 앞부분 빈 칸(틀 그대로 걸림 · 채우면 통과 · 앞부분 없으면 건너뜀) · 옛 계획서(새 칸 없음)는 건너뜀 · CLI 는 경고가 있어도 종료 0 · 옛 계획서에 아무것도 안 찍음 · --log 는 검사한 계획서만 plan.check 를 남김
 . "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -71,6 +71,19 @@ const skeleton = (after) => `## 지시\n요청(2026-11-05): 문구 고치기 (�
 check('레포 설정대로는 옵션 경고 없음', checkPlan(skeleton('commit.sh → 레포 설정대로 ship.sh'), { repo: studio }).warnings.length === 0)
 check('PR 레포에 --direct-merge 는 경고', kindsOf2(checkPlan(skeleton('commit.sh → ship.sh --direct-merge'), { repo: { name: 'pr-repo', prBase: 'dev', autoPr: true, autoMerge: true } })).includes('ship-option'))
 check('--ship 이 주어지면 그것으로(handoff 인데 옵션 없음)', kindsOf2(checkPlan(skeleton('commit.sh → ship.sh'), { repo: studio, ship: 'handoff' })).includes('ship-option'))
+// 사람용 앞부분 빈 칸(human-empty) — 틀 그대로면 칸마다 경고 · 채우면 없음 · 앞부분이 없는 계획서는 보지 않는다
+const template = (file) => readFileSync(file, 'utf8')
+const formal = template('docs/plan-template.md').split('```markdown\n')[1].split('\n```')[0]
+const emptyOf = (text) => checkPlan(text, { repo: studio }).warnings.filter((warning) => warning.kind === 'human-empty').map((warning) => warning.message.match(/비었음: (.+?) —/)[1]).join(',')
+check('정식 틀 그대로면 사람용 칸 7개 모두 경고', emptyOf(formal) === '한눈에 보기,목표,안 할 것,완료 조건,결정과 이유,위험,되돌리기', emptyOf(formal))
+const light = template('docs/plan-template-light.md').split('<!-- BEGIN:template -->\n')[1].split('<!-- END:template -->')[0].replaceAll('{{title}}', '문구 고치기')
+check('경량 틀 그대로면 완료 조건 · 안 할 것만 경고', emptyOf(light) === '안 할 것,완료 조건', emptyOf(light))
+const filled = `# 제목\n\n## 한눈에 보기\n문구를 고친다.\n\n| 항목 | 내용 |\n|---|---|\n| 상태 | 계획 중 |\n\n## 목표\n- 문구가 짧다\n\n## 안 할 것\n- 없음 — 문구만\n\n## 완료 조건\n- [ ] 화면에 새 문구 — 확인: 캡처\n\n## 결정과 이유\n| 결정 | 고른 것 | 이유 | 버린 것 |\n|---|---|---|---|\n| D1 말투 | A 짧게 | 사용자 말 | B 길게 |\n\n## 위험\n| 위험 | 지금 | 대응 |\n|---|---|---|\n| 번역 빠짐 | 없음 | 시험 |\n\n## 되돌리기\n- revert\n\n---\n\n## Checkpoint\n- Status: planned\n\n${skeleton('commit.sh → 레포 설정대로 ship.sh')}`
+check('사람용 칸을 채우면 경고 없음', checkPlan(filled, { repo: studio }).warnings.length === 0, summary(checkPlan(filled, { repo: studio })))
+check('표에 머리 줄만 있으면 빈 칸', emptyOf(filled.replace('| 번역 빠짐 | 없음 | 시험 |\n', '')) === '위험')
+check('앞부분이 없는 계획서는 사람용 칸을 보지 않음', emptyOf(read('G1')) === '' && emptyOf(`## Checkpoint\n\n## 한눈에 보기\n\n${skeleton('commit.sh → 레포 설정대로 ship.sh')}`) === '')
+const frontOnly = checkPlan('# 옛 지시\n\n## 한눈에 보기\n\n## Checkpoint\n\n## 지시\n> 고쳐 줘\n', {})
+check('지시가 옛 모양이어도 앞부분이 있으면 빈 칸은 본다', frontOnly.checked && frontOnly.warnings.length === 1 && frontOnly.warnings[0].kind === 'human-empty')
 // 레포 목록을 못 읽으면 경로 경고를 내지 않는다
 check('레포 목록이 없으면 경로 경고 없음', !Object.keys(countKinds(checkPlan(read('B10'), { repo: studio, roots: [root], repoFiles: null }).warnings)).includes('path-missing'))
 rmSync(root, { recursive: true, force: true })
@@ -90,7 +103,7 @@ CLI_FAIL=0
 cli_check() { if [ "$2" = 0 ]; then echo "  ✔ $1"; else echo "  ✖ $1${3:+ — $3}"; CLI_FAIL=1; fi; }
 OUT="$(node "$TMP/scripts/plan-check.mjs" --plan plans/task/b1.md --log 2>&1)"; CODE=$?
 cli_check 'CLI 는 경고가 있어도 종료 0' "$CODE" "종료 $CODE"
-case "$OUT" in *'지시 칸 경고'*) cli_check 'CLI 가 경고를 찍음' 0 ;; *) cli_check 'CLI 가 경고를 찍음' 1 "$OUT" ;; esac
+case "$OUT" in *'계획서 경고'*) cli_check 'CLI 가 경고를 찍음' 0 ;; *) cli_check 'CLI 가 경고를 찍음' 1 "$OUT" ;; esac
 OUT="$(node "$TMP/scripts/plan-check.mjs" --plan plans/task/old.md --log 2>&1)"; CODE=$?
 [ "$CODE" = 0 ] && [ -z "$OUT" ]; cli_check '옛 계획서는 아무것도 안 찍음' $? "종료 $CODE · $OUT"
 EVENTS="$TMP/.events.jsonl"

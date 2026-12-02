@@ -288,6 +288,7 @@
   "m.k.orig-token": "原文の値の抜け",
   "m.k.handoff-scatter": "引き渡しの言葉が散在",
   "m.k.todo-conflict": "やること・やらないことの衝突",
+  "m.k.human-empty": "人向けの欄が空",
   "m.k.unknown": "新しい警告の種類（{kind}）",
   "m.lead": "全体経過 {value}",
   "m.unrecorded": "未記録",

@@ -288,6 +288,7 @@
   "m.k.orig-token": "원본 값 빠짐",
   "m.k.handoff-scatter": "넘기기 말 흩어짐",
   "m.k.todo-conflict": "할 것 · 안 할 것 충돌",
+  "m.k.human-empty": "사람용 칸 비었음",
   "m.k.unknown": "새 경고 종류 ({kind})",
   "m.lead": "전체 경과 {value}",
   "m.unrecorded": "미기록",

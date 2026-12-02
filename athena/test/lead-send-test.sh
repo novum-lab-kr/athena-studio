@@ -76,7 +76,8 @@ panes() {
   done
   printf '[%s]' "$out" > "$WORK/panes"
 }
-plan_lines() { grep -c "아테나(pane $1)에 못 보낸 글" "$PLAN"; }
+# 전달 기록 절 안에 적힌 줄만 센다 — 본문 사이(결과 · Commits)에 끼면 세지 않는다
+plan_lines() { awk -v lead="→ 아테나($1) · " '/^## /{inside=($0=="## 전달 기록")} inside && index($0,lead){count++} END{print count+0}' "$PLAN"; }
 reset() {
   rm -f "$WORK/sent" "$WORK/requests" "$WORK/waiting" "$WORK/waiting-run" "$WORK/timeout" "$WORK/closed" "$WORK/panes" "$WORK/receive-on-send" "$EVENTS"; rm -rf "$QUEUE" "$DATA/state/lead-notices"
   printf '# x\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: %s\n\n## 결과\n- (요약)\n\n## Commits\n- (없음)\n' "${1:-p1}" > "$PLAN"
@@ -295,7 +296,8 @@ printf '{"session":"session-b"}' > "$DATA/state/pane-sessions/p1.json"
 rm -f "$WORK/waiting"
 wait_until '[ "$(queued)" = 0 ]'
 check "새 대화에 넣지 않음" "$(count "$WORK/sent")" 0
-check "계획서에 소유권 오류" "$(grep -c '담당 대화가 바뀌었거나 확인되지 않아요: 옛 대화 보고$' "$PLAN")" 1
+check "계획서에 소유권 오류" "$(grep -c '담당 대화가 바뀌었거나 확인되지 않아요 — 옛 대화 보고$' "$PLAN")" 1
+check "글은 맨 끝 전달 기록 절에만(본문 사이에 끼우지 않음 · 절은 한 번만 만든다)" "$(plan_lines p1) $(grep -c '^## 전달 기록$' "$PLAN") $(grep '^## ' "$PLAN" | tail -1)" "1 1 ## 전달 기록"
 rm -f "$DATA/state/pane-sessions/p1.json"
 
 echo "▶ 계획서에 묶인 담당 대화가 바뀌면 즉시 전송하지 않음"
@@ -340,7 +342,7 @@ ATHENA_LEAD_SEND_GIVE_UP=1 lead_send '오래된 글' > /dev/null
 wait_until '[ "$(queued)" = 0 ]'
 check "넣지 않음" "$(count "$WORK/sent")" 0
 check "요청 없음" "$(count "$WORK/requests")" 0
-check "계획서에 6시간" "$(grep -c '6시간 동안 아테나가 받을 수 없었어요: 오래된 글$' "$PLAN")" 1
+check "계획서에 6시간" "$(grep -c '6시간 동안 아테나가 받을 수 없었어요 — 오래된 글$' "$PLAN")" 1
 
 echo "▶ 전송 확인 실패 → 다시 넣지 않고 계획서 기록만"
 reset
@@ -350,7 +352,7 @@ check "종료 0" "$code" 0
 check "⚠️ 출력" "${out:0:2}" "⚠️"
 check "pane run 한 번만" "$(count "$FAKE_LOG" '^pane run p1 확인 실패')" 1
 check "요청 없음" "$(count "$WORK/requests")" 0
-check "계획서에 입력칸 안내" "$(grep -c '입력칸에 남았을 수 있어 다시 넣지 않았어요: 확인 실패$' "$PLAN")" 1
+check "계획서에 입력칸 안내" "$(grep -c '입력칸에 남았을 수 있어 다시 넣지 않았어요 — 확인 실패$' "$PLAN")" 1
 check "대기열 없음" "$(queued)" 0
 check "전송 확인 실패는 받음 확인 기록(kind unconfirmed) — 현황판이 다시 넣기 대상으로 본다" "$(notice_with unconfirmed '확인 실패')" 1
 
@@ -371,7 +373,7 @@ out="$(lead_send '옛 구조 글')"; code=$?
 check "종료 0" "$code" 0
 check "⚠️ 출력" "${out:0:2}" "⚠️"
 check "요청 없음" "$(count "$WORK/requests")" 0
-check "계획서에 글" "$(grep -c '아테나 pane 이 없어요: 옛 구조 글$' "$PLAN")" 1
+check "계획서에 글" "$(grep -c '아테나 pane 이 없어요 — 옛 구조 글$' "$PLAN")" 1
 ln -s "$DATA" "$BODY/.pack-data"
 
 echo "▶ 아테나 상태 확인은 맡은 계획서의 pane 만(scripts/screen pane list --mine · F3)"

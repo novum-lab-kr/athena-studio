@@ -7,11 +7,11 @@
 - 맡은 작업이 끝난 뒤 남은 일은 빈 칸으로 두지 않고 이슈로 바로 올린다(`docs/issues.md` "등록 기준"). sync · 리뷰 작업에서 찾았지만 그 자리에서 고치지 않은 것은 `docs/issues.md` "등록 기준"대로 — 보안 · 버그(high)만 바로 `issues/*.md`, 나머지는 "이슈 후보"로 보여 주고 사용자가 고른다
 - 시작 줄: `📋 경량으로 진행합니다 — <이유> · <계획서 경로>`(정식으로 하려면 "정식으로") / `📋 정식으로 진행합니다 — <이유> · 결정 N개 · <경로>`. `/call` 은 경량으로 시작하고 브랜치를 물을 때 같은 줄을 붙인다
 - 새 기능 · API · 구조 변경은 대개 정할 것이 있어 정식이 되지만, 이름이 아니라 "사용자가 정할 것이 있나 · 여러 레포 · 담당을 맞추나" 로 판단한다. 경량으로 하다 정할 것이 생기면 같은 작업을 정식으로 옮긴다(경량판에 그 경로)
-- **정식** — `plans/{feature,bugfix,refactor}/YYYYMMDD-제목.md`(`docs/plan-template.md`) + 같은 이름 `.html` 결정 콘솔(`node scripts/plan-html.mjs` — `docs/plan-template.html` 복사, `PLAN.decisions[]` · `leadPane` · `plan-md`). 개요 다음에 **Checkpoint**(Status / Work ref / Progress / Next / Blocked / Validation / Decisions / Commits)
-- **경량** — `plans/task/…md` 하나(`scripts/new-plan.mjs`, `docs/plan-template-light.md`). 사용자 지시가 곧 승인
+- **정식** — `plans/{feature,bugfix,refactor}/YYYYMMDD-제목.md`(`docs/plan-template.md`) + 같은 이름 `.html` 결정 콘솔(`node scripts/plan-html.mjs` — `docs/plan-template.html` 복사, `PLAN.decisions[]` · `leadPane` · `plan-md`). **앞은 사람이 읽고 뒤는 AI 가 이어받는다** — 앞: 한눈에 보기 · 목표 · 안 할 것 · 완료 조건 · 결정과 이유 · 위험 · 되돌리기(비우지 않는다 — 모르면 「아직 모름 — 확인할 것」) / `---` 뒤: **Checkpoint**(Status / Work ref / Progress / Next / Blocked / Validation / Decisions / Commits) · 지시 · 작업 배분 · 계약 정본 · 맨 끝 전달 기록(못 보낸 글은 스크립트가 여기에만 붙인다). 결정 콘솔이 앞부분을 결정 위 · 아래에 그대로 보여 준다. 넘길 때 앞부분 빈 칸은 `delegate.sh` 가 경고만 한다(`scripts/plan-check.mjs`). 옛 형식 계획서는 그대로 둔다(새 계획서부터)
+- **경량** — `plans/task/…md` 하나(`scripts/new-plan.mjs`, `docs/plan-template-light.md`). 사용자 지시가 곧 승인. 맨 위에 짧은 사람용 머리(한눈에 보기 한 줄 · 완료 조건 · 안 할 것)만 두고 끝에 전달 기록 — html · 위험 · 되돌리기 칸은 없다
 
 ## 2. 사용자 승인
-- 정식: 결정 콘솔을 **현황판 주소로 연다**(`scripts/board.sh open <md>` — 현황판이 꺼져 있으면 띄운다). 대화에는 `.md` 경로와 결정마다 제목 · 추천 한 줄씩만(자세한 비교는 콘솔). 사용자가 **[이대로 진행]** 을 누르면 결정이 그 계획서를 만든 아테나 pane(`PLAN.leadPane`)에 입력된다 → `.md` "사용자 결정 사항" · Checkpoint `Decisions` 와 html `decisions[].decided` 를 같은 턴에 채우고(`plan-html.mjs`) "✅ 확정" 한 줄. 대화로 답해도("추천대로", "D2 는 B") 같다. 보낼 수 없으면 콘솔이 [프롬프트로 복사] 로 바뀐다. 결정 콘솔의 요청("확인 필요" 에 뜬다)은 `plan-html.mjs` 가 열고 닫는다 — 따로 부르지 않는다
+- 정식: 결정 콘솔을 **현황판 주소로 연다**(`scripts/board.sh open <md>` — 현황판이 꺼져 있으면 띄운다). 대화에는 `.md` 경로와 결정마다 제목 · 추천 한 줄씩만(자세한 비교는 콘솔). 사용자가 **[이대로 진행]** 을 누르면 결정이 그 계획서를 만든 아테나 pane(`PLAN.leadPane`)에 입력된다 → `.md` "결정과 이유" 표(고른 것 · 이유) · Checkpoint `Decisions` 와 html `decisions[].decided` 를 같은 턴에 채우고(`plan-html.mjs --decide d1='<label>' --reason d1='<고른 이유>'` — 이유는 사용자가 말한 것 · 확인한 사실만) "✅ 확정" 한 줄. 대화로 답해도("추천대로", "D2 는 B") 같다. 보낼 수 없으면 콘솔이 [프롬프트로 복사] 로 바뀐다. 결정 콘솔의 요청("확인 필요" 에 뜬다)은 `plan-html.mjs` 가 열고 닫는다 — 따로 부르지 않는다
 - 수정 요청이면 `.md` · `.html` 갱신 후 콘솔을 다시 열어 재승인
 
 ## 3. 작업 브랜치 → 디스패치

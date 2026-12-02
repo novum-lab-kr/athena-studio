@@ -113,6 +113,9 @@ test('상세: 왜 · 정한 것 · 진행 · 검증 · 결과 · 다음', () => 
 
 test('상세: 요청 사항이 없으면 제목 아래 첫 문단 · 비어 있어도 깨지지 않는다', () => {
   assert.equal(work.planDetail('# 일\n\n로그인 오류 고치기\n\n## Checkpoint\n- Status: planned\n').why, '로그인 오류 고치기')
+  // 사람용 앞부분이 있는 계획서 — 제목 아래 문단이 없으면 "한눈에 보기" 첫 문단(표 · 틀 안내 글은 건너뛴다)
+  assert.equal(work.planDetail('# 일\n\n## 한눈에 보기\n지도에 혼잡도를 색으로 보여 준다.\n\n| 항목 | 내용 |\n|---|---|\n| 상태 | 진행 중 |\n\n## 목표\n- 색\n\n---\n\n## Checkpoint\n- Status: planned\n').why, '지도에 혼잡도를 색으로 보여 준다.')
+  assert.equal(work.planDetail('# 일\n\n## 한눈에 보기\n(무엇을 왜 하는지 두세 문장)\n\n| 항목 | 내용 |\n|---|---|\n\n## Checkpoint\n- Status: planned\n').why, '')
   const empty = work.planDetail('')
   assert.equal(empty.why, '')
   assert.deepEqual(empty.progress, { checked: 0, total: 0, now: '' })
