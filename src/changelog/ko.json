@@ -315,5 +315,7 @@
   "Fix PR · merge setting changes leaving no trace — recorded in the event log": "PR · 머지 설정이 흔적 없이 바뀌던 것 수정 — 사건 기록에 남김",
   "Fix successful pack commands missing from pack.log — command, pack, exit code, duration": "성공한 팩 명령이 pack.log 에 안 남던 것 수정 — 명령 · 팩 · 종료 코드 · 시간",
   "Fix pack.log growing without limit — moved to pack.log.1 past 5 MB": "pack.log 가 끝없이 커지던 것 수정 — 5MB 를 넘으면 pack.log.1 로 넘김",
-  "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line": "서버 감시 알림 추가 — status.json 이상을 맥 알림과 아테나 pane 한 줄로"
+  "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line": "서버 감시 알림 추가 — status.json 이상을 맥 알림과 아테나 pane 한 줄로",
+  "Add phone chat photo thumbnails — photos attached to your messages sent as small images": "폰 채팅 사진 미리보기 추가 — 내 말에 붙인 사진을 작게 줄여 전송",
+  "Fix phone chat missing messages sent while the agent is working": "에이전트가 일하는 중에 보낸 내 말이 폰 채팅에 빠지던 문제 수정"
 }

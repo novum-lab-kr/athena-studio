@@ -2176,7 +2176,7 @@ test('chat.open · chat.close — pane 작업 공간 본체의 기록으로 최�
   fs.mkdirSync(path.join(projectsDir, '-w-a'), { recursive: true })
   const file = path.join(projectsDir, '-w-a', `${session}.jsonl`)
   fs.writeFileSync(file, JSON.stringify({ type: 'user', timestamp: '2026-12-01T00:00:01Z', message: { content: '안녕\n둘째 줄' } }) + '\n')
-  const env = await setup({ chatDirs: { projectsDir, codexSessionsDir: null } })
+  const env = await setup({ chatDirs: { projectsDir, codexSessionsDir: null }, chatThumb: (bytes) => ({ width: bytes.length, height: 1, jpeg: Buffer.from('작게') }) })
   const bare = await setup()
   try {
     env.daemon.state.workspaces[0].body = body
@@ -2195,6 +2195,14 @@ test('chat.open · chat.close — pane 작업 공간 본체의 기록으로 최�
     assert.equal((await env.ask('chat.tool', { pane: 'p1', session: 'dddddddd-1111-2222-3333-444444444444', id: `${toolAt}.0` })).error.code, 'no-tool')
     assert.equal((await env.ask('chat.tool', { pane: 'p1', session, id: '0.0' })).error.code, 'no-tool')
     assert.equal((await env.ask('chat.tool', { pane: 'p1', session })).error.code, 'usage')
+    // 사진 — photos: true 로 연 폰에만 images · photos(줄인 jpeg) · 아니면 글 끝에 장 수
+    fs.appendFileSync(file, JSON.stringify({ type: 'user', message: { content: [{ type: 'text', text: '사진' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: Buffer.from('원본').toString('base64') } }] } }) + '\n')
+    await waitFor(() => env.events('chat.messages').length === 3, 'chat.messages — 사진(장 수)')
+    assert.equal(env.events('chat.messages')[2].messages[0].text, '사진\n\n🖼 그림 1장')
+    const withPhotos = (await env.ask('chat.open', { pane: 'p1', photos: true })).result.messages.at(-1)
+    assert.equal(withPhotos.text, '사진')
+    assert.equal(withPhotos.images, 1)
+    assert.deepEqual(withPhotos.photos, [{ type: 'jpeg', width: 6, height: 1, data: Buffer.from('작게').toString('base64') }])
     assert.deepEqual((await env.ask('chat.close', { pane: 'p1' })).result, { pane: 'p1' })
     assert.equal((await env.ask('chat.tool', { pane: 'p1', session, id: `${toolAt}.0` })).error.code, 'no-chat')
     // p2 는 codex 인데 기록이 없다 · limit 범위 밖 · 대화 자리를 안 준 브리지

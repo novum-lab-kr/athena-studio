@@ -1,4 +1,13 @@
 {
+  "0.80": [
+    {
+      "tag": "new",
+      "en": "Add phone chat photo thumbnails — photos attached to your messages sent as small images",
+      "ko": "폰 채팅 사진 미리보기 추가 — 내 말에 붙인 사진을 작게 줄여 전송",
+      "ja": "スマホのチャットの写真サムネイルを追加 — 自分のメッセージの添付写真を縮小して送信",
+      "zh": "新增手机聊天照片缩略图 — 缩小发送自己消息中附带的照片"
+    }
+  ],
   "0.79": [
     {
       "tag": "new",

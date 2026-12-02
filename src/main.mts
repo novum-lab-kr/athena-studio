@@ -50,6 +50,7 @@ import { mobileLog, quietStream, relayMissingNote } from './main/mobile-log.mts'
 import { installPaneWatch } from './main/pane-watch.mts'
 import { installCatchUp } from './main/catch-up.mts'
 import { setupTray } from './main/tray.mts'
+import { chatThumb } from './main/chat-photo.mts'
 import type { PackCtx, Size } from './main/daemon-link.mts'
 import type { ExplorerCtx } from './main/explorer-panel.mts'
 import type { AthenaAgentCtx } from './main/athena-agent.mts'
@@ -1272,6 +1273,7 @@ async function loadMobileDev() {
       for (const ctx of packWindows) ctx.send('mobile:phone-control', pane)
     },
     chatDirs: { projectsDir: CLAUDE_PROJECTS, codexSessionsDir: CODEX_SESSIONS },
+    chatThumb,
   })
 }
 // 사용자에게 보이는 컴퓨터 이름(시스템 설정 → 일반 → 공유) — 맥에서만 · 못 읽으면 null(호스트 이름으로 대신하지 않는다)

@@ -5,7 +5,15 @@ import { codexRecord, summarizeTool, toolIcon } from './agent-feed.mts'
 import { maskText } from '../../athena/scripts/lib/mask.mjs'
 
 // user = 사람이 pane 에 넣은 글 · agent = 에이전트 답 · tool = 도구 사용 한 줄 요약
-export type ChatMessage = { id: string; role: 'user' | 'agent' | 'tool'; text: string; at: string | null; tool?: { name: string; icon: string }; cut?: true }
+// images · photos 는 폰이 사진을 달라고 했을 때만(chat.open photos: true) — images = 내 말에 붙인 사진 장 수 · photos = 그중 줄여 실은 것(상한을 넘거나 못 읽은 사진은 빠진다)
+export type ChatMessage = { id: string; role: 'user' | 'agent' | 'tool'; text: string; at: string | null; tool?: { name: string; icon: string }; cut?: true; images?: number; photos?: ChatPhoto[] }
+// 말풍선에 그릴 작은 사진 — jpeg base64
+export type ChatPhoto = { type: 'jpeg'; width: number; height: number; data: string }
+// 기록에 든 사진 원본(base64) — 폰에 그대로 보내지 않는다(메시지 id → 사진들 표로 따로 모아 줄인 뒤 싣는다)
+export type ChatPicture = { data: string }
+export type ChatPictures = Map<string, ChatPicture[]>
+// 사진 줄이기(Electron nativeImage — src/main/chat-photo.mts) · 못 읽는 사진은 null
+export type PhotoThumb = (bytes: Buffer) => { width: number; height: number; jpeg: Buffer } | null
 
 // 말풍선 하나의 글 길이 상한 — 망이 느려도 가볍게(넘으면 자르고 cut)
 export const CHAT_TEXT_MAX = 16000
@@ -17,6 +25,18 @@ export type ChatToolCall = { callId: string; command: string }
 export type ChatToolResult = { text: string; error: boolean }
 // 폰에 보내는 모양. result null = 아직 결과가 없다(도는 중이거나 기록에 안 남음)
 export type ChatToolDetail = { command: string; commandCut?: true; result: string | null; resultCut?: true; resultError?: true }
+
+// 사진 상한 — relay 는 프레임 하나 4 MiB · 맥 연결 초당 msg 50개(athena-app relay RELAY_MAX_MESSAGE_BYTES · RELAY_MAX_MSG_PER_SEC), 맥은 안쪽 메시지를 2 MiB 조각으로 나눈다(mobile-crypto CHUNK_BYTES).
+// 긴 변 512px · jpeg 70 이면 실제 사진 한 장이 3~22KB(2026-12-02 실측 7장) — 메시지 하나(chat.open · chat.reset · chat.messages)에 사진 합계 1 MiB(base64 글자)까지라 조각이 많아야 하나 는다
+export const CHAT_PHOTO_EDGE = 512
+export const CHAT_PHOTO_QUALITY = 70
+export const CHAT_PHOTO_PER_MESSAGE = 4
+export const CHAT_PHOTO_MAX_CHARS = 128 * 1024 // 줄인 사진 한 장(base64 글자) — 넘으면 그 사진은 뺀다
+export const CHAT_PHOTO_BUDGET_CHARS = 1024 * 1024 // 메시지 하나에 싣는 사진 합계(base64 글자) — 새 말풍선부터 채운다
+// 기록의 사진 원본 상한(base64 글자 · 원본 10 MiB — 폰이 보내는 사진 상한 IMAGE_MAX_BYTES 와 같다) — 넘으면 줄이지 않는다
+// 메시지 하나(chat.open 답 등)에서 줄여 보는 사진 수 — 못 읽는 · 상한 넘는 사진이 이어져도 main 이 오래 막히지 않게
+const CHAT_PHOTO_TRIES = 64
+const CHAT_PICTURE_MAX_CHARS = Math.ceil((10 * 1024 * 1024) / 3) * 4
 
 type Loose = Record<string, unknown>
 const isLoose = (value: unknown): value is Loose => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -50,49 +70,132 @@ function assistantMessages(blocks: unknown[], at: string | null, idBase: string)
   return messages
 }
 
-// 기록 한 줄(JSON 으로 읽은 값) → 메시지 목록. idBase 는 같은 기록 파일 안에서 줄마다 다른 값(맥은 줄의 바이트 위치)
-export function chatMessagesFromRecord(record: unknown, idBase: string): ChatMessage[] {
+const photoMark = (images: number) => `🖼 그림 ${images}장`
+
+// 에이전트 입력 칸이 사진 자리에 넣는 표시([Image #1]) — 사진을 따로 싣는 메시지에서는 글에서 뺀다
+const withoutPhotoSlots = (text: string) => text.replace(/[ \t]*\[Image #\d+\]/g, '').trim()
+
+// 내 말풍선 하나 — pictures 표를 받았으면(폰이 사진을 달라고 함) 장 수는 images 로 · 원본은 표에 모으고 글의 [Image #N] 표시는 뺀다.
+// 아니면 옛 모양대로 글([Image #N] 그대로) 끝에 장 수 표시
+function userMessage(id: string, text: string | null, images: (ChatPicture | null)[], at: string | null, pictures?: ChatPictures): ChatMessage[] {
+  if (!text && !images.length) return []
+  const shown = text && pictures && images.length ? withoutPhotoSlots(text) : text
+  const body = shown ? clip(shown) : { text: '' }
+  if (!images.length) return [{ id, role: 'user', ...body, at }]
+  if (!pictures) return [{ id, role: 'user', ...body, text: [body.text, photoMark(images.length)].filter(Boolean).join('\n\n'), at }]
+  pictures.set(id, images.filter((image): image is ChatPicture => image !== null))
+  return [{ id, role: 'user', ...body, at, images: images.length }]
+}
+
+// Claude 사진 블록 {type:'image', source:{type:'base64', media_type, data}} → 원본 · 다른 모양이면 null(장 수에는 든다)
+function claudePicture(block: Loose): ChatPicture | null {
+  const source = block.source
+  return isLoose(source) && source.type === 'base64' && typeof source.data === 'string' && source.data ? { data: source.data } : null
+}
+
+// Codex 사진 블록 {type:'input_image', image_url:'data:image/png;base64,…'} → 원본 · data 주소가 아니면 null
+function codexPicture(block: Loose): ChatPicture | null {
+  const url = block.image_url
+  if (typeof url !== 'string' || !url.startsWith('data:image/')) return null
+  const comma = url.indexOf(',')
+  return comma > 0 && url.slice(0, comma).endsWith(';base64') && comma < url.length - 1 ? { data: url.slice(comma + 1) } : null
+}
+
+// Claude 사용자 글 — 글 하나거나 [text, image] 블록. tool_result 만 있는 줄은 글 · 그림이 없어 빠진다
+function claudeUserMessage(content: unknown, at: string | null, id: string, pictures?: ChatPictures): ChatMessage[] {
+  let raw: string | null = null
+  let images: (ChatPicture | null)[] = []
+  if (typeof content === 'string') raw = content
+  else if (Array.isArray(content)) {
+    const texts = content.filter((block): block is Loose => isLoose(block) && block.type === 'text' && typeof block.text === 'string').map((block) => block.text as string)
+    images = content.filter((block): block is Loose => isLoose(block) && block.type === 'image').map(claudePicture)
+    raw = texts.length ? texts.join('\n') : null
+  }
+  const text = raw === null ? null : userText(raw)
+  // 글이 시스템 글이라 빠졌으면 그림도 같이 뺀다 · 글 없이 그림만이면 그림만
+  if (raw !== null && text === null) return []
+  return userMessage(id, text, images, at, pictures)
+}
+
+// 기록 한 줄(JSON 으로 읽은 값) → 메시지 목록. idBase 는 같은 기록 파일 안에서 줄마다 다른 값(맥은 줄의 바이트 위치).
+// pictures — 폰이 사진을 달라고 했을 때만 넘긴다(내 말의 사진 원본을 메시지 id 로 모은다 · 없으면 글 끝에 「🖼 그림 N장」)
+export function chatMessagesFromRecord(record: unknown, idBase: string, pictures?: ChatPictures): ChatMessage[] {
   if (!isLoose(record)) return []
   const at = typeof record.timestamp === 'string' ? record.timestamp : null
-  // Codex — 사용자 글은 블록마다 걸러야 해서(AGENTS.md 안내 · environment_context 가 같은 메시지에 섞인다) 여기서 직접
+  // Codex — 사용자 글은 블록마다 걸러야 해서(AGENTS.md 안내 · environment_context · 사진을 감싼 <image …> 가 같은 메시지에 섞인다) 여기서 직접
   if (record.type === 'response_item') {
     const payload = record.payload
     if (isLoose(payload) && payload.type === 'message' && payload.role === 'user' && Array.isArray(payload.content)) {
-      const parts = payload.content
-        .filter((block): block is Loose => isLoose(block) && block.type === 'input_text' && typeof block.text === 'string')
+      const blocks = payload.content.filter(isLoose)
+      const parts = blocks
+        .filter((block) => block.type === 'input_text' && typeof block.text === 'string')
         .map((block) => userText(block.text as string))
         .filter((text): text is string => Boolean(text))
-      return parts.length ? [{ id: `${idBase}.0`, role: 'user', ...clip(parts.join('\n\n')), at }] : []
+      const images = blocks.filter((block) => block.type === 'input_image').map(codexPicture)
+      return userMessage(`${idBase}.0`, parts.length ? parts.join('\n\n') : null, images, at, pictures)
     }
     const normal = codexRecord(record)
     return normal.type === 'assistant' && isLoose(normal.message) && Array.isArray(normal.message.content) ? assistantMessages(normal.message.content, at, idBase) : []
   }
+  if (record.isMeta || record.isCompactSummary || record.isSidechain) return []
+  // Claude — 에이전트가 일하는 중에 보낸 내 말은 user 줄이 아니라 attachment(queued_command)로 남는다(같은 글의 user 줄은 따로 없다).
+  // 사람이 보낸 것만(origin.kind human) — 같은 모양의 백그라운드 작업 알림(task-notification) · 다른 에이전트 글(peer)은 창에 안 보이는 줄이라 뺀다
+  if (record.type === 'attachment') {
+    const queued = record.attachment
+    if (!isLoose(queued) || queued.type !== 'queued_command' || !isLoose(queued.origin) || queued.origin.kind !== 'human') return []
+    return claudeUserMessage(queued.prompt, at, `${idBase}.0`, pictures)
+  }
   // Claude — 대화 줄(user · assistant)만. 메타 · 압축 요약 · 도구 결과는 뺀다
   if (record.type !== 'user' && record.type !== 'assistant') return []
-  if (record.isMeta || record.isCompactSummary || record.isSidechain) return []
   const content = isLoose(record.message) ? record.message.content : undefined
   if (record.type === 'assistant') return Array.isArray(content) ? assistantMessages(content, at, idBase) : []
-  let raw: string | null = null
-  let images = 0
-  if (typeof content === 'string') raw = content
-  else if (Array.isArray(content)) {
-    // 그림을 붙인 글은 [text, image] 블록 — 그림 바이트는 보내지 않고 글 끝에 장 수만. tool_result 만 있는 줄은 글이 없어 빠진다
-    const texts = content.filter((block): block is Loose => isLoose(block) && block.type === 'text' && typeof block.text === 'string').map((block) => block.text as string)
-    images = content.filter((block) => isLoose(block) && block.type === 'image').length
-    raw = texts.length ? texts.join('\n') : null
+  return claudeUserMessage(content, at, `${idBase}.0`, pictures)
+}
+
+// 긴 변을 CHAT_PHOTO_EDGE 에 맞춘 크기(작은 사진은 그대로 — 키우지 않는다)
+export function fitPhoto(width: number, height: number, edge = CHAT_PHOTO_EDGE): { width: number; height: number } {
+  const scale = Math.min(1, edge / Math.max(width, height, 1))
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+}
+
+// 내 말의 사진을 줄여 photos 로 싣는다 — 새 말풍선부터 합계 상한(budget)까지 · 말풍선 하나에 CHAT_PHOTO_PER_MESSAGE 장.
+// 상한을 넘은 옛 말풍선 · 못 읽은 사진은 photos 가 images 보다 적다(폰이 남은 장 수를 글로 보인다) · 줄여 보는 것은 모두 CHAT_PHOTO_TRIES 장까지
+export function withChatPhotos(messages: ChatMessage[], pictures: ChatPictures, thumb: PhotoThumb, budget = CHAT_PHOTO_BUDGET_CHARS): ChatMessage[] {
+  const photosById = new Map<string, ChatPhoto[]>()
+  let room = budget
+  let tries = 0
+  for (let index = messages.length - 1; index >= 0 && room > 0 && tries < CHAT_PHOTO_TRIES; index -= 1) {
+    const message = messages[index]
+    const sources = message && message.images ? pictures.get(message.id) : undefined
+    if (!message || !sources) continue
+    const photos: ChatPhoto[] = []
+    for (const source of sources.slice(0, CHAT_PHOTO_PER_MESSAGE)) {
+      if (source.data.length > CHAT_PICTURE_MAX_CHARS) continue
+      if (tries >= CHAT_PHOTO_TRIES) break
+      tries += 1
+      let small: ReturnType<PhotoThumb> = null
+      try {
+        small = thumb(Buffer.from(source.data, 'base64'))
+      } catch {
+        small = null
+      }
+      if (!small) continue
+      const data = small.jpeg.toString('base64')
+      if (!data || data.length > CHAT_PHOTO_MAX_CHARS || data.length > room) continue
+      room -= data.length
+      photos.push({ type: 'jpeg', width: small.width, height: small.height, data })
+    }
+    if (photos.length) photosById.set(message.id, photos)
   }
-  const text = raw === null ? null : userText(raw)
-  // 글이 시스템 글이라 빠졌으면 그림도 같이 뺀다 · 글 없이 그림만이면 표시만
-  if (raw !== null && text === null) return []
-  if (!text && !images) return []
-  const body = text ? clip(text) : { text: '' }
-  const mark = images ? `🖼 그림 ${images}장` : ''
-  return [{ id: `${idBase}.0`, role: 'user', ...body, text: [body.text, mark].filter(Boolean).join('\n\n'), at }]
+  return messages.map((message) => {
+    const photos = photosById.get(message.id)
+    return photos ? { ...message, photos } : message
+  })
 }
 
 // 기록 조각(바이트) → 메시지. start 는 조각의 파일 안 바이트 위치 · 끝의 덜 쓴 줄은 rest 로 돌려준다(다음 조각 앞에 붙인다).
-// skipFirst — 파일 중간부터 읽었으면 첫 줄은 잘린 줄이라 버린다
-export function chatMessagesFromChunk(chunk: Buffer, start: number, skipFirst = false): { messages: ChatMessage[]; rest: Buffer } {
+// skipFirst — 파일 중간부터 읽었으면 첫 줄은 잘린 줄이라 버린다 · pictures — chatMessagesFromRecord 와 같다
+export function chatMessagesFromChunk(chunk: Buffer, start: number, skipFirst = false, pictures?: ChatPictures): { messages: ChatMessage[]; rest: Buffer } {
   const messages: ChatMessage[] = []
   let lineStart = 0
   if (skipFirst) {
@@ -109,7 +212,7 @@ export function chatMessagesFromChunk(chunk: Buffer, start: number, skipFirst = 
       } catch {
         record = null
       }
-      messages.push(...chatMessagesFromRecord(record, String(start + lineStart)))
+      messages.push(...chatMessagesFromRecord(record, String(start + lineStart), pictures))
     }
     lineStart = newline + 1
   }

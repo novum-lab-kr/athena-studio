@@ -315,5 +315,7 @@
   "Fix PR · merge setting changes leaving no trace — recorded in the event log": "PR · マージ設定が痕跡なく変わるのを修正 — イベント記録に残す",
   "Fix successful pack commands missing from pack.log — command, pack, exit code, duration": "成功したパックコマンドが pack.log に残らないのを修正 — コマンド · パック · 終了コード · 時間",
   "Fix pack.log growing without limit — moved to pack.log.1 past 5 MB": "pack.log が際限なく大きくなるのを修正 — 5MB を超えると pack.log.1 へ移す",
-  "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line": "サーバー監視通知を追加 — status.json の異常を Mac 通知と Athena ペイン 1 行で"
+  "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line": "サーバー監視通知を追加 — status.json の異常を Mac 通知と Athena ペイン 1 行で",
+  "Add phone chat photo thumbnails — photos attached to your messages sent as small images": "スマホのチャットの写真サムネイルを追加 — 自分のメッセージの添付写真を縮小して送信",
+  "Fix phone chat missing messages sent while the agent is working": "エージェントの作業中に送ったメッセージがスマホのチャットに表示されない問題を修正"
 }
