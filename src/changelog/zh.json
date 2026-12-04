@@ -319,5 +319,6 @@
   "Add phone chat photo thumbnails — photos attached to your messages sent as small images": "新增手机聊天照片缩略图 — 缩小发送自己消息中附带的照片",
   "Fix phone chat missing messages sent while the agent is working": "修复智能体工作期间发送的消息未显示在手机聊天中的问题",
   "Fix PRs left out of auto review — plan Status written as in-progress": "修复 PR 未进入自动审查 — 计划书 Status 写成 in-progress 时",
-  "Fix unreadable board popups in terminal light mode — white background behind light text": "修复终端浅色模式下看板弹窗文字看不清 — 白底配浅色文字"
+  "Fix unreadable board popups in terminal light mode — white background behind light text": "修复终端浅色模式下看板弹窗文字看不清 — 白底配浅色文字",
+  "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "修复看板终端模式下提示被遮挡、按钮文字看不清 — 黄底白字"
 }

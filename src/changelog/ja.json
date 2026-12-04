@@ -319,5 +319,6 @@
   "Add phone chat photo thumbnails — photos attached to your messages sent as small images": "スマホのチャットの写真サムネイルを追加 — 自分のメッセージの添付写真を縮小して送信",
   "Fix phone chat missing messages sent while the agent is working": "エージェントの作業中に送ったメッセージがスマホのチャットに表示されない問題を修正",
   "Fix PRs left out of auto review — plan Status written as in-progress": "PR が自動レビューから漏れる問題を修正 — 計画書 Status が in-progress のとき",
-  "Fix unreadable board popups in terminal light mode — white background behind light text": "ターミナルのライトモードでボードのポップアップ文字が読めない問題を修正 — 白背景に明るい文字"
+  "Fix unreadable board popups in terminal light mode — white background behind light text": "ターミナルのライトモードでボードのポップアップ文字が読めない問題を修正 — 白背景に明るい文字",
+  "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "ボードのターミナルモードで通知が隠れ、ボタン文字が読めない問題を修正 — 黄色背景に白文字"
 }
