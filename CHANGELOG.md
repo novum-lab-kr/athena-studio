@@ -50,6 +50,7 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### Fixed
 - Fix phone chat missing messages sent while the agent is working
 - Fix PRs left out of auto review — plan Status written as in-progress
+- Fix unreadable board popups in terminal light mode — white background behind light text
 
 ## 0.79 (v0.79.0 – · Dec 2, 2026)
 

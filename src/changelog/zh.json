@@ -318,5 +318,6 @@
   "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line": "新增服务器监控通知 — 将 status.json 异常发送为 Mac 通知和 Athena 窗格一行",
   "Add phone chat photo thumbnails — photos attached to your messages sent as small images": "新增手机聊天照片缩略图 — 缩小发送自己消息中附带的照片",
   "Fix phone chat missing messages sent while the agent is working": "修复智能体工作期间发送的消息未显示在手机聊天中的问题",
-  "Fix PRs left out of auto review — plan Status written as in-progress": "修复 PR 未进入自动审查 — 计划书 Status 写成 in-progress 时"
+  "Fix PRs left out of auto review — plan Status written as in-progress": "修复 PR 未进入自动审查 — 计划书 Status 写成 in-progress 时",
+  "Fix unreadable board popups in terminal light mode — white background behind light text": "修复终端浅色模式下看板弹窗文字看不清 — 白底配浅色文字"
 }

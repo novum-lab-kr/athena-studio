@@ -597,12 +597,16 @@
       --prompt: 'PS C:\\Users\\athena\\board> '; --cursor-x: 26ch; --dir: '    Directory: C:\\repos\\'; --title: 'Windows PowerShell - ';
       --bg: transparent; --text: var(--fg); --muted: var(--dim); --line: var(--c8); --accent: var(--c11); --ok: var(--c10); --warn: var(--c11); --bad: var(--c9); --cyan: var(--c14); --idle: var(--dim);
       --inv-bg: var(--sel-bg); --inv-text: var(--sel-fg);
+      /* 팝업 · 달력 바탕(--panel)도 본문과 같은 남색 — 흰색으로 두면 글자(--fg)와 같은 밝기라 안 보인다. 다크는 위 다크 블록 값 그대로 */
+      --panel: var(--term);
       --col-issue: var(--c9); --col-plan: var(--c13); --col-doing: var(--c14); --col-review: var(--c11); --col-done: var(--c10);
     }
     &[data-theme="dark"] {
       --term: #000000; --fg: #c0c0c0; --dim: #808080; --sel-bg: #c0c0c0; --sel-fg: #000000;
       --prompt: 'C:\\Users\\athena\\board>'; --cursor-x: 22ch; --dir: ' Directory of C:\\repos\\'; --title: 'C:\\WINDOWS\\system32\\cmd.exe - ';
     }
+    /* 라이트(남색 팝업) — 팝업 안 브라우저 기본 컨트롤(취소 버튼 · 입력칸)도 어두운 바탕용 글자색으로 */
+    &:not([data-theme="dark"]) :is(dialog, .calendar) { color-scheme: dark; }
 
     /* 창 — 청록 바탕화면 · 회색 테(볼록 · 오목 선) */
     & { background: #008080; min-height: 100%; }
