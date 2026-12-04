@@ -607,6 +607,10 @@
     }
     /* 라이트(남색 팝업) — 팝업 안 브라우저 기본 컨트롤(취소 버튼 · 입력칸)도 어두운 바탕용 글자색으로 */
     &:not([data-theme="dark"]) :is(dialog, .calendar) { color-scheme: dark; }
+    /* 라이트 팝업 주 버튼 — 노란(c11) 바탕 위 흰 글자는 안 읽힌다. 밝은 바탕 위는 검은 글자(터미널 규칙) */
+    &:not([data-theme="dark"]) dialog .btn.primary { color: #000; }
+    /* 알림(토스트) — 아래 상태줄(bottom 20px · 높이 20px · z-index 3)에 가려지지 않게 그 위로. 색은 선택 색 쌍(--bg 는 투명이라 글자색으로 못 쓴다) */
+    .toast { bottom: 48px; z-index: 4; background: var(--sel-bg); color: var(--sel-fg); }
 
     /* 창 — 청록 바탕화면 · 회색 테(볼록 · 오목 선) */
     & { background: #008080; min-height: 100%; }
