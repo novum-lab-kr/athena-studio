@@ -318,5 +318,6 @@
   "Add server watch alerts — status.json issues to a Mac notification and one Athena pane line": "서버 감시 알림 추가 — status.json 이상을 맥 알림과 아테나 pane 한 줄로",
   "Add phone chat photo thumbnails — photos attached to your messages sent as small images": "폰 채팅 사진 미리보기 추가 — 내 말에 붙인 사진을 작게 줄여 전송",
   "Fix phone chat missing messages sent while the agent is working": "에이전트가 일하는 중에 보낸 내 말이 폰 채팅에 빠지던 문제 수정",
-  "Fix PRs left out of auto review — plan Status written as in-progress": "PR 이 자동 리뷰에서 빠지던 것 수정 — 계획서 Status 가 in-progress 일 때"
+  "Fix PRs left out of auto review — plan Status written as in-progress": "PR 이 자동 리뷰에서 빠지던 것 수정 — 계획서 Status 가 in-progress 일 때",
+  "Fix unreadable board popups in terminal light mode — white background behind light text": "터미널 라이트 모드에서 현황판 팝업 글자가 안 보이던 것 수정 — 흰 바탕에 밝은 글자"
 }
