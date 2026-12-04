@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add phone chat photo thumbnails — photos attached to your messages sent as small images
 
+### Improved
+- Improve board terminal popups — DOS-style dialog boxes inside the terminal area
+
 ### Fixed
 - Fix phone chat missing messages sent while the agent is working
 - Fix PRs left out of auto review — plan Status written as in-progress

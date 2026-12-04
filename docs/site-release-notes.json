@@ -8,6 +8,13 @@
       "zh": "新增手机聊天照片缩略图 — 缩小发送自己消息中附带的照片"
     },
     {
+      "tag": "improved",
+      "en": "Improve board terminal popups — DOS-style dialog boxes inside the terminal area",
+      "ko": "현황판 터미널 모드 팝업 개선 — 터미널 칸 안에 뜨는 DOS 식 대화상자",
+      "ja": "ボードのターミナルモードのポップアップを改善 — ターミナル領域内に開く DOS 風ダイアログ",
+      "zh": "改进看板终端模式弹窗 — 在终端区域内打开的 DOS 风格对话框"
+    },
+    {
       "tag": "fixed",
       "en": "Fix PRs left out of auto review — plan Status written as in-progress",
       "ko": "PR 이 자동 리뷰에서 빠지던 것 수정 — 계획서 Status 가 in-progress 일 때",
