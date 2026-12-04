@@ -320,5 +320,6 @@
   "Fix phone chat missing messages sent while the agent is working": "에이전트가 일하는 중에 보낸 내 말이 폰 채팅에 빠지던 문제 수정",
   "Fix PRs left out of auto review — plan Status written as in-progress": "PR 이 자동 리뷰에서 빠지던 것 수정 — 계획서 Status 가 in-progress 일 때",
   "Fix unreadable board popups in terminal light mode — white background behind light text": "터미널 라이트 모드에서 현황판 팝업 글자가 안 보이던 것 수정 — 흰 바탕에 밝은 글자",
-  "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "현황판 터미널 모드 알림 가림 · 버튼 글자 안 보임 수정 — 노란 바탕 흰 글자"
+  "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "현황판 터미널 모드 알림 가림 · 버튼 글자 안 보임 수정 — 노란 바탕 흰 글자",
+  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "현황판 터미널 모드 팝업 개선 — 터미널 칸 안에 뜨는 DOS 식 대화상자"
 }

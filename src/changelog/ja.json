@@ -320,5 +320,6 @@
   "Fix phone chat missing messages sent while the agent is working": "エージェントの作業中に送ったメッセージがスマホのチャットに表示されない問題を修正",
   "Fix PRs left out of auto review — plan Status written as in-progress": "PR が自動レビューから漏れる問題を修正 — 計画書 Status が in-progress のとき",
   "Fix unreadable board popups in terminal light mode — white background behind light text": "ターミナルのライトモードでボードのポップアップ文字が読めない問題を修正 — 白背景に明るい文字",
-  "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "ボードのターミナルモードで通知が隠れ、ボタン文字が読めない問題を修正 — 黄色背景に白文字"
+  "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "ボードのターミナルモードで通知が隠れ、ボタン文字が読めない問題を修正 — 黄色背景に白文字",
+  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "ボードのターミナルモードのポップアップを改善 — ターミナル領域内に開く DOS 風ダイアログ"
 }

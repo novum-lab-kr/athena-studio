@@ -605,10 +605,55 @@
       --term: #000000; --fg: #c0c0c0; --dim: #808080; --sel-bg: #c0c0c0; --sel-fg: #000000;
       --prompt: 'C:\\Users\\athena\\board>'; --cursor-x: 22ch; --dir: ' Directory of C:\\repos\\'; --title: 'C:\\WINDOWS\\system32\\cmd.exe - ';
     }
-    /* 라이트(남색 팝업) — 팝업 안 브라우저 기본 컨트롤(취소 버튼 · 입력칸)도 어두운 바탕용 글자색으로 */
-    &:not([data-theme="dark"]) :is(dialog, .calendar) { color-scheme: dark; }
-    /* 라이트 팝업 주 버튼 — 노란(c11) 바탕 위 흰 글자는 안 읽힌다. 밝은 바탕 위는 검은 글자(터미널 규칙) */
-    &:not([data-theme="dark"]) dialog .btn.primary { color: #000; }
+    /* 팝업(이슈 상세 · 질문 · 확인 · 메모리 안내) · 달력 — DOS 대화상자: 회색 바탕 · 흰 겹선 테 · 제목은 테두리 가운데 ·
+       [×] 은 테두리 왼쪽 · 검은 그림자 · [ 취소 ] [ 확인 ] 글자 버튼(초록 · 그림자). 라이트 · 다크 같은 모양 */
+    :is(dialog, .calendar) {
+      --dlg-bg: var(--c7); --dlg-sel-bg: #000080; --dlg-sel-fg: var(--c15);
+      /* 회색 바탕 위 글자색 — 본문 변수를 팝업 안에서만 어둡게 */
+      --text: #000; --fg: #000; --muted: #404040; --dim: #404040; --accent: #000080; --bright: #000; --ok: #006000; --bad: #a00000; --warn: #6a4a00; --cyan: #005f87; --line: #808080;
+      --col-issue: #a00000; --col-plan: #600080; --col-doing: #005f87; --col-review: #6a4a00; --col-done: #006000;
+      color-scheme: light; background: var(--dlg-bg); color: #000; font: 14px/20px "D2Coding", "JetBrainsMono Nerd Font Mono", monospace;
+      border: 3px double var(--c15); outline: 1ch solid var(--dlg-bg); outline-offset: 0;
+    }
+    /* 터미널 칸(위 제목줄 · 메뉴줄 66px ~ 아래 상태줄 43px) 안 가운데에 앉힌다 — 위 3줄 · 아래 4줄(그림자 포함) 비우고 넘치는 본문은 창 안에서 스크롤 */
+    dialog {
+      --dlg-top: calc(66px + 60px); --dlg-bottom: calc(43px + 80px);
+      inset-block: var(--dlg-top) var(--dlg-bottom); max-width: calc(100vw - 46px - 8ch);
+    }
+    /* #detail 은 기본 규칙(#detail max-height)이 id 라 같이 적어야 이긴다 */
+    dialog, #detail { max-height: min(calc(100dvh - var(--dlg-top) - var(--dlg-bottom)), 640px); }
+    dialog[open] { overflow: visible; padding: 20px 2ch 16px; box-shadow: 3ch calc(20px + 1ch) 0 0 rgba(0, 0, 0, .75) !important; }
+    dialog::backdrop { background: none; }
+    :is(#detail, .tc-guide)[open] { display: flex; flex-direction: column; }
+    :is(#detail, .tc-guide) > :not(.body) { flex: none; }
+    :is(#detail, .tc-guide) .body { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+    dialog .body::-webkit-scrollbar { width: 1ch; }
+    dialog .body::-webkit-scrollbar-track { background: repeating-conic-gradient(#808080 0 25%, var(--c7) 0 50%) 0 0 / 2px 2px; }
+    dialog .body::-webkit-scrollbar-thumb { background: #000080; }
+    dialog h3 {
+      position: absolute; top: -12px; left: 50%; transform: translateX(-50%); margin: 0; padding: 0 1ch !important;
+      font-size: 14px; line-height: 20px; font-weight: 700; background: var(--dlg-bg); color: #000;
+      white-space: nowrap; max-width: calc(100% - 10ch); overflow: hidden; text-overflow: ellipsis;
+    }
+    .dialog-x {
+      top: -12px; left: 1ch; right: auto; display: block; white-space: nowrap; width: auto; height: 20px; padding: 0 2px;
+      font: 700 14px/20px "D2Coding", monospace; background: var(--dlg-bg); color: #000;
+    }
+    .dialog-x::before { content: '['; } .dialog-x::after { content: ']'; }
+    .dialog-x:hover { background: var(--dlg-sel-bg); color: var(--dlg-sel-fg); }
+    dialog .row { gap: 2ch; margin-top: 20px; justify-content: center; }
+    dialog .btn, dialog .btn.primary {
+      font: 14px/20px "D2Coding", monospace; padding: 0 1ch; border: 0; white-space: pre;
+      background: #008000; color: #000; box-shadow: 1ch 6px 0 -2px #000 !important;
+    }
+    dialog .btn::before { content: '[ '; } dialog .btn::after { content: ' ]'; }
+    dialog .btn.primary { color: var(--c15); }
+    dialog .btn:hover, dialog .btn:focus-visible { background: #00a800; color: var(--c15); outline: none; }
+    dialog textarea { border-radius: 0; border: 0; font: inherit; background: #000080; color: var(--c15); caret-color: var(--c15); }
+    #detail .part { border-top: 1px solid #808080; }
+    #detail code, #detail pre { background: #a8a8a8; }
+    .calendar { box-shadow: 2ch 20px 0 0 rgba(0, 0, 0, .75) !important; }
+    .calendar button:hover, .calendar button.picked { background: #000080; color: var(--c15); }
     /* 알림(토스트) — 아래 상태줄(bottom 20px · 높이 20px · z-index 3)에 가려지지 않게 그 위로. 색은 선택 색 쌍(--bg 는 투명이라 글자색으로 못 쓴다) */
     .toast { bottom: 48px; z-index: 4; background: var(--sel-bg); color: var(--sel-fg); }
 
