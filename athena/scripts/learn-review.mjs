@@ -35,6 +35,7 @@ import { logEvent } from './lib/events.mjs'
 import { askJev, jevEnabled, logJev } from './lib/jev.mjs'
 import { selfIssueRepo } from './lib/athena-bug-issue.mjs'
 import { maskSecrets } from './lib/mask.mjs'
+import { FORMAL_PLAN, planJudgment } from './lib/judgment.mjs'
 import { modelArgs, modelOf } from './lib/models.mjs'
 import { claudeLimited, claudeTokens, codexReviewArgs, codexTokens, reviewToolState } from './lib/review-cli.mjs'
 import { readMainTool } from './lib/main-tool.mjs'
@@ -560,6 +561,68 @@ ${item.kind === 'skill' ? `\n## 절차\n- (검토자가 본 반복 절차 — �
   return `${dryRun ? '(예정) ' : ''}새 이슈 → issues/${file}`
 }
 
+// ── 판단 재료 "결정 기록" 후보 — 끝난 정식 계획서의 확정 결정(검토자 없이 결정적으로) ─────────────
+// 이유가 있는 결정만 후보로 — 이유가 빈 결정은 지어 넣지 않는다(docs/setup.md 5단계 · 사용자가 답하면 그때 채운다).
+// 영역을 하나로 못 가르거나 그 영역에 judgment.md 가 없으면 건너뛴다. 공책에는 쓰지 않는다 — [학습] 탭 [넣기] 해야 들어간다
+const judgmentSeen = (hash, notebook, planFile, id) => {
+  const tag = `-learn-judgment-${hash}`
+  const issuesDir = join(ROOT, 'issues')
+  const learnedDir = join(ROOT, 'docs/knowledge/learned')
+  if (existsSync(issuesDir) && readdirSync(issuesDir).some((file) => file.includes(tag))) return true
+  if (existsSync(learnedDir) && readdirSync(learnedDir).some((file) => file.includes(tag))) return true
+  // 사람이 손으로 옮긴 줄 — 같은 계획서 · 결정 id 를 근거로 든 줄이 이미 있다
+  return readFileSync(notebook, 'utf8').includes(`근거: ${planFile}${id ? ` ${id}` : ''} ·`)
+}
+export const proposeJudgment = (planFile, planPath, dryRun) => {
+  if (!FORMAL_PLAN.test(planFile)) return []
+  const found = planJudgment(planFile, planPath, planPath.replace(/\.md$/, '.html'), config)
+  if (!found) return []
+  if (found.area === '확인 필요') return [`건너뜀 — 결정 기록: 영역을 하나로 못 가름(후보 ${found.candidates.join(' · ') || '없음'})`]
+  const target = `docs/knowledge/${found.area}/judgment.md`
+  const notebook = join(ROOT, target)
+  if (!existsSync(notebook)) return [`건너뜀 — 결정 기록: ${target} 없음`]
+  const out = []
+  for (const item of found.lines) {
+    if (!item.reason) continue
+    const hash = createHash('sha1').update(`${planFile}\n${item.id}\n${item.line}`).digest('hex').slice(0, 6)
+    if (judgmentSeen(hash, notebook, planFile, item.id)) continue
+    const { masked: line } = maskSecrets(item.line.replace(/^- /, ''))
+    const title = clip((line.match(/^\*\*(.+?)\*\*/) ?? [])[1] ?? line, 70)
+    const file = `${today.replace(/-/g, '')}-${slug(found.area)}-learn-judgment-${hash}.md`
+    const body = `---
+title: 결정 기록 — ${title.replace(/\n/g, ' ')}
+status: open
+repo: ${selfIssueRepo(config)}
+agent:
+kind: knowledge
+severity: low
+signal: done
+source: ${planFile} (끝난 정식 계획서의 확정 결정)
+basis: plan
+target: ${target}#결정 기록
+plan:
+fix:
+reason:
+---
+
+## 무엇을 배웠나
+${planFile} 에서 사용자가 확정한 결정이다(${item.id || 'id 없음'}).
+
+## 왜 중요한가
+다음 작업이 이 결정과 어긋나면 담당 에이전트가 고치기 전에 먼저 말한다(프로필 "먼저 말하기").
+
+## 공책에 넣을 문장
+${line}
+
+## 어디서 배웠나
+- ${planFile} — 결정 콘솔 확정값(${item.id || 'id 없음'})
+`
+    if (!dryRun) writeFileSync(join(ROOT, 'issues', file), body)
+    out.push(`${dryRun ? '(예정) ' : ''}결정 기록 후보 → issues/${file}`)
+  }
+  return out
+}
+
 // ── 한 계획서 검토 ──────────────────────────────────────────────────────
 const reviewPlan = async (planArg, { head = '', dryRun = false, force = false } = {}) => {
   let planPath = resolve(ROOT, planArg)
@@ -580,6 +643,8 @@ const reviewPlan = async (planArg, { head = '', dryRun = false, force = false } 
     return
   }
   console.log(`📚 ${planFile}${mark ? ` ${mark}` : ''}`)
+  // 결정 기록 후보는 대화 · PR 과 무관하게 — 확정 결정은 계획서에 있다
+  for (const line of proposeJudgment(planFile, planPath, dryRun)) console.log(`  ${line}`)
   const transcripts = await findTranscripts(planFile)
   // 대화가 없어도 머지된 PR 이 있으면 계획서·PR 로 배운다. 둘 다 없으면 건너뛴다
   if (!transcripts.length && !planPullRequests(planText).length) {

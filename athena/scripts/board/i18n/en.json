@@ -331,6 +331,7 @@
   "memory.updated": "Edited {date}",
   "memory.empty": "No saved memories",
   "learn.basis.code": "Basis: code",
+  "learn.basis.plan": "Basis: plan decision",
   "learn.basis.run": "Basis: run result",
   "learn.basis.user-said": "Basis: user said",
   "learn.signal.done": "Completion report",

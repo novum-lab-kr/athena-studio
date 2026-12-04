@@ -1,4 +1,5 @@
 {
+  "Add judgment notes for repo agents — decisions, risks and known debts read before every task": "레포 에이전트 판단 재료 추가 — 작업마다 읽는 결정 · 위험 · 알려진 빚",
   "Add Codex hook trust banner — shown above the Athena area when the body's hooks are off": "Codex 훅 믿음 띠 추가 — 본체 훅이 꺼져 있으면 아테나 영역 위에 표시",
   "Fix logged-out main tool fallback — the other tool runs this time only, remembered tool kept": "기억한 주 도구가 로그아웃일 때 대체 실행 수정 — 다른 도구는 이번만 · 기억은 유지",
   "Improve phone chat view tool lines — Task, AskUserQuestion and WebFetch summaries, image count": "폰 채팅 도구 줄 개선 — Task · AskUserQuestion · WebFetch 요약 · 그림 장 수",

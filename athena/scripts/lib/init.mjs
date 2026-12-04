@@ -1,7 +1,7 @@
 // athena init · scaffold — 새 회사 첫 실행(/setup)의 기계적인 부분. 판단이 필요한 내용 채우기는 /setup 스킬(Claude)이 한다.
 //   scanRepos   reposRoot 아래(기본 3단계 깊이) git 레포를 훑어 이름·기준 브랜치·작업 base·종류(single·monorepo·packages)·층(fe·be)·언어·앱을 추정(읽기 전용, fetch 없음)
 //   initPack    고른 레포로 빈 팩(pack.json · ROUTING.md · 폴더)과 athena.config.json 을 만든다
-//   scaffold    pack.json 의 레포마다 에이전트 프로필 · 지식 뼈대(rules·structure·gotchas) · 검증 스크립트를 템플릿으로 만든다(있는 파일은 건드리지 않는다)
+//   scaffold    pack.json 의 레포마다 에이전트 프로필 · 지식 뼈대(rules·structure·gotchas·judgment) · 검증 스크립트를 템플릿으로 만든다(있는 파일은 건드리지 않는다)
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -403,6 +403,7 @@ export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
       writeIfMissing(join(packDir, 'knowledge', target.knowledge, 'rules.md'), fill(read('rules.md'), values), made)
       writeIfMissing(join(packDir, 'knowledge', target.knowledge, 'structure.md'), fill(read('structure.md'), values), made)
       writeIfMissing(join(packDir, 'knowledge', target.knowledge, 'gotchas.md'), fill(read('gotchas.md'), values), made)
+      writeIfMissing(join(packDir, 'knowledge', target.knowledge, 'judgment.md'), fill(read('judgment.md'), values), made)
     }
     const verify = join(packDir, 'verify', `${repo.name}.sh`)
     const before = made.length

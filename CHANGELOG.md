@@ -42,6 +42,11 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.81 (v0.81.0 – · Dec 4, 2026)
+
+### New
+- Add judgment notes for repo agents — decisions, risks and known debts read before every task
+
 ## 0.80 (v0.80.0 – · Dec 2, 2026)
 
 ### New

@@ -101,7 +101,7 @@ const uncommitted = () => {
     // docs/knowledge 안의 레포 공책·learned 는 팩 링크일 수 있다 — 코어와 팩 레포를 각각 본다
     const dirs = ['docs/knowledge', ...readdirSync(join(ROOT, 'docs/knowledge')).map((name) => `docs/knowledge/${name}`).filter((path) => lstatSync(join(ROOT, path)).isSymbolicLink())]
     const lines = gitEach(ROOT, dirs, ['status', '--porcelain', '-uall', '--', '{paths}']).flatMap((repo) => repo.out.split('\n'))
-    return lines.filter((line) => /(^|\/)(learned\/|[^ ]*gotchas(\.md|\/[^/]+\.md))/.test(line)).length
+    return lines.filter((line) => /(^|\/)(learned\/|[^ ]*gotchas(\.md|\/[^/]+\.md)|judgment\.md)/.test(line)).length
   } catch {
     return 0
   }
@@ -133,17 +133,19 @@ const inside = (rel, dir) => {
   const path = normalize(join(ROOT, rel))
   return path.startsWith(join(ROOT, dir) + sep) && existsSync(path) ? path : null
 }
-// 공책은 이미 있는 docs/knowledge/<영역>/gotchas.md(+ 나뉜 화면 파일 gotchas/<폴더>.md) 만 — learned/ 기록·규칙 문서·없는 폴더에 쓰지 않는다
+// 공책은 이미 있는 docs/knowledge/<영역>/gotchas.md(+ 나뉜 화면 파일 gotchas/<폴더>.md) · 판단 재료 judgment.md 만 — learned/ 기록·규칙 문서·없는 폴더에 쓰지 않는다
 const notebookPath = (target) => {
   // 이름 변경(2026-10) 전 학습 후보는 옛 폴더(knowledge 의 hermes)를 가리킨다
   const file = (target || '').split('#')[0].replace(/^docs\/knowledge\/hermes\//, 'docs/knowledge/athena/')
-  if (!/^docs\/knowledge\/[\w.-]+(?:\/[\w.-]+)*\/gotchas(?:\.md|\/[\w.-]+\.md)$/.test(file) || file.includes('..') || file.startsWith('docs/knowledge/learned/')) return null
+  if (!/^docs\/knowledge\/[\w.-]+(?:\/[\w.-]+)*\/(?:gotchas(?:\.md|\/[\w.-]+\.md)|judgment\.md)$/.test(file) || file.includes('..') || file.startsWith('docs/knowledge/learned/')) return null
   const path = join(ROOT, file)
   return existsSync(path) ? path : null
 }
 // 공책 묶음 — 공통 gotchas.md 와 화면 파일들. 줄이 화면 파일로 옮겨져도 표시(learn:id)로 찾는다
 const mainOf = (path) => (basename(dirname(path)) === 'gotchas' ? join(dirname(dirname(path)), 'gotchas.md') : path)
+const isJudgment = (path) => basename(path) === 'judgment.md'
 const familyOf = (path) => {
+  if (isJudgment(path)) return existsSync(path) ? [path] : []  // 판단 재료는 나뉘지 않는다
   const main = mainOf(path)
   const splitDir = join(dirname(main), 'gotchas')
   return [main, ...(existsSync(splitDir) ? readdirSync(splitDir).filter((file) => file.endsWith('.md')).map((file) => join(splitDir, file)) : [])].filter((file) => existsSync(file))
@@ -174,6 +176,20 @@ const findStrengthen = (path, strengthen) => {
   }
   return null
 }
+// 판단 재료(judgment.md)는 "결정 기록" 절 끝(다음 ## 앞)에 넣는다 — 절이 없으면 맨 끝에 절을 만든다
+const JUDGMENT_SECTION = '## 결정 기록'
+const intoSection = (text, heading, line) => {
+  const rows = text.split('\n')
+  const start = rows.findIndex((row) => row.trim() === heading)
+  if (start < 0) return `${text.trimEnd()}\n\n${heading}\n${line}\n`
+  let end = rows.findIndex((row, index) => index > start && /^## /.test(row))
+  if (end < 0) end = rows.length
+  // 절 끝의 빈 줄 앞에 넣는다
+  let at = end
+  while (at > start + 1 && !rows[at - 1].trim()) at -= 1
+  rows.splice(at, 0, line)
+  return rows.join('\n')
+}
 const insertLine = (path, id, rule, found) => {
   let text = readFileSync(path, 'utf8')
   const line = `- ${oneLine(rule)} ${marker(id)}`
@@ -182,6 +198,10 @@ const insertLine = (path, id, rule, found) => {
     rows[found.index] = `- ${screenTag(found.row)}${oneLine(rule).replace(/^\[화면 [^\]]+\] /, '')} ${marker(id)}`
     writeFileSync(found.file, rows.join('\n'))
     return found.row
+  }
+  if (isJudgment(path)) {
+    writeFileSync(path, intoSection(text, JUDGMENT_SECTION, line))
+    return ''
   }
   if (!text.includes(`\n${SECTION}\n`)) text = `${text.trimEnd()}\n\n${SECTION}\n\n${SECTION_NOTE}\n`
   text = `${text.trimEnd()}\n${line}\n`

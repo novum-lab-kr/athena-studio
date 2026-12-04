@@ -331,6 +331,7 @@
   "memory.updated": "修改 {date}",
   "memory.empty": "没有保存的记忆",
   "learn.basis.code": "依据: 代码",
+  "learn.basis.plan": "依据: 计划决定",
   "learn.basis.run": "依据: 运行结果",
   "learn.basis.user-said": "依据: 用户的话",
   "learn.signal.done": "完成报告",
