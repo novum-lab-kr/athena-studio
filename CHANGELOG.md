@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add judgment notes for repo agents — decisions, risks and known debts read before every task
 
+### Fixed
+- Fix repo agents skipping risk-map file rules — generated files and past migrations
+
 ## 0.80 (v0.80.0 – · Dec 2, 2026)
 
 ### New
