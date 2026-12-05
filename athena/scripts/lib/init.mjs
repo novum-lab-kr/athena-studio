@@ -372,6 +372,14 @@ const packDocs = (config, packDir, made) => {
   }, null, 2)}\n`, made)
 }
 
+// 레포 하나의 담당 자리 — 에이전트 · 지식 폴더 · 레포 경로(모노레포는 앱마다 · packagesAgent 는 packages 몫)
+const targetsOf = (repo) => (repo.kind === 'monorepo'
+  ? [
+      ...Object.entries(repo.apps ?? {}).map(([app, spec]) => ({ agent: spec.agent, knowledge: `${repo.name}/${app}`, repoPath: `${repo.name}/apps/${app}`, branch: spec.branch, prBase: spec.prBase, verifyCmd: `${repo.name}.sh ${app}`, appScope: `의 apps/${app}` })),
+      ...(repo.packagesAgent ? [{ agent: repo.packagesAgent, knowledge: `${repo.name}/packages`, repoPath: `${repo.name}/packages`, branch: repo.branch, prBase: repo.prBase ?? '', verifyCmd: `${repo.name}.sh <앱>`, appScope: '의 packages/*' }] : []),
+    ]
+  : (repo.agents ?? []).map((agent) => ({ agent, knowledge: repo.name, repoPath: repo.name, branch: repo.branch, prBase: repo.prBase, verifyCmd: `${repo.name}.sh`, appScope: '' })))
+
 // pack.json 의 레포마다 뼈대 — 있는 파일은 그대로(덮지 않는다)
 export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
   const templates = join(athenaRoot, 'docs/templates/pack')
@@ -381,13 +389,7 @@ export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
   const made = []
   for (const repo of config.repos) {
     if (only.length && !only.includes(repo.name)) continue
-    const targets = repo.kind === 'monorepo'
-      ? [
-          ...Object.entries(repo.apps ?? {}).map(([app, spec]) => ({ agent: spec.agent, knowledge: `${repo.name}/${app}`, repoPath: `${repo.name}/apps/${app}`, branch: spec.branch, prBase: spec.prBase, verifyCmd: `${repo.name}.sh ${app}`, appScope: `의 apps/${app}` })),
-          ...(repo.packagesAgent ? [{ agent: repo.packagesAgent, knowledge: `${repo.name}/packages`, repoPath: `${repo.name}/packages`, branch: repo.branch, prBase: repo.prBase ?? '', verifyCmd: `${repo.name}.sh <앱>`, appScope: '의 packages/*' }] : []),
-        ]
-      : (repo.agents ?? []).map((agent) => ({ agent, knowledge: repo.name, repoPath: repo.name, branch: repo.branch, prBase: repo.prBase, verifyCmd: `${repo.name}.sh`, appScope: '' }))
-    for (const target of targets) {
+    for (const target of targetsOf(repo)) {
       const layer = layerOf(repo)
       const values = {
         ...target, repo: repo.name, today, tools,
@@ -412,4 +414,132 @@ export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
   }
   packDocs(config, packDir, made)
   return made
+}
+
+// ── 이미 쓰던 팩에 판단 재료 채우기(athena judgment backfill) ─────────────
+// scaffold 는 있는 파일을 건드리지 않아, 판단 재료(#411 · #412) 전에 만든 팩은 코어를 올려도 프로필 "먼저 말하기" 절과 judgment.md 가 생기지 않는다.
+// 프로필은 "## 먼저 말하기" 가 없을 때만 템플릿 agent.md 의 그 절 · 시작 전 judgment 읽기 줄 · 지식 목록 · 보고 끝 줄을 템플릿과 같은 자리에 더하고,
+// judgment.md 는 없을 때만 템플릿 뼈대를 만든다. 내용 채우기는 하지 않는다(docs/setup.md "판단 재료 채우기 — 이미 쓰던 팩"). write 가 아니면 쓰지 않는다
+const SPEAK_FIRST = '## 먼저 말하기'
+// [시작, 끝) — 제목 줄부터 다음 '## ' 앞까지 · 없으면 null
+/** @param {string[]} lines @param {string} heading @returns {[number, number] | null} */
+const sectionRange = (lines, heading) => {
+  const start = lines.findIndex((line) => line.startsWith(heading))
+  if (start < 0) return null
+  const next = lines.findIndex((line, index) => index > start && line.startsWith('## '))
+  return [start, next < 0 ? lines.length : next]
+}
+const NUMBERED = /^(\d+)\.\s/
+
+// 템플릿 agent.md 에서 더할 조각을 꺼낸다 — 같은 글자를 코드에 따로 두지 않는다
+/** @param {string} template */
+const speakFirstParts = (template) => {
+  const lines = template.split('\n')
+  const speak = sectionRange(lines, SPEAK_FIRST)
+  const before = sectionRange(lines, '## 시작 전')
+  const readLine = before ? lines.slice(before[0], before[1]).find((line) => line.includes('judgment.md')) : undefined
+  const reportLine = lines.find((line) => line.includes('판단 재료:'))
+  if (!speak || !readLine || !reportLine) throw new Error('템플릿 agent.md 에 먼저 말하기 절 · judgment 읽기 줄 · 판단 재료 보고 줄이 없다')
+  const section = lines.slice(speak[0], speak[1])
+  while (section.length && !section[section.length - 1]?.trim()) section.pop()
+  return { section, readBody: readLine.replace(NUMBERED, ''), reportLine }
+}
+
+// 프로필 하나에 조각 더하기 — 더한 것 이름 목록과 새 글. 시작 전 절이 없으면 자리를 몰라 건너뛴다
+/** @param {string} text @param {{ section: string[], readBody: string, reportLine: string }} parts */
+const addSpeakFirst = (text, parts) => {
+  const lines = text.split('\n')
+  /** @type {string[]} */
+  const added = []
+  /** @type {string[]} */
+  const missed = []
+  let before = sectionRange(lines, '## 시작 전')
+  if (!before) return { added, missed: ['"## 시작 전" 절이 없어 넣을 자리를 모른다 — 손으로'], text }
+  // 1 시작 전 목록 — gotchas 줄 뒤(없으면 마지막 번호 줄 뒤)에 다음 번호로, 뒤 번호 줄은 하나씩 민다
+  if (!lines.slice(before[0], before[1]).some((line) => line.includes('judgment.md'))) {
+    const items = []
+    for (let index = before[0] + 1; index < before[1]; index += 1) if (NUMBERED.test(lines[index] ?? '')) items.push(index)
+    const anchor = [...items].reverse().find((index) => lines[index]?.includes('gotchas.md')) ?? items[items.length - 1]
+    if (anchor === undefined) missed.push('시작 전 목록(번호 줄)이 없어 judgment 읽기 줄을 못 넣음 — 손으로')
+    else {
+      const number = Number((lines[anchor] ?? '').match(NUMBERED)?.[1]) + 1
+      for (const index of items) {
+        if (index <= anchor) continue
+        lines[index] = (lines[index] ?? '').replace(NUMBERED, (_, value) => `${Number(value) + 1}. `)
+      }
+      lines.splice(anchor + 1, 0, `${number}. ${parts.readBody}`)
+      added.push('시작 전 judgment.md 읽기')
+    }
+  }
+  // 2 먼저 말하기 절 — 시작 전 절 바로 뒤(템플릿 자리)
+  before = sectionRange(lines, '## 시작 전')
+  if (before) {
+    let end = before[1]
+    while (end > before[0] + 1 && !lines[end - 1]?.trim()) end -= 1
+    const tail = end + parts.section.length + 1
+    lines.splice(end, 0, '', ...parts.section)
+    if (lines[tail]?.trim()) lines.splice(tail, 0, '')
+    added.push('먼저 말하기 절')
+  }
+  // 3 지식 목록 — "지식은 …" 줄의 gotchas.md 뒤에 judgment.md
+  const listAt = lines.findIndex((line) => line.startsWith('지식은 ') && line.includes('`gotchas.md`') && !line.includes('judgment.md'))
+  if (listAt >= 0) {
+    lines[listAt] = (lines[listAt] ?? '').replace('`gotchas.md`', '`gotchas.md` · `judgment.md`')
+    added.push('지식 목록')
+  }
+  // 4 보고 — 첫 문단 끝에 "판단 재료:" 한 줄(BE 계약 변경 문단 앞)
+  if (!lines.some((line) => line.includes('판단 재료:'))) {
+    const report = sectionRange(lines, '## 보고')
+    if (!report) missed.push('"## 보고" 절이 없어 판단 재료 줄을 못 넣음 — 손으로')
+    else {
+      let at = report[0] + 1
+      while (at < report[1] && !lines[at]?.trim()) at += 1
+      while (at < report[1] && lines[at]?.trim()) at += 1
+      lines.splice(at, 0, parts.reportLine)
+      added.push('보고 판단 재료 줄')
+    }
+  }
+  return { added, missed, text: lines.join('\n') }
+}
+
+/**
+ * @param {{ athenaRoot: string, packDir: string, config: { repos: any[] }, write?: boolean }} options
+ * @returns {{ path: string, kind: 'profile' | 'judgment', state: 'add' | 'kept' | 'skip', added: string[], missed: string[] }[]}
+ */
+export const backfillJudgment = ({ athenaRoot, packDir, config, write = false }) => {
+  const templates = join(athenaRoot, 'docs/templates/pack')
+  const agentTemplate = readFileSync(join(templates, 'agent.md'), 'utf8')
+  const judgmentTemplate = readFileSync(join(templates, 'judgment.md'), 'utf8')
+  /** @type {{ path: string, kind: 'profile' | 'judgment', state: 'add' | 'kept' | 'skip', added: string[], missed: string[] }[]} */
+  const results = []
+  const seen = new Set()
+  for (const repo of config.repos) {
+    for (const target of targetsOf(repo)) {
+      const values = { knowledge: target.knowledge, knowledgeLabel: target.knowledge }
+      const profile = join(packDir, 'agents', `${target.agent}.md`)
+      // 프로필 · 지식 폴더는 여러 자리가 같이 쓸 수 있다(에이전트 여럿이 한 레포 · 한 에이전트가 여러 앱) — 한 번만
+      const firstProfile = !seen.has(profile)
+      seen.add(profile)
+      if (!firstProfile) { /* 이미 봤다 */ }
+      else if (!existsSync(profile)) results.push({ path: profile, kind: 'profile', state: 'skip', added: [], missed: ['프로필이 없다 — bin/athena scaffold 가 만든다(먼저 말하기 절 포함)'] })
+      else {
+        const text = readFileSync(profile, 'utf8')
+        if (text.split('\n').some((line) => line.startsWith(SPEAK_FIRST))) results.push({ path: profile, kind: 'profile', state: 'kept', added: [], missed: [] })
+        else {
+          const patched = addSpeakFirst(text, speakFirstParts(fill(agentTemplate, values)))
+          if (write && patched.added.length) writeFileSync(profile, patched.text)
+          results.push({ path: profile, kind: 'profile', state: patched.added.length ? 'add' : 'skip', added: patched.added, missed: patched.missed })
+        }
+      }
+      const judgment = join(packDir, 'knowledge', target.knowledge, 'judgment.md')
+      if (seen.has(judgment)) continue
+      seen.add(judgment)
+      if (existsSync(judgment)) results.push({ path: judgment, kind: 'judgment', state: 'kept', added: [], missed: [] })
+      else {
+        if (write) writeIfMissing(judgment, fill(judgmentTemplate, values), [])
+        results.push({ path: judgment, kind: 'judgment', state: 'add', added: ['뼈대(절 넷)'], missed: [] })
+      }
+    }
+  }
+  return results
 }

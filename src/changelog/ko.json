@@ -1,4 +1,5 @@
 {
+  "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "기존 팩 판단 재료 채우기 명령 추가 — 먼저 말하기 절 · judgment.md 뼈대",
   "Fix repo agents skipping risk-map file rules — generated files and past migrations": "레포 에이전트가 위험 지도의 파일 다루는 법 줄을 놓치던 것 수정 — 생성물 · 지난 마이그레이션",
   "Add judgment notes for repo agents — decisions, risks and known debts read before every task": "레포 에이전트 판단 재료 추가 — 작업마다 읽는 결정 · 위험 · 알려진 빚",
   "Add Codex hook trust banner — shown above the Athena area when the body's hooks are off": "Codex 훅 믿음 띠 추가 — 본체 훅이 꺼져 있으면 아테나 영역 위에 표시",

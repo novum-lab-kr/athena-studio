@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 판단 재료(judgment.md) — 뼈대 만들기 · 결정 기록 초안 도구 · 끝난 정식 계획서의 결정 후보 · [넣기] 자리 · 공책 점검의 낡은 줄.
+# 판단 재료(judgment.md) — 뼈대 만들기 · 이미 쓰던 팩 채우기(judgment backfill) · 결정 기록 초안 도구 · 끝난 정식 계획서의 결정 후보 · [넣기] 자리 · 공책 점검의 낡은 줄.
 # 임시 본체(scripts 사본 · 가짜 계획서 · 가짜 레포)에서만 돈다 — 진짜 본체 · GitHub 를 건드리지 않는다. 몇 초.
 . "$(dirname "$0")/_lib.sh"
 set -euo pipefail
@@ -187,4 +187,93 @@ echo "  ✔ gotchas-check — judgment.md 의 사라진 경로를 낡은 줄로"
 tidy="$(ls issues/*-svc-learn-gotchas-tidy.md)"
 grep -q '판단 재료 `docs/knowledge/svc/judgment.md`' "$tidy" || { echo "  ✖ 정리 후보에 판단 재료 자리가 없음"; cat "$tidy"; exit 1; }
 echo "  ✔ 정리 후보 — 줄 자리를 판단 재료로 표시"
+
+# 이미 쓰던 팩에 판단 재료 채우기(athena judgment backfill) — 판단 재료 전 프로필 · judgment.md 없는 영역 · 이미 있는 것 · 두 번 실행
+BF="$TASK_TMP/backfill"
+mkdir -p "$BF/docs/templates" "$BF/packs/t"
+cp -R "$SRC/scripts" "$BF/scripts"
+cp -R "$SRC/bin" "$BF/bin"
+cp -R "$SRC/docs/templates/pack" "$BF/docs/templates/pack"
+printf '{"pack":"packs/t"}' > "$BF/athena.config.json"
+printf '{"name":"t","repos":[{"name":"svc","kind":"single","branch":"main","agents":["svc-fe"]},{"name":"api","kind":"single","branch":"main","layer":"be","agents":["api-be","api-two"]},{"name":"done","kind":"single","branch":"main","agents":["done-fe"]},{"name":"bare","kind":"single","branch":"main","agents":["bare-fe"]}]}' > "$BF/packs/t/pack.json"
+"$TASK_NODE" --input-type=module - "$BF" <<'JS'
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+const root = process.argv[2]
+const pack = join(root, 'packs/t')
+const check = (name, run) => { run(); console.log(`  ✔ ${name}`) }
+const { backfillJudgment, scaffold } = await import(join(root, 'scripts/lib/init.mjs'))
+const config = JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8'))
+// 새 뼈대(지금 템플릿) — 채운 결과가 이것과 같아야 한다
+scaffold({ athenaRoot: root, packDir: pack, config })
+const fresh = Object.fromEntries(['svc-fe', 'api-be', 'api-two', 'done-fe'].map((agent) => [agent, readFileSync(join(pack, 'agents', `${agent}.md`), 'utf8')]))
+// 판단 재료 전 프로필 — 지금 템플릿에서 #411 · #412 가 더한 것을 뺀 모양(읽기 줄 · 먼저 말하기 절 · 지식 목록 · 보고 줄)
+const old = (text) => text
+  .replace(/\n5\. `docs\/knowledge\/[^`]+\/judgment\.md`[^\n]*/, '')
+  .replace(/\n\n## 먼저 말하기\n[\s\S]*?(?=\n\n## )/, '')
+  .replace(' · `judgment.md`.', '.')
+  .replace(/\n끝에 한 줄 — `판단 재료:[^\n]*/, '')
+for (const agent of ['svc-fe', 'api-be', 'api-two']) writeFileSync(join(pack, 'agents', `${agent}.md`), old(fresh[agent]))
+rmSync(join(pack, 'knowledge/svc/judgment.md'))
+rmSync(join(pack, 'knowledge/api/judgment.md'))
+// 손으로 고친 판단 재료 전 프로필 — 시작 전 끝에 줄 하나 더 · 시작 전 절이 없는 것
+writeFileSync(join(pack, 'agents/done-fe.md'), fresh['done-fe'])
+writeFileSync(join(pack, 'agents/bare-fe.md'), '---\nname: bare-fe\n---\n\n## 보고\n형식.\n')
+const extra = old(fresh['svc-fe']).replace('**전체**\n\n## 그다음은', '**전체**\n5. 앱 층 기준\n6. 화면 기준\n\n## 그다음은')
+assert.notEqual(extra, old(fresh['svc-fe']))
+writeFileSync(join(pack, 'agents/svc-fe.md'), extra)
+const svcBefore = extra
+check('backfill 미리보기 — 아무것도 안 씀 · 더할 곳 · 건너뛸 곳', () => {
+  const results = backfillJudgment({ athenaRoot: root, packDir: pack, config })
+  const by = Object.fromEntries(results.map((item) => [item.path.slice(pack.length + 1), item]))
+  assert.equal(by['agents/svc-fe.md']?.state, 'add')
+  assert.deepEqual(by['agents/api-be.md']?.added, ['시작 전 judgment.md 읽기', '먼저 말하기 절', '지식 목록', '보고 판단 재료 줄'])
+  assert.equal(by['agents/done-fe.md']?.state, 'kept')
+  assert.equal(by['agents/bare-fe.md']?.state, 'skip')
+  assert.match(by['agents/bare-fe.md']?.missed.join() ?? '', /시작 전" 절이 없어/)
+  assert.equal(by['knowledge/svc/judgment.md']?.state, 'add')
+  assert.equal(by['knowledge/api/judgment.md']?.state, 'add')
+  assert.equal(by['knowledge/done/judgment.md']?.state, 'kept')
+  assert.equal(results.filter((item) => item.path.endsWith('knowledge/api/judgment.md')).length, 1)
+  assert.equal(readFileSync(join(pack, 'agents/svc-fe.md'), 'utf8'), svcBefore)
+  assert.ok(!existsSync(join(pack, 'knowledge/svc/judgment.md')))
+})
+check('backfill 쓰기 — 판단 재료 전 프로필이 지금 템플릿과 같아짐(BE 계약 변경 문단 앞에 보고 줄) · 뼈대 · 있는 것은 그대로', () => {
+  writeFileSync(join(pack, 'knowledge/done/judgment.md'), '# 손으로 쓴 것\n')
+  backfillJudgment({ athenaRoot: root, packDir: pack, config, write: true })
+  assert.equal(readFileSync(join(pack, 'agents/api-be.md'), 'utf8'), fresh['api-be'])
+  assert.equal(readFileSync(join(pack, 'agents/api-two.md'), 'utf8'), fresh['api-two'])
+  assert.match(fresh['api-be'], /판단 재료:[^\n]*\n\n\*\*계약 변경\*\*/)
+  // 시작 전 끝에 손으로 더한 줄 — gotchas 뒤에 5 로 들어가고 뒤 번호를 민다
+  const svc = readFileSync(join(pack, 'agents/svc-fe.md'), 'utf8')
+  assert.match(svc, /4\. `docs\/knowledge\/svc\/gotchas\.md` \*\*전체\*\*\n5\. `docs\/knowledge\/svc\/judgment\.md` \*\*전체\*\*[^\n]*\n6\. 앱 층 기준\n7\. 화면 기준\n\n## 먼저 말하기\n/)
+  assert.match(readFileSync(join(pack, 'knowledge/svc/judgment.md'), 'utf8'), /^# svc 판단 재료\n[\s\S]*## 결정 기록[\s\S]*## 위험 지도[\s\S]*## 중요한 것[\s\S]*## 알려진 빚/)
+  assert.equal(readFileSync(join(pack, 'agents/done-fe.md'), 'utf8'), fresh['done-fe'])
+  assert.equal(readFileSync(join(pack, 'knowledge/done/judgment.md'), 'utf8'), '# 손으로 쓴 것\n')
+  assert.equal(readFileSync(join(pack, 'agents/bare-fe.md'), 'utf8'), '---\nname: bare-fe\n---\n\n## 보고\n형식.\n')
+})
+check('backfill 두 번 — 아무것도 안 바뀜', () => {
+  const snapshot = () => execFileSync('find', [pack, '-type', 'f', '-exec', 'shasum', '{}', '+'], { encoding: 'utf8' })
+  const before = snapshot()
+  const results = backfillJudgment({ athenaRoot: root, packDir: pack, config, write: true })
+  assert.equal(snapshot(), before)
+  assert.deepEqual([...new Set(results.map((item) => item.state))].sort(), ['kept', 'skip'])
+})
+check('athena judgment backfill — 기본 미리보기 · --yes 로 씀 · 다음 단계 안내', () => {
+  writeFileSync(join(pack, 'agents/svc-fe.md'), svcBefore)
+  const run = (...extraArgs) => execFileSync(join(root, 'bin/athena'), ['judgment', 'backfill', ...extraArgs], { encoding: 'utf8', env: { ...process.env, ATHENA_DATA_DIR: join(root, 'data') } })
+  const preview = run()
+  assert.match(preview, /미리보기 — 더할 곳 1개/)
+  assert.match(preview, /\+ \(예정\) agents\/svc-fe\.md — /)
+  assert.match(preview, /쓰려면: bin\/athena judgment backfill --yes/)
+  assert.equal(readFileSync(join(pack, 'agents/svc-fe.md'), 'utf8'), svcBefore)
+  const wrote = run('--yes')
+  assert.match(wrote, /\+ agents\/svc-fe\.md — /)
+  assert.match(wrote, /다음: 아테나에게 "판단 재료 채워줘"/)
+  assert.match(readFileSync(join(pack, 'agents/svc-fe.md'), 'utf8'), /\n## 먼저 말하기\n/)
+  assert.match(run('--yes'), /더할 곳 0개 \(모두 이미 있다\)/)
+})
+JS
 echo "✅ 통과"
