@@ -1,4 +1,5 @@
 {
+  "Fix repo agents skipping risk-map file rules — generated files and past migrations": "リポジトリエージェントがリスクマップのファイル扱いの行を見落とす問題を修正 — 生成物 · 過去のマイグレーション",
   "Add judgment notes for repo agents — decisions, risks and known debts read before every task": "リポジトリエージェントの判断材料を追加 — 作業ごとに読む決定 · リスク · 既知の負債",
   "Add Codex hook trust banner — shown above the Athena area when the body's hooks are off": "Codex フック信頼バナーを追加 — 本体のフックがオフならアテナ領域の上に表示",
   "Fix logged-out main tool fallback — the other tool runs this time only, remembered tool kept": "記憶したメインツールがログアウト時の代替起動を修正 — 他のツールは今回のみ・記憶は維持",
