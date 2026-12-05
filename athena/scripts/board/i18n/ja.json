@@ -331,6 +331,7 @@
   "memory.updated": "更新 {date}",
   "memory.empty": "保存されたメモリがありません",
   "learn.basis.code": "根拠: コード",
+  "learn.basis.plan": "根拠: 計画書の決定",
   "learn.basis.run": "根拠: 実行結果",
   "learn.basis.user-said": "根拠: ユーザーの発言",
   "learn.signal.done": "完了報告",

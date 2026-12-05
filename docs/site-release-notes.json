@@ -1,4 +1,13 @@
 {
+  "0.81": [
+    {
+      "tag": "new",
+      "en": "Add judgment notes for repo agents — decisions, risks and known debts read before every task",
+      "ko": "레포 에이전트 판단 재료 추가 — 작업마다 읽는 결정 · 위험 · 알려진 빚",
+      "ja": "リポジトリエージェントの判断材料を追加 — 作業ごとに読む決定 · リスク · 既知の負債",
+      "zh": "新增仓库代理的判断资料 — 每次工作前读取的决定 · 风险 · 已知债务"
+    }
+  ],
   "0.80": [
     {
       "tag": "new",

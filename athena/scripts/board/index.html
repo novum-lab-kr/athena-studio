@@ -2120,7 +2120,7 @@
   };
 
   // ── 학습 탭 — 학습 후보(넣기·고쳐서 넣기·버리기)와 학습한 내용(수정·삭제). 누를 때만 읽는다
-  const BASIS = Object.fromEntries(['code', 'run', 'user-said'].map((basis) => [basis, t(`learn.basis.${basis}`)]));
+  const BASIS = Object.fromEntries(['code', 'run', 'user-said', 'plan'].map((basis) => [basis, t(`learn.basis.${basis}`)]));
   const SIGNAL = Object.fromEntries(['done', 'correction', 'repeat-error', 'review', 'tidy'].map((signal) => [signal, t(`learn.signal.${signal}`)]));
   const areaOf = (item) => {
     if (item.skill) return t('learn.area.skill', { name: item.target.slice(6) });

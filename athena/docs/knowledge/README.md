@@ -4,7 +4,7 @@
 
 에이전트가 참조하는 규칙과 레포 지식. **세 층**으로 나뉘고, 충돌하면 **아래 층이 우선**한다.
 
-> ⚠️ **전체를 미리 읽지 않는다.** 항상 읽는 것은 `AGENTS.md` 5절(작업 규칙), 대상 레포 `rules.md`의 "필수" 절, 대상 레포 `gotchas.md` **전체**다(공통 코드 규칙이 자동 주입되지 않는 도구는 `common/coding.md` 도). 나머지는 작업 유형에 따라 필요한 절만 읽는다 — 기준은 `AGENTS.md` 2.2~2.3.
+> ⚠️ **전체를 미리 읽지 않는다.** 항상 읽는 것은 `AGENTS.md` 5절(작업 규칙), 대상 레포 `rules.md`의 "필수" 절, 대상 레포 `gotchas.md` · `judgment.md` **전체**다(공통 코드 규칙이 자동 주입되지 않는 도구는 `common/coding.md` 도). 나머지는 작업 유형에 따라 필요한 절만 읽는다 — 기준은 `AGENTS.md` 2.2~2.3.
 
 | 층 | 위치 | 내용 | 누가 갱신 |
 |---|---|---|---|
@@ -20,6 +20,7 @@
 | `structure.md` | 디렉토리·라우트·주요 파일 맵 (`/sync`가 사실 부분 갱신) |
 | `patterns.md` | "이런 건 이 파일을 보고 따라라" 대표 예시 경로 모음 — `/setup` 이 초안(실제 경로만) · 없으면 `/sync` 가 채운다. 없거나 그 종류가 없으면 코드에서 같은 종류의 기존 구현을 찾아 따른다 |
 | `gotchas.md` | 알려진 함정·이력. 작업 후 발견한 것을 사람과 아테나가 추가 |
+| `judgment.md` | 판단 재료 1~2쪽 — 결정 기록(결정 · 고른 것 · 이유 · 버린 것) · 위험 지도 · 중요한 것(5줄 안) · 알려진 빚. 줄마다 근거 · 날짜, 근거 없으면 쓰지 않거나 "확인 필요". `/setup` 5단계가 초안(이유 · 중요한 것은 사용자 답으로) · 결정 기록 후보는 정식 계획서가 끝나면 [학습] 탭으로. 요청이 이 줄과 어긋나면 담당 에이전트가 고치기 전에 먼저 묻는다 |
 | `workflows.md` | 반복 작업 절차 체크리스트 (새 화면 추가, 훅 추가 등) — `patterns.md` 와 같이 초안 · 없으면 코드에서 같은 종류를 찾는다 |
 
 검증은 `scripts/verify/<레포>.sh`가 표준이다. 에이전트와 reviewer가 같은 스크립트를 돌려 같은 표 형식으로 보고한다. 실행 전 확인 사항과 결과 해석은 `common/verify.md`.
@@ -28,7 +29,7 @@
 ```
 docs/knowledge/
   common/                       팀 공통 규칙 (coding · git · reporting · verify)
-  <레포>/                       rules · structure · patterns · workflows · gotchas — 팩 knowledge/ 의 링크
+  <레포>/                       rules · structure · patterns · workflows · gotchas · judgment — 팩 knowledge/ 의 링크
   <모노레포>/                    rules.md · common.md · gotchas.md(레포 공통) + <앱>/ · packages/ 마다 같은 4종
   company/                      회사 관례(git · verify · review) — 팩. common/ 과 함께 읽는다
   learned/                      학습 기록 — 팩

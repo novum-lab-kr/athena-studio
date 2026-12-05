@@ -15,6 +15,7 @@
  *     문서와 코드가 어긋난다고 적은 줄(낡·불일치·↔·"라고 하지만" — 그 아래 들여쓴 줄까지) ·
  *     아테나 쪽 파일(athena.config.json · rules.md · scripts/… · issues/… 처럼 아테나에 있는 것) · 별칭(@x/…, @/ 는 떼고 찾는다)
  *     fetch 는 하지 않는다 — /sync 가 막 받아온 origin/<branch> 를 본다(없으면 그 공책은 건너뛴다)
+ *     판단 재료(<영역>/judgment.md — 위험 지도 · 알려진 빚이 코드 경로를 적는다)도 같은 방법으로 낡은 줄만 본다(길이 · 화면 몰림은 세지 않는다).
  *   - 길이: 공통 공책(gotchas.md)이 2만 자를 넘으면 "나눌까요?" (화면 파일 gotchas/<폴더>.md 는 그 화면 작업 때만 읽으므로 세지 않는다)
  *   - 화면 몰림: 공통 공책에서 같은 화면(코드 폴더 — 줄 앞 [화면 <폴더>] 표시나 줄의 경로 app/<x>/… 로 판단) 줄이 5개 이상이면 그 화면만 떼자고
  * 이슈에는 공책 줄·경로·숫자만 적는다(코드 내용은 옮기지 않는다).
@@ -61,7 +62,7 @@ const filesAt = ({ dir, ref }) => {
   return treeCache.get(key)
 }
 
-// ── 공책 목록 — <영역>/gotchas.md (+ 나뉜 화면 파일 <영역>/gotchas/*.md) ──────
+// ── 공책 목록 — <영역>/gotchas.md (+ 나뉜 화면 파일 <영역>/gotchas/*.md · 판단 재료 <영역>/judgment.md) ──────
 const notebooks = []
 const walk = (dir, area = '') => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -71,7 +72,8 @@ const walk = (dir, area = '') => {
     if (existsSync(main)) {
       const splitDir = join(dir, entry.name, 'gotchas')
       const screens = existsSync(splitDir) ? readdirSync(splitDir).filter((file) => file.endsWith('.md')).map((file) => join(splitDir, file)) : []
-      notebooks.push({ area: next, main, screens })
+      const judgment = join(dir, entry.name, 'judgment.md')
+      notebooks.push({ area: next, main, screens, judgments: existsSync(judgment) ? [judgment] : [] })
     }
     walk(join(dir, entry.name), next)
   }
@@ -162,7 +164,7 @@ const check = (notebook) => {
   const files = repo ? filesAt(repo) : null
   const result = { ...notebook, ref: repo?.ref ?? '', skipped: '', stale: [], chars: readFileSync(notebook.main, 'utf8').length, screenCounts: [] }
   if (!files) result.skipped = repo ? `${repo.ref} 를 읽지 못함(fetch 필요)` : '레포를 모름'
-  for (const path of [notebook.main, ...notebook.screens]) {
+  for (const path of [notebook.main, ...notebook.screens, ...notebook.judgments]) {
     let parent = ''
     for (const row of readFileSync(path, 'utf8').split('\n')) {
       if (!isRow(row) || !files) continue
@@ -209,6 +211,11 @@ const issueSlug = (area) => area.replace(/\//g, '-')
 const openTidy = (area) => (existsSync(join(ROOT, 'issues')) ? readdirSync(join(ROOT, 'issues')) : [])
   .filter((file) => file.endsWith(`-${issueSlug(area)}-learn-gotchas-tidy.md`))
   .find((file) => !/^status:\s*(done|wontfix)/m.test(readFileSync(join(ROOT, 'issues', file), 'utf8')))
+// 공통 공책이 아닌 줄의 자리 — 화면 파일 또는 판단 재료
+const fileNote = (file, target) => {
+  if (file === target) return ''
+  return file.endsWith('/judgment.md') ? ` · 판단 재료 \`${file}\`` : ` · 화면 파일 \`${file}\``
+}
 const issueText = (result) => {
   const target = relative(ROOT, result.main)
   const counts = [result.stale.length ? `낡은 줄 ${result.stale.length}` : '', result.split.length ? `나누기 ${result.split.length}` : ''].filter(Boolean).join(' · ')
@@ -240,7 +247,7 @@ ${explain}
 
 ## 왜 중요한가
 에이전트는 작업마다 공책을 읽는다. 틀린 줄은 잘못 이끌고, 공책이 길어지면 정말 중요한 함정이 묻힌다.
-${result.stale.length ? `\n## 낡았을 수 있는 줄\n${result.stale.map((entry) => `- ${bare(entry.line)}\n  - 사라진 경로: ${entry.missing.map((file) => `\`${file}\``).join(', ')}${entry.file !== target ? ` · 화면 파일 \`${entry.file}\`` : ''}`).join('\n')}\n` : ''}${result.split.length ? `\n## 나눌까요\n${result.split.map((entry) => (entry.reason === 'chars' ? `- 공통 공책 ${entry.chars.toLocaleString()}자 — 화면별로 떼기` : `- 화면 \`${entry.folder}\` ${entry.lines}줄 → \`${entry.to}\``)).join('\n')}\n- [아테나에게 맡기기]를 누르면 아테나가 줄 내용은 그대로 두고 옮기기만 한다(learning.md 7절)\n` : ''}
+${result.stale.length ? `\n## 낡았을 수 있는 줄\n${result.stale.map((entry) => `- ${bare(entry.line)}\n  - 사라진 경로: ${entry.missing.map((file) => `\`${file}\``).join(', ')}${fileNote(entry.file, target)}`).join('\n')}\n` : ''}${result.split.length ? `\n## 나눌까요\n${result.split.map((entry) => (entry.reason === 'chars' ? `- 공통 공책 ${entry.chars.toLocaleString()}자 — 화면별로 떼기` : `- 화면 \`${entry.folder}\` ${entry.lines}줄 → \`${entry.to}\``)).join('\n')}\n- [아테나에게 맡기기]를 누르면 아테나가 줄 내용은 그대로 두고 옮기기만 한다(learning.md 7절)\n` : ''}
 ## 어디서 배웠나
 - \`node scripts/gotchas-check.mjs\` (${today}) — ${result.ref} 파일 목록과 대조
 

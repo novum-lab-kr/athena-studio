@@ -331,6 +331,7 @@
   "memory.updated": "수정 {date}",
   "memory.empty": "저장된 메모리가 없어요",
   "learn.basis.code": "근거: 코드",
+  "learn.basis.plan": "근거: 계획서 결정",
   "learn.basis.run": "근거: 실행 결과",
   "learn.basis.user-said": "근거: 사용자 말",
   "learn.signal.done": "완료 보고",
