@@ -570,6 +570,12 @@ const judgmentSeen = (hash, notebook, planFile, id) => {
   const learnedDir = join(ROOT, 'docs/knowledge/learned')
   if (existsSync(issuesDir) && readdirSync(issuesDir).some((file) => file.includes(tag))) return true
   if (existsSync(learnedDir) && readdirSync(learnedDir).some((file) => file.includes(tag))) return true
+  // [버리기] 한 후보 — 현황판이 .board-trash/<날짜>/issues/ 로 옮긴다(board/learn.mjs toTrash)
+  const trashDir = join(ROOT, '.board-trash')
+  if (existsSync(trashDir) && readdirSync(trashDir).some((day) => {
+    const dir = join(trashDir, day, 'issues')
+    return existsSync(dir) && readdirSync(dir).some((file) => file.includes(tag))
+  })) return true
   // 사람이 손으로 옮긴 줄 — 같은 계획서 · 결정 id 를 근거로 든 줄이 이미 있다
   return readFileSync(notebook, 'utf8').includes(`근거: ${planFile}${id ? ` ${id}` : ''} ·`)
 }

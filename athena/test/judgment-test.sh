@@ -144,7 +144,18 @@ check('proposeJudgment — 이유 있는 결정만 후보 · 미리보기는 쓰
   assert.match(proposeJudgment(both, join(process.cwd(), both), false)[0], /영역을 하나로 못 가름\(후보 other · svc\)/)
 })
 
-const { applyLearn } = await import(join(process.cwd(), 'scripts/board/learn.mjs'))
+const { applyLearn, discardLearn } = await import(join(process.cwd(), 'scripts/board/learn.mjs'))
+check('[버리기] 뒤 — 휴지통(.board-trash/<날짜>/issues/)에 같은 후보가 있으면 다시 안 올림', () => {
+  const plan = 'plans/bugfix/20261120-svc-login.md'
+  writeFileSync(plan, readFileSync('archive/old-plan/plan.md', 'utf8'))
+  writeFileSync(plan.replace(/\.md$/, '.html'), readFileSync('archive/old-plan/plan.html', 'utf8'))
+  const made = proposeJudgment(plan, join(process.cwd(), plan), false)
+  assert.equal(made.length, 1)
+  const file = made[0].split('→ ')[1]
+  assert.equal(discardLearn(file).error, undefined)
+  assert.ok(!existsSync(file))
+  assert.deepEqual(proposeJudgment(plan, join(process.cwd(), plan), false), [])
+})
 check('[넣기] — judgment.md 의 "결정 기록" 절 끝(다음 절 앞)에 들어감 · 그 뒤 같은 결정은 다시 안 올림', () => {
   const result = applyLearn(issueFile)
   assert.equal(result.error, undefined)
