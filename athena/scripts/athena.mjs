@@ -71,6 +71,8 @@
  *     --check 팩 쪽 검사만(ssh 안 부름 · 아무것도 안 씀) · --tested 접속 시험 건너뜀(앱이 방금 확인했을 때)
  *   athena server remove <서버 이름> [--json]          팩에서 서버 빼기 — 팩 자동 백업 · pack.json 항목 · 에이전트 · 지식 · ROUTING 줄(서버는 건드리지 않는다)
  *   athena scaffold [<레포> …]                        pack.json 레포마다 에이전트·지식 뼈대·검증 스크립트 + 팩 서비스 문서(있는 파일은 그대로) + 링크
+ *   athena judgment backfill [--yes]                  이미 쓰던 팩에 판단 재료 자리 — 레포 에이전트 프로필에 "먼저 말하기" 절이 없으면 더하고 judgment.md 가 없으면 뼈대(있으면 그대로)
+ *                                                     --yes 없으면 미리보기만 · 내용 채우기는 아테나에게 "판단 재료 채워줘"(docs/setup.md "판단 재료 채우기 — 이미 쓰던 팩")
  *
  * 팩 위치는 athena.config.json 의 pack. 링크 목록은 이 컴퓨터의 .git/info/exclude 에 적어 git 이 무시하게 한다
  * (커밋되는 .gitignore 에 회사 경로를 적지 않는다). Claude Code 가 정해진 자리에서만 찾는 것(.claude/agents·skills)과
@@ -84,7 +86,7 @@ import { setDisplayName, setIcon } from './lib/pack-look.mjs'
 import { setRepoDisplayName, setRepoIcon } from './lib/pack-repo-look.mjs'
 import { setAutoMerge } from './lib/pack-merge.mjs'
 import { CONTRACT, deletePack, discardPack, newPackBody, openPack, rollbackUpdate, updateBodies, useAsOpen, versionInfo } from './lib/bodies.mjs'
-import { addRepo, initPack, scaffold, scanRepos } from './lib/init.mjs'
+import { addRepo, backfillJudgment, initPack, scaffold, scanRepos } from './lib/init.mjs'
 import { addRepoRouting } from './lib/pack-routing.mjs'
 import { addServer, removeServer, sshHosts } from './lib/servers.mjs'
 import { isLink, linkOverlay, unlinkOverlay } from './lib/overlay.mjs'
@@ -256,6 +258,26 @@ const runScaffold = () => {
   console.log(`🧱 뼈대 ${made.length}개${made.length ? '' : ' (모두 이미 있다)'}`)
   for (const path of made) console.log(`   + ${relative(ROOT, path)}`)
   link()
+}
+
+// 판단 재료 채우기 — 기본은 미리보기 · --yes 면 쓰고 링크(새 지식 폴더가 생겼을 수 있다). 두 번 돌려도 그대로
+const runJudgmentBackfill = () => {
+  const pack = packDir()
+  const write = args.includes('--yes')
+  const results = backfillJudgment({ athenaRoot: ROOT, packDir: pack, config: loadConfig(ROOT), write })
+  const adds = results.filter((item) => item.state === 'add')
+  const mark = { add: write ? '+' : '+ (예정)', kept: '= 그대로', skip: '⚠️ 건너뜀' }
+  console.log(`🧭 판단 재료 ${write ? '채우기' : '미리보기'} — 더할 곳 ${adds.length}개${adds.length ? '' : ' (모두 이미 있다)'}`)
+  for (const item of results) {
+    const detail = [...item.added, ...item.missed].join(' · ')
+    console.log(`   ${mark[item.state]} ${relative(pack, item.path)}${detail ? ` — ${detail}` : ''}`)
+  }
+  if (!write) {
+    if (adds.length) console.log('   쓰려면: bin/athena judgment backfill --yes')
+    return
+  }
+  if (adds.length) link()
+  console.log('   다음: 아테나에게 "판단 재료 채워줘" — 레포마다 judgment.md 초안 · 결정 이유 · 중요한 것 질문(docs/setup.md "판단 재료 채우기 — 이미 쓰던 팩")')
 }
 
 // ── 팩 백업 · 되살리기 — 팩은 git 이 아닐 수 있다(로컬만 · 사용자 결정 2026-10-17). tar 로 한 파일 ─────────────
@@ -537,6 +559,7 @@ else if (command === 'update') {
   runPack('update', () => (rollback ? rollbackUpdate(ROOT, { operationId, report }) : updateBodies(ROOT, { to: flag('to'), from: flag('from'), backupDirty: args.includes('--backup-dirty'), panesState: flag('panes-state'), report })))
 }
 else if (command === 'scaffold') runScaffold()
+else if (command === 'judgment' && sub === 'backfill') runJudgmentBackfill()
 else if (command === 'repo' && sub === 'add') runPack('repo add', () => runRepoAdd())
 else if (command === 'repo' && sub === 'remove') runPack('repo remove', () => runRepoRemove())
 else if (command === 'server' && sub === 'hosts') runPack('server hosts', () => sshHosts(ROOT))

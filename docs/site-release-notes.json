@@ -1,4 +1,13 @@
 {
+  "0.82": [
+    {
+      "tag": "new",
+      "en": "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton",
+      "ko": "기존 팩 판단 재료 채우기 명령 추가 — 먼저 말하기 절 · judgment.md 뼈대",
+      "ja": "既存パックの判断材料補充コマンドを追加 — 先に伝える節 · judgment.md の骨組み",
+      "zh": "新增为现有包补充判断资料的命令 — 先行说明一节 · judgment.md 骨架"
+    }
+  ],
   "0.81": [
     {
       "tag": "new",
