@@ -1,4 +1,5 @@
 {
+  "Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc": "레포 없이 일하는 시니어 역할 에이전트 추가 — PM · 전략 · 성장 · 법무 · 아이템 맥락 문서",
   "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "기존 팩 판단 재료 채우기 명령 추가 — 먼저 말하기 절 · judgment.md 뼈대",
   "Fix repo agents skipping risk-map file rules — generated files and past migrations": "레포 에이전트가 위험 지도의 파일 다루는 법 줄을 놓치던 것 수정 — 생성물 · 지난 마이그레이션",
   "Add judgment notes for repo agents — decisions, risks and known debts read before every task": "레포 에이전트 판단 재료 추가 — 작업마다 읽는 결정 · 위험 · 알려진 빚",

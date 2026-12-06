@@ -34,6 +34,7 @@ Claude Code · Codex 위에 만든 **멀티 레포 팀 리드**(프론트엔드 
 | 에이전트 | 담당 레포 | 서비스 |
 |---|---|---|
 | 레포 담당 에이전트 | 팩 `pack.json` 의 레포마다(모노레포는 앱마다) | 팩 `pack/ROUTING.md` "에이전트" 표 |
+| 역할 에이전트 `pm` · `strategy` · `growth` · `legal` | 레포 없이도 (팩마다 기본) | 사업 아이템 논의 — 무엇을 만들지 · 될지 · 첫 사용자 · 약관 · 개인정보. 그 pane 에서 직접 이야기한다 · 아이템 사실은 `docs/knowledge/items/<아이템>/context.md` 한 장 |
 | `reviewer` | 전체 (읽기 전용) | 계획서 대비 검증 · 교차 정합성 |
 | `security-reviewer` | 위험한 수정 (읽기 전용 · Claude 전용) | 보안 검토 — 위험한 수정이면 reviewer 와 함께 자동 · 높음이 남으면 PR · 머지를 막는다 |
 | `learn-reviewer` | 끝난 작업 (읽기 전용) | 배우기 검토자 — 직접 부르지 않음, 내 PR 이 머지되면 돈다 |

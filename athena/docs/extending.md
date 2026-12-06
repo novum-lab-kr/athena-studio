@@ -44,7 +44,7 @@ argument-hint: "<인자 예시>"
 - 공통 프로필은 `.claude/agents/<이름>.md` 에 둔다. Claude 는 `--agent`, Codex 는 `delegate.sh --engine codex` 가 프로필 본문을 명시적으로 싣는다. 레포 담당은 팩 `agents/` · `pack.json` 에 등록하고 `bin/athena pack link` 로 연결한다
 - frontmatter의 `description`이 아테나가 라우팅할 때 읽는 문장이다. "어떤 요청이면 이 에이전트"를 구체적으로 적는다
 - description 안에 콜론+공백(`: `)이 들어가면 YAML이 깨진다
-- 레포 담당 에이전트(층 fe · be · app)는 `bin/athena scaffold` · `repo add` 가 팩 템플릿 `docs/templates/pack/agent.md` 로 만든다 — 경로는 `repos/<레포>` · 검증은 `scripts/verify/<레포>.sh`. 서버 담당(`<이름>-ops`)은 `server add` 가 `server-agent.md` 로. 손으로 만들 때도 이 틀을 따른다
+- 레포 담당 에이전트(층 fe · be · app)는 `bin/athena scaffold` · `repo add` 가 팩 템플릿 `docs/templates/pack/agent.md` 로 만든다 — 경로는 `repos/<레포>` · 검증은 `scripts/verify/<레포>.sh`. 서버 담당(`<이름>-ops`)은 `server add` 가 `server-agent.md` 로. 역할 에이전트(`pm` · `strategy` · `growth` · `legal` — 레포 없음)는 `init` · `scaffold` 가 `role-<역할>.md` + 공통 `role-common.md` 로(이미 쓰던 팩은 `bin/athena roles backfill`) · 아이템 맥락 문서 틀은 `item-context.md`. 손으로 만들 때도 이 틀을 따른다
 - Atlassian 읽기 도구(Jira · Confluence)는 **Jira · Confluence 를 쓰는 회사용 선택**이다 — 코어 `reviewer` 에만 붙어 있고 팩 에이전트 템플릿에는 없다. 팩 에이전트에도 붙이려면 `pack.json` `agentTools` 에 도구 이름을 하나씩(scaffold 가 새로 만드는 프로필 `tools` 끝에 더한다 — 이미 있는 프로필은 손으로). 와일드카드 `mcp__claude_ai_Atlassian__*` 는 쓰기까지 열리므로 쓰지 않는다
 
 ## 같이 갱신할 곳

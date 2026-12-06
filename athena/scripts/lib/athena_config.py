@@ -90,12 +90,14 @@ def load(athena_dir):
 
 
 def needs_first_run(athena_dir):
-    """새 회사 첫 실행이 필요한가 — 설정·팩이 없거나 팩에 레포가 0개면 True (docs/setup.md).
+    """새 회사 첫 실행이 필요한가 — 설정·팩이 없거나 팩에 레포도 역할 에이전트(roles)도 없으면 True (docs/setup.md).
+    레포 없이 역할만 있는 팩(사업 아이템 단계)은 등록된 팩이다.
     여러 팩 구조에서는 지금 팩 자리(pack/pack.json)가 없으면(pack new 직후) 첫 실행이다."""
     if paths(athena_dir)['mode'] == 'legacy' and not os.path.isfile(os.path.join(athena_dir, 'athena.config.json')):
         return True
     try:
-        return not load(athena_dir).get('repos')
+        config = load(athena_dir)
+        return not (config.get('repos') or config.get('roles'))
     except (SystemExit, ValueError, OSError):
         return True
 

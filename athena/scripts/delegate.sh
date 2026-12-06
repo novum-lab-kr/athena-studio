@@ -273,7 +273,7 @@ PYEOF
 [ -n "$REPO_DIR" ] && REPO_DIR="$ATHENA_DIR/repos/$REPO_DIR"
 [ -n "$REPO_DIR" ] && [ ! -d "$REPO_DIR" ] && REPO_DIR=""
 
-# 서버 에이전트(pack.json servers[].agents)는 담당 레포가 없다 — 작업 공간을 에이전트 이름(<서버>-ops)으로 · 폴더는 본체 루트
+# 서버 에이전트(pack.json servers[].agents) · 역할 에이전트(pack.json roles — pm · strategy · growth · legal)는 담당 레포가 없다 — 작업 공간을 에이전트 이름으로 · 폴더는 본체 루트
 # (서버 에이전트는 본체의 scripts/ssh-run.sh 로 일한다 · 앱 사이드바가 이 이름의 작업 공간을 그 서버 줄 밑에 보인다)
 SERVER_AGENT=""
 if [ -z "$REPO_DIR" ]; then
@@ -284,6 +284,9 @@ cfg = load(sys.argv[1]); agent = sys.argv[2]
 for server in cfg.get('servers') or []:
     if isinstance(server, dict) and agent in (server.get('agents') or []):
         print(agent); break
+else:
+    if agent in (cfg.get('roles') or []):
+        print(agent)
 PYEOF
 )"
 fi

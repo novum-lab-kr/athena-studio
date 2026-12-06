@@ -1,4 +1,5 @@
 {
+  "Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc": "リポジトリなしで働くシニア役割エージェントを追加 — PM · 戦略 · グロース · 法務",
   "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "既存パックの判断材料補充コマンドを追加 — 先に伝える節 · judgment.md の骨組み",
   "Fix repo agents skipping risk-map file rules — generated files and past migrations": "リポジトリエージェントがリスクマップのファイル扱いの行を見落とす問題を修正 — 生成物 · 過去のマイグレーション",
   "Add judgment notes for repo agents — decisions, risks and known debts read before every task": "リポジトリエージェントの判断材料を追加 — 作業ごとに読む決定 · リスク · 既知の負債",

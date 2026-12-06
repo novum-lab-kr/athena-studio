@@ -1,6 +1,6 @@
 # 새 회사 첫 실행 (정본 — 도구 무관)
 
-아테나 폴더에서 Claude Code 든 Codex 든 처음 켰는데 **팩이 없으면**(`athena.config.json` 이 없거나 `pack` 이 없거나, 팩 `pack.json` 의 `repos` 가 비었으면) 이 절차를 돈다.
+아테나 폴더에서 Claude Code 든 Codex 든 처음 켰는데 **팩이 없으면**(`athena.config.json` 이 없거나 `pack` 이 없거나, 팩 `pack.json` 의 `repos` 와 `roles` 가 모두 비었으면) 이 절차를 돈다. 레포 없이 역할 에이전트만 있는 팩(사업 아이템 단계)은 등록된 팩이다.
 - **Athena Studio 창의 pane 에서 아테나 본체 폴더로 `claude`·`codex` 를 켜기만 하면 된다** — 세션 시작 훅이 화면을 세팅하고(`scripts/hooks/workspace-up.py` → `athena-up.sh`), 끝나면 그 pane 에 첫 실행 지시를 대신 입력한다(Claude `/setup` · Codex "docs/setup.md 절차를 0단계부터"). 에이전트가 입력을 기다릴 때(화면이 본 `agent_status` idle)만, 새로 켠 세션에서만 보내고, 사용자가 먼저 말을 걸었으면 보내지 않는다(결과는 `$TMPDIR/hermes-up.log`)
 - Claude Code: 훅은 `.claude/settings.json`, 안내는 `scripts/hooks/setup-check.py`, `/setup` 스킬이 이 문서를 따른다
 - Codex: 훅은 `.codex/hooks.json`(시작 훅은 같은 스크립트를 `--tool codex` 로). `/hooks` 에서 한 번 믿음 표시해야 돈다(훅이 바뀌면 다시 확인). Bash 실행 전 `secret-guard` · `process-guard` 를 걸지만 `write_stdin` 후속 입력은 검사하지 않는다. 훅이 안 돌면 `AGENTS.md` 맨 앞 "첫 실행" 이 이 문서로 보낸다
@@ -31,6 +31,7 @@
 `bin/athena init --scan [--root <폴더>] [--depth <n>]` — 표를 그대로 보여 준다. 레포 폴더 아래 3단계(팀·회사 폴더로 묶여 있어도)까지 찾고, 같은 레포의 워크트리는 하나로 친다. 이름이 겹치면 위 폴더 이름을 붙인다(`teamA-web`). 추정(종류 single·monorepo·packages · 층 fe·be · 기준 브랜치 · 작업 base · 앱별 브랜치 · GitHub 조직)이다. 바로 아래가 아닌 레포의 위치는 3단계가 이 컴퓨터 설정(`athena.config.json` `repoPaths`)에 적는다.
 
 ## 2. 사용자 확인
+- **레포가 없어도 된다** — 찾은 레포가 없거나 사용자가 하나도 고르지 않으면(아직 사업 아이템 단계) 3단계를 `--repos none` 으로 돌고 4단계 뒤 5~7단계는 건너뛴다. 역할 에이전트(pm · strategy · growth · legal)는 레포와 상관없이 늘 만든다 — 레포는 나중에 "레포 하나 더하기"
 - **넣을 레포** — 찾은 레포를 **전부, 찾은 순서 그대로** 보여 주고 사용자가 고른다. 아테나가 미리 빼거나(아테나 복사본·연구용 등) 추천하지 않는다 — 맨 위 "전체" 로 모두 고를 수 있다(사용자 결정 2026-10-17: 질문 창 4칸에 맞춰 아테나가 갈라 보여 주던 것을 없앴다)
   - `node scripts/setup-pick.mjs [--root <폴더>] [--depth <n>]` — 고르기 콘솔(`plans/setup/<날짜>-첫-실행-레포-고르기.md` + html, 체크박스 · 맨 위 "전체 (N개)")을 만든다 → `scripts/board.sh open <md>` 로 연다. 대화에는 "레포 N개를 콘솔에 띄웠다" 한 줄만
   - 사용자가 고르고 [이대로 진행] 을 누르면 이 pane 에 `1. 넣을 레포: a, b, …` 가 들어온다("전체 (N개)" 가 있으면 전부). 현황판이 안 떠 있으면 콘솔이 [프롬프트로 복사] 로 바뀐다 — 사용자가 붙여 넣는다
@@ -42,10 +43,10 @@
 - **PR 자동 리뷰 · 머지를 켤 레포**(`docs/pr-auto.md`) — 고른 레포 중에서 여러 개 고르기 · **기본은 아무것도 안 켠다**(고르지 않으면 지금처럼 PR 뒤는 사람이 · 나중에 Athena Studio 앱 ⚙ 설정에서도 바꿀 수 있다). 켜면 그 레포의 레포 하나짜리 PR 을 Claude · Codex 가 리뷰하고 고치고(Claude 를 못 쓰면 Codex 두 모델), 구성된 리뷰어 모두 승인 + 같은 HEAD 검증 + 충돌 없음이면 사람이 [머지] 를 한 번 눌러 squash 머지한다. 물을 때 레포마다 한 줄로 알린다: 작업 base(`prBase`)가 기준 브랜치(`branch`)와 같으면 **머지가 곧 운영 반영** · main 직접 레포(`direct`)는 PR 이 없어 고를 수 없다 · Claude 또는 Codex 가 이 컴퓨터에 설치·로그인돼 있어야 돈다. Codex 만 쓸 때 모델 목록을 못 읽거나 다른 모델을 고를 수 없으면 한 자리의 실제 결과로 판정하고 이유를 남긴다(`claude auth status` · `codex login status` 로 있는지만 본다 — 로그인 창을 띄우는 실행은 하지 않는다)
 
 ## 3. 팩 만들기
-`bin/athena init --pack <회사> --repos <a,b,…> [--names <x,y>] [--org <조직>] [--agent …]` → `packs/<회사>/pack.json`·`ROUTING.md`·`athena.config.json`·링크(여러 팩 구조면 지금 팩 자리 `pack/`·`<팩 데이터>/local.json` — pack.json 에 `formatVersion`·`id` 도 쓴다). 추정을 고쳤으면 `packs/<회사>/pack.json` 해당 레포를 직접 고친다(형식 `docs/pack.md`). 2단계에서 자동 머지를 켜기로 고른 레포에는 `"autoMerge": true` 를 넣는다(안 고른 레포에는 넣지 않는다 — 없으면 꺼짐 · 리뷰 · 머지를 나눠 고르는 키는 `docs/pr-auto.md` "켜기"). 그다음 `scripts/setup.sh`(repos/ 링크).
+`bin/athena init --pack <회사> --repos <a,b,…|none> [--names <x,y>] [--org <조직>] [--agent …]` → `packs/<회사>/pack.json`·`ROUTING.md`·`athena.config.json`·링크(여러 팩 구조면 지금 팩 자리 `pack/`·`<팩 데이터>/local.json` — pack.json 에 `formatVersion`·`id` · 역할 에이전트 `roles` 도 쓴다). 추정을 고쳤으면 `packs/<회사>/pack.json` 해당 레포를 직접 고친다(형식 `docs/pack.md`). 2단계에서 자동 머지를 켜기로 고른 레포에는 `"autoMerge": true` 를 넣는다(안 고른 레포에는 넣지 않는다 — 없으면 꺼짐 · 리뷰 · 머지를 나눠 고르는 키는 `docs/pr-auto.md` "켜기"). 그다음 `scripts/setup.sh`(repos/ 링크).
 
 ## 4. 뼈대
-`bin/athena scaffold` — 레포마다 `agents/<에이전트>.md`(층 fe · be · app 마다 "코드 기준" · BE 는 보고 "계약 변경" 줄) · `knowledge/<레포>/{rules,structure,gotchas,judgment}.md`(`rules.md` 에 "언어 · 타입 상태" 칸 · `judgment.md` 는 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚 네 절) · `verify/<레포>.sh`(코어 `_generic.sh` 호출), 팩 하나에 `docs/services.md`(서비스 소개 · 스택 표 자리). 있는 파일은 건드리지 않는다(판단 재료 전에 만든 팩은 아래 "판단 재료 채우기 — 이미 쓰던 팩").
+`bin/athena scaffold` — 레포마다 `agents/<에이전트>.md`(층 fe · be · app 마다 "코드 기준" · BE 는 보고 "계약 변경" 줄) · `knowledge/<레포>/{rules,structure,gotchas,judgment}.md`(`rules.md` 에 "언어 · 타입 상태" 칸 · `judgment.md` 는 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚 네 절) · `verify/<레포>.sh`(코어 `_generic.sh` 호출), 팩 하나에 `docs/services.md`(서비스 소개 · 스택 표 자리), 역할마다 `agents/<역할>.md`(pm · strategy · growth · legal — 템플릿 `docs/templates/pack/role-<역할>.md`) · 아이템 맥락 문서 자리 `knowledge/items/README.md`(아이템마다 `knowledge/items/<아이템>/context.md` 는 처음 쓰는 역할이 `docs/templates/pack/item-context.md` 로 만든다). 있는 파일은 건드리지 않는다(판단 재료 전에 만든 팩은 아래 "판단 재료 채우기 — 이미 쓰던 팩").
 
 ## 5. 뼈대 채우기 (레포마다 작업자 하나 — 위 표)
 작업자 지시(레포마다 같은 틀):
@@ -93,11 +94,16 @@ Athena Studio 의 spaces `+` 로 git 레포 폴더를 고르면 앱이 1단계�
 
 ## 판단 재료 채우기 — 이미 쓰던 팩
 판단 재료(`judgment.md` · 프로필 "먼저 말하기")가 생기기 전에 만든 팩은 코어를 올려도 둘 다 생기지 않는다 — `scaffold` 는 있는 파일을 건드리지 않는다. 새 팩은 4단계가 이미 만든다.
-1. 자리 만들기 — `bin/athena judgment backfill`(미리보기 · 아무것도 안 쓴다) → 사용자에게 더할 곳을 한 줄로 보이고 `bin/athena judgment backfill --yes`. 레포 담당 에이전트 프로필에 `## 먼저 말하기` 가 없으면 템플릿 `docs/templates/pack/agent.md` 의 그 절 · 시작 전 `judgment.md` 읽기 줄 · 지식 목록 · 보고 끝 `판단 재료:` 줄을 템플릿과 같은 자리에 더하고, 영역마다 `judgment.md` 가 없으면 뼈대(네 절)를 만든다. 이미 있으면 그대로(두 번 돌려도 같다) · `## 시작 전` 절이 없는 프로필은 `⚠️ 건너뜀` 으로 알리니 손으로. 서버 담당(`<이름>-ops`)은 대상이 아니다
+1. 자리 만들기 — `bin/athena judgment backfill`(미리보기 · 아무것도 안 쓴다) → 사용자에게 더할 곳을 한 줄로 보이고 `bin/athena judgment backfill --yes`. 레포 담당 에이전트 프로필에 `## 먼저 말하기` 가 없으면 템플릿 `docs/templates/pack/agent.md` 의 그 절 · 시작 전 `judgment.md` 읽기 줄 · 지식 목록 · 보고 끝 `판단 재료:` 줄을 템플릿과 같은 자리에 더하고, 영역마다 `judgment.md` 가 없으면 뼈대(네 절)를 만든다. 이미 있으면 그대로(두 번 돌려도 같다) · `## 시작 전` 절이 없는 프로필은 `⚠️ 건너뜀` 으로 알리니 손으로. 서버 담당(`<이름>-ops`)도 같다 — 템플릿 `server-agent.md` 의 조각을 더하고 `knowledge/servers/<이름>/judgment.md` 뼈대(`server-judgment.md`)를 만든다
 2. 내용 채우기 — 사용자가 **"판단 재료 채워줘"** 라고 하면 아테나가 계획서 하나에 묶어(레포가 여럿이면 정식) 5단계의 `judgment.md` 부분만 돈다
    - 레포마다 담당 작업자(그 레포 에이전트)에게 5단계 `judgment.md` **초안** 지시 그대로 — 위험 지도 · 알려진 빚은 기준 ref 코드 근거로 · 결정 기록은 `node scripts/judgment-decisions.mjs --repo <레포>` 로 긁어 이유 있는 줄만 · "중요한 것"은 비우고 이유 없는 결정 · 중요한 것은 질문 후보 3~5개로 보고. 팩 파일(`knowledge/<레포>/judgment.md`)만 쓰고 이미 있는 줄은 덮지 않는다 · 레포 코드는 안 고친다(커밋 없음)
    - 아테나가 레포마다 질문 후보를 모아 **한 번에** 묻고(AskUserQuestion · 레포별로 묶는다) 답을 각 작업자에게 넘겨 "결정 기록" 이유 · "중요한 것"을 채운다(근거 칸 `사용자 답 · <날짜>`) — 답이 없는 줄은 "확인 필요"로 둔다
    - 보고: 레포마다 채운 줄 수(결정 · 위험 · 중요한 것 · 빚) · 남은 "확인 필요"
+
+## 역할 에이전트 더하기 — 이미 쓰던 팩
+역할 에이전트(pm · strategy · growth · legal)가 생기기 전에 만든 팩은 코어를 올려도 생기지 않는다. 새 팩은 3 · 4단계가 이미 만든다.
+1. `bin/athena roles backfill`(미리보기 · 아무것도 안 쓴다) → 사용자에게 더할 곳을 한 줄로 보이고 `bin/athena roles backfill --yes` — `pack.json` 에 `roles` 가 없으면 넷을 넣고, 역할 프로필 · `knowledge/items/README.md` · `ROUTING.md` "역할 에이전트" 절이 없으면 더한 뒤 링크를 건다. 이미 있으면 그대로(두 번 돌려도 같다)
+2. 쓰기 — 사용자가 그 역할 pane 을 띄워(`/call pm` 등) 직접 논의한다. 아테나는 띄우고 조율만 한다(`docs/team-lead.md` "역할 에이전트")
 
 ## 서버 하나 더하기 — SSH 로 들어가는 서버
 Athena Studio 의 서버 등록 팝업(우측 상단 서버 버튼 — 서버가 0개면 바로 팝업 · 있으면 서버 페이지 [서버 추가] · 메뉴 막대 편집 ▸ "SSH 서버 추가…")에서 이 컴퓨터 `~/.ssh/config` 의 Host 별칭을 고르거나(`Host *` 같은 패턴은 목록에 없다) 주소 · 사용자 · 포트 · 키 파일 경로 · 별칭(주소로 제안)을 새로 넣고 **[등록] 하나**를 누르면 — 검사(칸 · 팩 쪽 `server add <별칭> --check`) → 접속 확인 한 번(BatchMode) → (새로 넣은 것만) `~/.ssh/config` 끝에 Host 블록 → `server add <별칭> --tested`(앱이 방금 접속을 확인했으니 코어는 접속 시험을 건너뛴다)로 1단계를 끝낸다. 실패하면 그 단계에서 멈추고 그 칸 아래 이유만 보인다(비밀번호 칸 없음 · 키 내용은 읽지 않음 · 검사가 통과하기 전에는 `~/.ssh/config` 를 쓰지 않는다). 처음 보는 호스트 키면 지문을 보이고 사람이 [믿고 계속] 을 누를 때만 known_hosts 에 넣고 이어 간다(키가 바뀌었으면 알리기만) · 서버에 공개 키가 없으면 [앱 터미널에서 키 올리기] 가 앱 pane 에서 `ssh-copy-id` 를 열고(비밀번호는 그 터미널에만) 그 pane 이 끝나면 저절로 다시 확인한다([다시 확인] 도 있다). [등록] 옆 체크 "등록 뒤 분석 · 다이어그램"(기본 꺼짐)을 켜 두면 끝나고 팝업이 저절로 닫히며 아테나 창을 열어 3단계부터 맡긴다 · 꺼 두면 닫히기만 한다 — 앱은 아테나에게 따로 묻지 않는다. 등록한 서버는 사이드바 레포 목록 아래에 한 줄(작업 공간이 없으면 흐리게 [부르기] → `<이름>-ops` · 우클릭 터미널 열기 · 분석하기 · 팩에서 빼기). 말로 "<별칭> 서버 추가해줘" 라고 하면 아래 1단계부터(코어가 접속 시험까지 한다).
