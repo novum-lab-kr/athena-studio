@@ -102,7 +102,7 @@ def main() -> None:
     if payload.get('source') not in (None, 'startup', 'clear'):
         return
 
-    # 새 회사 첫 실행 — 설정·팩이 없거나 레포가 0개면 첫 실행(레포 찾기부터). Studio pane 에서 새로 켰으면 지시가 자동으로 입력된다
+    # 새 회사 첫 실행 — 설정·팩이 없거나 레포도 역할 에이전트도 0개면 첫 실행(레포 찾기부터). Studio pane 에서 새로 켰으면 지시가 자동으로 입력된다
     if needs_first_run(ATHENA_DIR):
         import screen  # 화면 pane 안에서 새로 켠 세션이면 workspace-up 훅이 첫 실행 지시를 대신 입력한다
         me = screen.self_info()
@@ -111,7 +111,7 @@ def main() -> None:
         print(json.dumps({
             'systemMessage': pick(NO_PACK_AUTO if auto else NO_PACK),
             'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': (
-                '[setup-check] 팩이 없다(athena.config.json 의 pack 이 없거나 pack.json 에 레포가 0개). '
+                '[setup-check] 팩이 없다(athena.config.json 의 pack 이 없거나 pack.json 에 레포도 역할 에이전트도 없음). '
                 f'사용자의 첫 메시지가 무엇이든 먼저 한 줄로 알리고 {how}(환경 설정이라 계획서 없이 진행). '
                 '이미 만든 팩을 받을 회사면 packs/<회사> 에 clone 하고 athena.config.json 에 pack 을 적은 뒤 bin/athena pack link 하면 된다 — 첫 실행 0단계가 먼저 그걸 묻는다.'
             )},

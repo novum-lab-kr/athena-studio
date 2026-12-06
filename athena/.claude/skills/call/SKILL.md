@@ -16,6 +16,7 @@ Claude는 `/call`, Codex는 `$call`으로 같은 정본을 읽는다. 인자는 
 
 ## 동작
 1. 인자 = 에이전트 이름(`.claude/agents/<이름>.md`). 없거나 틀리면 에이전트 목록을 보여 주고 묻는다. `reviewer` 는 이 스킬로 띄우지 않는다(리뷰는 아테나에게 "리뷰해줘" — 계획서·워크트리를 붙여 `delegate.sh reviewer` 로 띄운다)
+   - **역할 에이전트**(팩 `pack.json` `roles` — pm · strategy · growth · legal)는 레포가 없다 — 2~4 를 건너뛰고 브랜치를 묻지 않는다. 5 를 `--cwd <본체 루트>` 로 띄운다(작업 공간 = 역할 이름). 사용자가 그 pane 에서 직접 논의한다
 2. 브랜치 정보를 뽑는다 — 다른 도구를 먼저 부르지 않는다:
    ```bash
    scripts/call-branch-info.sh <에이전트>

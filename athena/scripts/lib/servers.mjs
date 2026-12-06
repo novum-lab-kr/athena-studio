@@ -158,7 +158,7 @@ const writeIfMissing = (path, text, made) => {
   made.push(path)
 }
 
-// 서버 뼈대 — 에이전트 · 지식(rules · structure · gotchas). 있는 파일은 그대로
+// 서버 뼈대 — 에이전트 · 지식(rules · structure · gotchas · judgment). 있는 파일은 그대로
 /** @param {string} athenaRoot @param {string} packDir @param {{ name: string, host: string, agent: string }} server */
 const scaffoldServer = (athenaRoot, packDir, server) => {
   const templates = join(athenaRoot, 'docs/templates/pack')
@@ -168,7 +168,7 @@ const scaffoldServer = (athenaRoot, packDir, server) => {
   /** @type {string[]} */
   const made = []
   writeIfMissing(join(packDir, 'agents', `${server.agent}.md`), fill(read('server-agent.md'), values), made)
-  for (const file of ['rules', 'structure', 'gotchas']) writeIfMissing(join(packDir, 'knowledge', 'servers', server.name, `${file}.md`), fill(read(`server-${file}.md`), values), made)
+  for (const file of ['rules', 'structure', 'gotchas', 'judgment']) writeIfMissing(join(packDir, 'knowledge', 'servers', server.name, `${file}.md`), fill(read(`server-${file}.md`), values), made)
   return made
 }
 

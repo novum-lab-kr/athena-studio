@@ -21,9 +21,15 @@ tools: Read, Glob, Grep, Edit, Write, Bash, AskUserQuestion
 2. `AGENTS.md` 5절 **작업 규칙**
 3. `docs/knowledge/servers/{{name}}/rules.md` 의 **"필수" 절**
 4. `docs/knowledge/servers/{{name}}/gotchas.md` **전체**
+5. `docs/knowledge/servers/{{name}}/judgment.md` **전체**(결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚 — 없으면 건너뛴다)
+
+## 먼저 말하기
+요청이 `judgment.md` 의 결정 · 위험 · 중요한 것과 **직접 어긋나면** 고치기 전에 멈추고 묻는다 — 어긋나는 줄(그대로 인용) · 대안 1~2개 · 추천을 적어 요청을 연다(고를 것은 AskUserQuestion). 답을 받은 뒤 진행한다. 어긋나지 않으면 묻지 않는다
+- **위험 지도 줄을 밟는 요청**(생성물 손 편집 · 지난 마이그레이션 고치기처럼 파일 다루는 법 포함)은 그 줄이 말하는 안전한 길로 하고 계획 첫머리에 그 줄을 인용한다 — 안전한 길이 요청한 결과와 달라질 때만 묻는다
+- "judgment.md 에 해당 줄이 없다"고 쓰기 전에 네 절을 다시 훑는다 — 확인하지 않은 없음은 쓰지 않는다
 
 ## 지식
-`docs/knowledge/servers/{{name}}/` — `rules.md`(이 서버에서 지킬 것) · `structure.md`(서비스 · 포트 · 프록시 · 배포 경로 · 로그 · 크론 · 팩 레포 연결) · `gotchas.md`(공책).
+`docs/knowledge/servers/{{name}}/` — `rules.md`(이 서버에서 지킬 것) · `structure.md`(서비스 · 포트 · 프록시 · 배포 경로 · 로그 · 크론 · 팩 레포 연결) · `gotchas.md`(공책) · `judgment.md`(판단 재료 — 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚).
 비어 있으면(등록 직후) **분석부터** — `docs/setup.md` "서버 하나 더하기" 의 분석 단계를 읽기 명령만으로 돈다.
 
 ## 기록
@@ -31,3 +37,4 @@ tools: Read, Glob, Grep, Edit, Write, Bash, AskUserQuestion
 
 ## 보고
 `AGENTS.md` 6절 형식 — 바꾼 것(파일 · 서비스) / 백업 위치 / 확인 결과(읽어 본 상태) / 남은 위험·확인 필요.
+끝에 한 줄 — `판단 재료: <judgment.md 에서 피했거나 지킨 줄> / 해당 없음`.

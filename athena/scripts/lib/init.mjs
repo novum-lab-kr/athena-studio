@@ -123,8 +123,29 @@ export const defaultAgents = (repo) => {
   return { agents: [repo.mobile ? `${repo.name}-app` : `${repo.name}-${role}`] }
 }
 
+// 레포와 상관없는 역할 에이전트 — 팩마다 기본으로 넷(2026-12-07 결정 D5). 프로필 템플릿 docs/templates/pack/role-<역할>.md
+export const ROLES = ['pm', 'strategy', 'growth', 'legal']
+const ROLE_LABEL = {
+  pm: '무엇을 만들지 · 지금 만들어도 되는지 · 수요 근거 · 최소판 범위 · 첫 계획서 초안',
+  strategy: '사업이 될지 · 경쟁 · 시장 크기 · 가격 · 방향 바꾸기 · 접을 조건 · 반론',
+  growth: '첫 사용자 모으기 · 고객 말 · 지표 · 실험 설계 · 메시지 · 채널',
+  legal: '개인정보 처리방침 · 약관 · 수신 동의 · 수집 항목(초안 — 법률 자문 아님)',
+}
+export const ROLE_HEAD = '## 역할 에이전트'
+// ROUTING 역할 절 — 레포가 없어도 일한다. 사용자가 그 pane 에서 직접 논의하고 아테나는 띄우고 조율만 한다
+/** @param {string[]} roles */
+export const roleSection = (roles) => `${ROLE_HEAD}
+
+레포와 상관없이 사업 아이템을 다루는 시니어 역할. 사용자가 그 역할 pane 에서 직접 논의한다 — 아테나는 pane 을 띄우고 조율만 한다(코드를 고치지 않는다).
+아이템마다 맥락 문서 하나를 같이 쓴다 — \`docs/knowledge/items/<아이템>/context.md\`(템플릿 \`docs/templates/pack/item-context.md\`).
+
+| 에이전트 | 맡는 것 |
+|---|---|
+${roles.map((role) => `| ${role} | ${ROLE_LABEL[/** @type {keyof typeof ROLE_LABEL} */ (role)] ?? '확인 필요'} |`).join('\n')}
+`
+
 // 레포 줄 모양은 pack-routing.mjs 한 곳 — 뒤에 더하고 빼는 레포(repo add · remove)도 같은 줄을 쓴다
-const routingDoc = (company, repos) => {
+const routingDoc = (company, repos, roles = ROLES) => {
   const rows = repos.flatMap(repoRows)
   return `# ${company} 팩 — 담당 레포·에이전트·라우팅
 
@@ -154,7 +175,7 @@ ${repos.map(verifyLine).join('\n')}
 | 명령 | 용도 |
 |------|------|
 | (없음) | 회사 전용 스킬은 팩 \`skills/<이름>/SKILL.md\` 에 둔다 |
-`
+${roles.length ? `\n${roleSection(roles)}` : ''}`
 }
 
 // 이름과 다른 위치의 레포 → { 이름: reposRoot 기준 경로 } (기존 설정 것 위에). 없으면 null
@@ -250,6 +271,8 @@ export const initPack = ({ athenaRoot, company, repos, names = [], org = '', rep
       // 역할마다 모델(docs/pack.md "pack.json" · scripts/lib/models.mjs) — 새 팩 기본은 배우기 검토 Sonnet(2026-10-26 결정 D1) · 경량 작업 Opus 5.5
       models: { learnReview: 'sonnet', agentLight: DEFAULT_AGENT_LIGHT_MODEL },
       repos: entries,
+      // 레포와 상관없는 역할 에이전트 — 레포가 없어도 팩은 등록된 것이다(첫 실행 판정 athena_config.py needs_first_run)
+      roles: ROLES,
     }
     write(join(pack, 'ROUTING.md'), routingDoc(company, entries))
     write(join(pack, 'archive', '.gitkeep'), '')
@@ -387,7 +410,7 @@ export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
   const today = new Date().toISOString().slice(0, 10)
   const tools = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', 'AskUserQuestion', ...(config.agentTools ?? [])].join(', ')
   const made = []
-  for (const repo of config.repos) {
+  for (const repo of config.repos ?? []) {
     if (only.length && !only.includes(repo.name)) continue
     for (const target of targetsOf(repo)) {
       const layer = layerOf(repo)
@@ -413,7 +436,72 @@ export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
     if (made.length > before) execFileSync('chmod', ['+x', verify])
   }
   packDocs(config, packDir, made)
+  // 레포를 골라 만들 때(only)는 역할을 건드리지 않는다
+  if (!only.length) scaffoldRoles({ athenaRoot, packDir, roles: config.roles ?? [], made })
   return made
+}
+
+// 역할 에이전트 뼈대 — 프로필(role-<역할>.md 에 공통 조각 role-common.md 를 채운다) · 아이템 폴더 안내. 있는 파일은 그대로
+// Bash 는 주지 않는다 — 웹 글(WebFetch)과 명령 실행이 한 세션에 같이 있지 않게(맥락 문서 쓰기 · 코드 읽기는 Read · Write · Grep 으로 충분)
+const ROLE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'AskUserQuestion', 'WebSearch', 'WebFetch']
+const ITEMS_README = `# 아이템 맥락 문서
+
+역할 에이전트(pm · strategy · growth · legal)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · \`<아이템>/context.md\` 한 장.
+처음 쓰는 역할이 아이템 이름(영문 소문자 · \`-\`)을 물어 \`docs/templates/pack/item-context.md\` 를 복사해 만든다. 팩과 함께 내보내진다.
+`
+/** @param {string} templates @param {string} role @param {string} tools */
+const roleProfile = (templates, role, tools) => {
+  const [commonStart = '', commonEnd = ''] = readFileSync(join(templates, 'role-common.md'), 'utf8').split('<!-- 끝 -->\n')
+  return fill(readFileSync(join(templates, `role-${role}.md`), 'utf8'), { agent: role, tools, commonStart: commonStart.trimEnd(), commonEnd: commonEnd.trimEnd() + '\n' })
+}
+/** @param {{ athenaRoot: string, packDir: string, roles: string[], made: string[] }} options */
+const scaffoldRoles = ({ athenaRoot, packDir, roles, made }) => {
+  if (!roles.length) return
+  const templates = join(athenaRoot, 'docs/templates/pack')
+  for (const role of roles) {
+    if (!existsSync(join(templates, `role-${role}.md`))) continue   // 모르는 역할 — 템플릿이 없으면 만들지 않는다
+    writeIfMissing(join(packDir, 'agents', `${role}.md`), roleProfile(templates, role, ROLE_TOOLS.join(', ')), made)
+  }
+  writeIfMissing(join(packDir, 'knowledge', 'items', 'README.md'), ITEMS_README, made)
+}
+
+// ── 이미 쓰던 팩에 역할 에이전트 더하기(athena roles backfill) ─────────────
+// pack.json roles(없으면 넷) · 프로필 · 아이템 폴더 안내 · ROUTING 역할 절을 없을 때만 더한다. 있는 것은 그대로. write 가 아니면 쓰지 않는다
+/**
+ * @param {{ athenaRoot: string, packDir: string, write?: boolean }} options
+ * @returns {{ path: string, state: 'add' | 'kept', what: string }[]}
+ */
+export const backfillRoles = ({ athenaRoot, packDir, write = false }) => {
+  /** @type {{ path: string, state: 'add' | 'kept', what: string }[]} */
+  const results = []
+  const packJson = join(packDir, 'pack.json')
+  const pack = readJson(packJson)
+  if (!pack) throw new Error(`pack.json 이 없다: ${packJson}`)
+  /** @type {string[]} */
+  const roles = Array.isArray(pack.roles) ? pack.roles : ROLES
+  if (Array.isArray(pack.roles)) results.push({ path: packJson, state: 'kept', what: `roles: ${roles.join(', ')}` })
+  else {
+    if (write) writeFileSync(packJson, `${JSON.stringify({ ...pack, roles }, null, 2)}\n`)
+    results.push({ path: packJson, state: 'add', what: `roles: ${roles.join(', ')}` })
+  }
+  const templates = join(athenaRoot, 'docs/templates/pack')
+  const files = [
+    ...roles.filter((role) => existsSync(join(templates, `role-${role}.md`))).map((role) => ({ path: join(packDir, 'agents', `${role}.md`), what: `역할 프로필 ${role}`, text: () => roleProfile(templates, role, ROLE_TOOLS.join(', ')) })),
+    { path: join(packDir, 'knowledge', 'items', 'README.md'), what: '아이템 폴더 안내', text: () => ITEMS_README },
+  ]
+  for (const file of files) {
+    if (existsSync(file.path)) { results.push({ path: file.path, state: 'kept', what: file.what }); continue }
+    if (write) writeIfMissing(file.path, file.text(), [])
+    results.push({ path: file.path, state: 'add', what: file.what })
+  }
+  const routing = join(packDir, 'ROUTING.md')
+  const text = existsSync(routing) ? readFileSync(routing, 'utf8') : ''
+  if (text.split('\n').some((line) => line.startsWith(ROLE_HEAD))) results.push({ path: routing, state: 'kept', what: 'ROUTING 역할 절' })
+  else {
+    if (write) writeFileSync(routing, `${text.replace(/\n*$/, '\n')}\n${roleSection(roles)}`)
+    results.push({ path: routing, state: 'add', what: 'ROUTING 역할 절' })
+  }
+  return results
 }
 
 // ── 이미 쓰던 팩에 판단 재료 채우기(athena judgment backfill) ─────────────
@@ -481,10 +569,13 @@ const addSpeakFirst = (text, parts) => {
     if (lines[tail]?.trim()) lines.splice(tail, 0, '')
     added.push('먼저 말하기 절')
   }
-  // 3 지식 목록 — "지식은 …" 줄의 gotchas.md 뒤에 judgment.md
-  const listAt = lines.findIndex((line) => line.startsWith('지식은 ') && line.includes('`gotchas.md`') && !line.includes('judgment.md'))
+  // 3 지식 목록 — "지식은 …" 줄(서버는 "`docs/knowledge/servers/…` —" 줄)의 gotchas.md 뒤에 judgment.md
+  const listAt = lines.findIndex((line) => (line.startsWith('지식은 ') || line.startsWith('`docs/knowledge/servers/')) && line.includes('`gotchas.md`') && !line.includes('judgment.md'))
   if (listAt >= 0) {
-    lines[listAt] = (lines[listAt] ?? '').replace('`gotchas.md`', '`gotchas.md` · `judgment.md`')
+    const line = lines[listAt] ?? ''
+    lines[listAt] = line.includes('`gotchas.md`(공책)')
+      ? line.replace('`gotchas.md`(공책)', '`gotchas.md`(공책) · `judgment.md`(판단 재료 — 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚)')
+      : line.replace('`gotchas.md`', '`gotchas.md` · `judgment.md`')
     added.push('지식 목록')
   }
   // 4 보고 — 첫 문단 끝에 "판단 재료:" 한 줄(BE 계약 변경 문단 앞)
@@ -503,7 +594,7 @@ const addSpeakFirst = (text, parts) => {
 }
 
 /**
- * @param {{ athenaRoot: string, packDir: string, config: { repos: any[] }, write?: boolean }} options
+ * @param {{ athenaRoot: string, packDir: string, config: { repos?: any[], servers?: { name: string, host?: string, agents?: string[] }[] }, write?: boolean }} options
  * @returns {{ path: string, kind: 'profile' | 'judgment', state: 'add' | 'kept' | 'skip', added: string[], missed: string[] }[]}
  */
 export const backfillJudgment = ({ athenaRoot, packDir, config, write = false }) => {
@@ -513,32 +604,42 @@ export const backfillJudgment = ({ athenaRoot, packDir, config, write = false })
   /** @type {{ path: string, kind: 'profile' | 'judgment', state: 'add' | 'kept' | 'skip', added: string[], missed: string[] }[]} */
   const results = []
   const seen = new Set()
-  for (const repo of config.repos) {
+  // 프로필 하나 · judgment.md 하나 — 레포 담당과 서버(-ops)가 같이 쓴다
+  /** @param {string} profile @param {string} template @param {string} judgment @param {string} judgmentText */
+  const visit = (profile, template, judgment, judgmentText) => {
+    if (seen.has(profile)) { /* 이미 봤다 */ }
+    else if (!existsSync(profile)) results.push({ path: profile, kind: 'profile', state: 'skip', added: [], missed: ['프로필이 없다 — bin/athena scaffold(서버는 server add)가 만든다(먼저 말하기 절 포함)'] })
+    else {
+      const text = readFileSync(profile, 'utf8')
+      if (text.split('\n').some((line) => line.startsWith(SPEAK_FIRST))) results.push({ path: profile, kind: 'profile', state: 'kept', added: [], missed: [] })
+      else {
+        const patched = addSpeakFirst(text, speakFirstParts(template))
+        if (write && patched.added.length) writeFileSync(profile, patched.text)
+        results.push({ path: profile, kind: 'profile', state: patched.added.length ? 'add' : 'skip', added: patched.added, missed: patched.missed })
+      }
+    }
+    seen.add(profile)
+    if (seen.has(judgment)) return
+    seen.add(judgment)
+    if (existsSync(judgment)) results.push({ path: judgment, kind: 'judgment', state: 'kept', added: [], missed: [] })
+    else {
+      if (write) writeIfMissing(judgment, judgmentText, [])
+      results.push({ path: judgment, kind: 'judgment', state: 'add', added: ['뼈대(절 넷)'], missed: [] })
+    }
+  }
+  for (const repo of config.repos ?? []) {
     for (const target of targetsOf(repo)) {
+      // 프로필 · 지식 폴더는 여러 자리가 같이 쓸 수 있다(에이전트 여럿이 한 레포 · 한 에이전트가 여러 앱) — visit 이 한 번만 본다
       const values = { knowledge: target.knowledge, knowledgeLabel: target.knowledge }
-      const profile = join(packDir, 'agents', `${target.agent}.md`)
-      // 프로필 · 지식 폴더는 여러 자리가 같이 쓸 수 있다(에이전트 여럿이 한 레포 · 한 에이전트가 여러 앱) — 한 번만
-      const firstProfile = !seen.has(profile)
-      seen.add(profile)
-      if (!firstProfile) { /* 이미 봤다 */ }
-      else if (!existsSync(profile)) results.push({ path: profile, kind: 'profile', state: 'skip', added: [], missed: ['프로필이 없다 — bin/athena scaffold 가 만든다(먼저 말하기 절 포함)'] })
-      else {
-        const text = readFileSync(profile, 'utf8')
-        if (text.split('\n').some((line) => line.startsWith(SPEAK_FIRST))) results.push({ path: profile, kind: 'profile', state: 'kept', added: [], missed: [] })
-        else {
-          const patched = addSpeakFirst(text, speakFirstParts(fill(agentTemplate, values)))
-          if (write && patched.added.length) writeFileSync(profile, patched.text)
-          results.push({ path: profile, kind: 'profile', state: patched.added.length ? 'add' : 'skip', added: patched.added, missed: patched.missed })
-        }
-      }
-      const judgment = join(packDir, 'knowledge', target.knowledge, 'judgment.md')
-      if (seen.has(judgment)) continue
-      seen.add(judgment)
-      if (existsSync(judgment)) results.push({ path: judgment, kind: 'judgment', state: 'kept', added: [], missed: [] })
-      else {
-        if (write) writeIfMissing(judgment, fill(judgmentTemplate, values), [])
-        results.push({ path: judgment, kind: 'judgment', state: 'add', added: ['뼈대(절 넷)'], missed: [] })
-      }
+      visit(join(packDir, 'agents', `${target.agent}.md`), fill(agentTemplate, values), join(packDir, 'knowledge', target.knowledge, 'judgment.md'), fill(judgmentTemplate, values))
+    }
+  }
+  const serverAgent = readFileSync(join(templates, 'server-agent.md'), 'utf8')
+  const serverJudgment = readFileSync(join(templates, 'server-judgment.md'), 'utf8')
+  for (const server of config.servers ?? []) {
+    const values = { name: server.name, host: server.host ?? '', agent: `${server.name}-ops` }
+    for (const agent of server.agents ?? [values.agent]) {
+      visit(join(packDir, 'agents', `${agent}.md`), fill(serverAgent, { ...values, agent }), join(packDir, 'knowledge', 'servers', server.name, 'judgment.md'), fill(serverJudgment, values))
     }
   }
   return results

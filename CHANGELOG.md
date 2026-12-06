@@ -42,6 +42,11 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.83 (v0.83.0 – · Dec 7, 2026)
+
+### New
+- Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc
+
 ## 0.82 (v0.82.0 – · Dec 5, 2026)
 
 ### New
