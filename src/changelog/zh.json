@@ -1,4 +1,5 @@
 {
+  "Fix role agents leaving answered questions unreceived — automatic receipt when the answer arrives": "修复角色代理无法将回答标记为已接收 — 回答到达时自动接收",
   "Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc": "新增无需仓库的资深角色代理 — PM · 战略 · 增长 · 法务 · 共用项目背景文档",
   "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "新增为现有包补充判断资料的命令 — 先行说明一节 · judgment.md 骨架",
   "Fix repo agents skipping risk-map file rules — generated files and past migrations": "修复仓库代理遗漏风险地图中文件处理规则的问题 — 生成物 · 过去的迁移",

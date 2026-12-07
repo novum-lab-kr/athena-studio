@@ -496,4 +496,46 @@ mv "$BODY/$PLAN" "$BODY/$PLAN.moved"
 check "계획서가 옮겨져도 적힌 담당(p1)에게 붙고 다른 아테나에는 안 붙는다" "$(lead_prompt p2 | grep -c '보관 전에') $(lead_prompt p1 | grep -c '요약: 보관 전에 끝냈어요.$')" "0 1"
 mv "$BODY/$PLAN.moved" "$BODY/$PLAN"
 
+# 답이 들어온 요청 받음 표시(ack) — 역할 에이전트(pm 등)는 Bash 가 없어 `bin/athena request ack` 를 못 돌린다(2026-12-07 r-20261207-155211-5689).
+# 입력 훅이 `[요청 <id>]` 중 이 pane 의 answered 요청만 저절로 ack 한다. 가짜 bin/athena — 받은 인자를 적고 ack 면 요청 파일을 delivered 로
+mkdir -p "$BODY/bin" "$DATA/state/requests"
+cat > "$BODY/bin/athena" <<'ATHENAEOF'
+#!/usr/bin/env bash
+echo "athena $*" >> "$FAKE_LOG"
+if [ "$1 $2" = "request ack" ]; then
+  python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["state"]="delivered"; json.dump(d,open(p,"w"))' "$REQUESTS_DIR/$3.json"
+  echo '{"ok":true}'
+fi
+ATHENAEOF
+chmod +x "$BODY/bin/athena"
+export REQUESTS_DIR="$DATA/state/requests"
+request() {   # <id> <pane> <state> [kind] — 요청 파일 하나
+  printf '{"id":"%s","pane":"%s","state":"%s","kind":"%s","title":"고르기"}\n' "$1" "$2" "$3" "${4:-question}" > "$REQUESTS_DIR/$1.json"
+}
+state_of() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["state"])' "$REQUESTS_DIR/$1.json"; }
+acks() { grep -c '^athena request ack' "$FAKE_LOG"; }
+: > "$FAKE_LOG"
+request r-20261207-155211-5689 p9 answered
+hook prompt '{"prompt":"[요청 r-20261207-155211-5689] 고르기 — 답: C 전체 그림 1단계"}'
+check "이 pane 의 answered 요청 답이 들어오면 에이전트 명령 없이 delivered" "$(state_of r-20261207-155211-5689) $(acks)" "delivered 1"
+check "ack 해도 차례 상태는 working(입력 받음)" "$(turn state)" working
+hook prompt '{"prompt":"[요청 r-20261207-155211-5689] 고르기 — 답: C 전체 그림 1단계"}'
+check "이미 delivered 면 다시 부르지 않는다" "$(acks)" 1
+request r-20261207-160000-aaaa p8 answered
+hook prompt '{"prompt":"[요청 r-20261207-160000-aaaa] 고르기 — 답: A"}'
+check "다른 pane 의 요청은 건드리지 않는다" "$(state_of r-20261207-160000-aaaa) $(acks)" "answered 1"
+request r-20261207-160001-bbbb p9 open
+hook prompt '{"prompt":"[요청 r-20261207-160001-bbbb] 고르기 — 답: A"}'
+check "답이 아직 없는 요청(open)은 건드리지 않는다" "$(state_of r-20261207-160001-bbbb) $(acks)" "open 1"
+request r-20261207-160002-cccc p9 answered
+request r-20261207-160003-dddd p9 answered
+hook prompt '{"prompt":"[요청 r-20261207-160002-cccc] 하나 — 답: A\n[요청 r-20261207-160003-dddd] 둘 — 답: B\n본문 중간의 [요청 r-20261207-160009-eeee] 는 없는 요청"}'
+check "한 입력에 답이 둘이면 둘 다 · 없는 요청은 건너뛴다" "$(state_of r-20261207-160002-cccc) $(state_of r-20261207-160003-dddd) $(acks)" "delivered delivered 3"
+request r-20261207-160004-ffff p9 answered
+hook prompt '{"prompt":"요청 r-20261207-160004-ffff 를 다시 봐 줘"}'
+check "[요청 <id>] 표식이 없는 언급은 ack 하지 않는다" "$(state_of r-20261207-160004-ffff) $(acks)" "answered 3"
+request r-20261207-160005-abcd p9 answered decision
+hook prompt '{"prompt":"[요청 r-20261207-160005-abcd] 결정 — 답: A"}'
+check "결정 요청(decision)은 ack 하지 않는다 — 결정 콘솔 · 머지 문 몫" "$(state_of r-20261207-160005-abcd) $(acks)" "answered 3"
+
 [ "$FAIL" = 0 ] && echo "모두 통과" || { echo "실패 있음"; exit 1; }

@@ -64,6 +64,27 @@ def is_ack(prompt: str) -> bool:
 
 
 GH_TIMEOUT = 3   # 초 — 훅이 느려지거나 네트워크가 없을 때 막히지 않게
+# 답 줄 — 앱 · 현황판 · 아테나의 대화 답이 pane 에 넣는 `[요청 <id>] <제목> — 답: …`(scripts/lib/requests.mjs deliveryLine) · 결정 콘솔 지시 앞 `[요청 <id>]`. 줄 맨 앞만 본다
+ANSWER_LINE = re.compile(r'^\[요청 (r-\d{8}-\d{6}-[0-9a-f]{4})\]', re.M)
+ACK_TIMEOUT = 10   # 초
+
+
+def ack_answers(prompt: str, pane: str, base: pathlib.Path) -> None:
+    """입력에 든 답 줄의 요청 중 이 pane 이 물은 answered 요청을 받음(delivered)으로 — 입력으로 들어왔으면 에이전트가 받은 것이다.
+    역할 에이전트(pm 등)는 Bash 가 없어 `bin/athena request ack` 를 못 돌려 answered 에 머물렀다(2026-12-07 r-20261207-155211-5689 — 아테나가 대신 ack).
+    요청 파일을 먼저 읽어 다른 pane 의 요청 · 답 전(open) · 이미 닫힌 요청은 건드리지 않는다. 실패는 흔적만 — 입력을 막지 않는다.
+    question 만 — decision(계획서 결정 콘솔)은 pr-auto 머지 문이 기다리니 plan-html --decide 가 닫게 둔다(보안 검토 2026-12-07)"""
+    for request_id in dict.fromkeys(ANSWER_LINE.findall(prompt)):
+        request = load_json(base / 'requests' / f'{request_id}.json')
+        if request.get('pane') != pane or request.get('state') != 'answered' or request.get('kind') != 'question':
+            continue
+        try:
+            done = subprocess.run([str(ATHENA_DIR / 'bin' / 'athena'), 'request', 'ack', request_id, '--json'],
+                                  capture_output=True, text=True, timeout=ACK_TIMEOUT)
+            if done.returncode != 0:
+                log_event('request.auto-ack-failed', id=request_id, pane=pane, error=(done.stdout or done.stderr).strip()[-300:])
+        except Exception as error:
+            log_event('request.auto-ack-failed', id=request_id, pane=pane, error=str(error))
 
 
 def gh_pr_state(url: str):
@@ -530,6 +551,7 @@ def main() -> None:
                                   first=first, quiet=quiet, done_notice=None, done_missed=agent_turn.keep_missed(pane))
         except Exception:
             pass
+        ack_answers(str(event.get('prompt') or ''), pane, base)
         return
     initial = load_json(state_path)
     if not initial.get('turn'):
