@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc
 
+### Fixed
+- Fix role agents leaving answered questions unreceived — automatic receipt when the answer arrives
+
 ## 0.82 (v0.82.0 – · Dec 5, 2026)
 
 ### New

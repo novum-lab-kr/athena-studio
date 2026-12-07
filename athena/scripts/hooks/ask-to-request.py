@@ -161,8 +161,9 @@ def main() -> None:
     except Exception as error:
         log_failure(f'차례 상태 기록 실패: {error}')
     listed = ' · '.join(ids)
-    reason = (f'질문을 스튜디오 [작업] 에 올렸다(요청 {listed}). 사람이 거기서 고르면 답이 `[요청 <id>] … 답:` 으로 이 pane 에 온다 — 받으면 바로 '
-              '`bin/athena request ack <id>`. 그 답에 기대지 않는 일은 계속하고, 기대는 일만 멈춘다(계획서 Blocked 에 요청 id 를 적는다). 답이 오기 전에는 같은 질문을 다시 묻지 않는다 — '
+    # 위임 에이전트는 답이 입력으로 들어올 때 끝 알림 훅(agent-done-notify.py prompt)이 받음 표시를 한다 — 역할 에이전트(pm 등)는 Bash 가 없다
+    ack = '받음 표시(ack)는 답이 들어오면 저절로 된다' if not lead else '받으면 바로 `bin/athena request ack <id>`'
+    reason = (f'질문을 스튜디오 [작업] 에 올렸다(요청 {listed}). 사람이 거기서 고르면 답이 `[요청 <id>] … 답:` 으로 이 pane 에 온다 — {ack}. 그 답에 기대지 않는 일은 계속하고, 기대는 일만 멈춘다(계획서 Blocked 에 요청 id 를 적는다). 답이 오기 전에는 같은 질문을 다시 묻지 않는다 — '
               '다만 `bin/athena request show <id>` 가 expired · cancelled 로 닫혔다고 하면 답은 오지 않으니 같은 질문을 새 요청으로 다시 연다.')
     print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': reason}}, ensure_ascii=False))
 

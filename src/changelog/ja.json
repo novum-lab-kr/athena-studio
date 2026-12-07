@@ -1,4 +1,5 @@
 {
+  "Fix role agents leaving answered questions unreceived — automatic receipt when the answer arrives": "ロールエージェントが回答を受信済みにできない問題を修正 — 回答到着で自動受信",
   "Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc": "リポジトリなしで働くシニア役割エージェントを追加 — PM · 戦略 · グロース · 法務",
   "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "既存パックの判断材料補充コマンドを追加 — 先に伝える節 · judgment.md の骨組み",
   "Fix repo agents skipping risk-map file rules — generated files and past migrations": "リポジトリエージェントがリスクマップのファイル扱いの行を見落とす問題を修正 — 生成物 · 過去のマイグレーション",
