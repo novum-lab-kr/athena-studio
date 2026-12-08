@@ -284,6 +284,43 @@ test('기존 pane의 초기화가 진행 중인 CSI·OSC·DCS 청크를 바꾸�
   }
 })
 
+// 새 창 attach 마다 pane 전부를 다시 직렬화하면 데몬이 멈췄다(2026-12-08) — 쉬는 pane 은 지난 직렬화를 쓰고, 출력 · 크기가 바뀌면 버린다.
+// 코드 교체 전부터 있던 pane(생성자를 다시 돌지 않는다)도 prepareSnapshot 에서 감시를 건다
+test('직렬화 재사용: 그대로면 지난 글 · 출력이나 크기가 바뀌면 새로', async () => {
+  const { Pane } = require('../src/daemon/pane.mts')
+  const { Terminal } = require('@xterm/headless')
+  const { SerializeAddon } = require('@xterm/addon-serialize')
+  const write = (term, data) => new Promise(resolve => term.write(data, resolve))
+  const screen = new Terminal({ cols: 40, rows: 5, allowProposedApi: true })
+  const serializer = new SerializeAddon()
+  screen.loadAddon(serializer)
+  const pane = Object.assign(Object.create(Pane.prototype), { screen, serializer })
+  const restore = async (text) => {
+    const restored = new Terminal({ cols: screen.cols, rows: screen.rows, allowProposedApi: true })
+    try {
+      await write(restored, text)
+      const lines = []
+      for (let index = 0; index < restored.buffer.active.length; index++) lines.push(restored.buffer.active.getLine(index).translateToString(true))
+      return lines.join('\n').trim()
+    } finally { restored.dispose() }
+  }
+  try {
+    await write(screen, 'first')
+    await pane.prepareSnapshot()
+    const first = pane.snapshot()
+    assert.ok(pane.snapshotCache, '직렬화를 남긴다')
+    assert.equal(pane.snapshot(), first, '바뀐 것이 없으면 같은 글')
+    await write(screen, '\r\nsecond')
+    assert.equal(pane.snapshotCache, null, '출력을 읽으면 버린다')
+    assert.equal(await restore(pane.snapshot()), 'first\nsecond')
+    screen.resize(20, 5)
+    assert.equal(pane.snapshotCache, null, '크기가 바뀌면 버린다')
+    assert.equal(await restore(pane.snapshot()), 'first\nsecond')
+    await write(screen, '\x1b[?1000;1006h')
+    assert.ok(pane.snapshot().endsWith('\x1b[?1006h'), '마우스 인코딩은 매번 지금 값')
+  } finally { screen.dispose() }
+})
+
 // 고치기 전 코드(DAEMON_CODE 12 까지)는 pane 마다 고아 /dev/ptmx 를 남겼다 — 교체 직후 살아 있는 pane 의 master 만 남기고 닫는다(사용자 결정 2026-11-10)
 test('교체: 옛 코드가 남긴 고아 /dev/ptmx 를 닫고 살아 있는 pane 은 그대로', { skip: ptyMissing || (process.platform !== 'darwin' && 'lsof 로 ptmx 를 세는 맥 전용') || false, timeout: 60000 }, async () => {
   const OLD_SPAWN = "  if (process.platform !== 'darwin') return pty.spawn(shell, ['-l'], options)"

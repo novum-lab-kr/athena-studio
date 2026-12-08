@@ -48,6 +48,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 - Add direct handoffs between role agents — a missing receiver opens in the same item workspace
 - Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups
 
+### Fixed
+- Fix terminals stalling on full screen or a new window with many panes — hidden panes resize on show
+
 ## 0.84 (v0.84.0 – · Dec 8, 2026)
 
 ### New

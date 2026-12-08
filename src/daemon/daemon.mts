@@ -23,7 +23,8 @@ type ProcessRow = ReturnType<typeof model.parsePs>[number]
 type Size = { cols: number; rows: number }
 // body = 그 작업 공간이 속한 아테나 본체(팩) 실제 경로, 모르면 null(모든 본체에 보임)
 type Workspace = { id: string; label: string; cwd: string; activeTab: string | null; body: string | null }
-type Tab = { id: string; workspaceId: string; label: string | null; tree: Tree | null; size: Size }
+// fitPending — 숨은 탭인데 pty 가 아직 탭 크기(size)를 따라가지 않았다(setTabSize). 보일 때 · 숨은 채 나눌 때 fitTab 이 맞춘다
+type Tab = { id: string; workspaceId: string; label: string | null; tree: Tree | null; size: Size; fitPending?: boolean }
 type View = { activeWorkspace: string | null; focusedPane: string | null | undefined }
 // body — attach 때 앱 창이 알린 본체(묶이지 않으면 null = 전부)
 type Client = { socket: net.Socket; attached: boolean; body: string | null }
@@ -514,6 +515,8 @@ export class Daemon {
     view.activeWorkspace = workspace.id
     view.focusedPane = paneId || layout.paneIds(tab.tree)[0] || null
     this.lastKey = viewKey || ''
+    // 창 크기를 따라가지 않은 숨은 탭이 보이게 됐다 — 앱이 그리면 앱이 실제 칸 크기를 알리고, 아니면(앱 없음 · 다른 본체 창) 탭 크기로 맞춘다
+    if (tab.fitPending) this.fitTab(tab)
   }
 
   // ── 탭 · 분할 ──────────────────────────────────────────────
@@ -620,6 +623,10 @@ export class Daemon {
   }
 
   // 앱은 보이는 탭 크기만 알린다 — 같은 본체의 탭은 모두 같은 창의 pane 칸에 그려지니 숨은 탭도 같은 크기로(숨은 채 나눌 때 fitTab 이 이 크기로 나눈다)
+  // 숨은 탭 pane 의 pty 는 여기서 바꾸지 않는다 — 전체 화면 전환 · 새 창처럼 창 크기가 바뀔 때마다 숨은 에이전트가 모두 화면을 다시 그려
+  // (Claude Code 는 크기마다 대화 전체를 다시 찍는다) 데몬과 앱이 그 출력을 읽느라 모든 pane 이 멈췄다(2026-12-08 · pane 20개에서 데몬 응답 최대 1.8초).
+  // 탭 크기만 적어 두고(fitPending) pane 목록은 그 크기로 어림한 칸을 보인다(plannedSize — delegate 고르기가 실제로는 좁은 pane 을 자르지 않게).
+  // pty 는 그 탭이 보일 때(앱이 실제 칸 크기로 · activate) · 숨은 채 나누거나 pane 이 끝날 때(fitTab) 한 번만 바뀐다
   setTabSize(tabId: string, cols: number, rows: number): undefined {
     const tab = this.tabOf(tabId)
     if (!(cols > 1 && rows > 1)) return undefined
@@ -628,8 +635,8 @@ export class Daemon {
       if (entry !== tab && this.workspaceBody(entry.workspaceId) !== body) continue
       const changed = entry.size.cols !== cols || entry.size.rows !== rows
       entry.size = { cols, rows }
-      // 숨은 탭 pane 도 바로 새 크기로(창이 줄었는데 pane 목록에 옛 폭이 남으면 delegate 고르기가 실제로는 좁은 pane 을 자른다) — 보이는 탭은 fitTab 이 건너뛴다
-      if (changed && entry.tree) this.fitTab(entry)
+      // 보이는 탭은 앱이 실제 칸 크기를 알린다
+      if (changed && entry.tree && !this.tabShown(entry)) entry.fitPending = true
     }
     return undefined
   }
@@ -672,6 +679,7 @@ export class Daemon {
   // 어림 → 원래 크기로 흔들려 Claude Code 같은 프로그램이 다시 그리다 화면이 깨진다. 앱이 바뀐 칸마다 실제 크기를 알린다.
   // 숨은 탭까지 건너뛰면 나눈 pane 이 모두 처음 크기로 남아 delegate.sh 가 같은 pane 을 계속 반으로 잘랐다(2026-11-30 폭 2칸 pane) — 보일 때 앱이 실제 크기로 다시 맞춘다
   fitTab(tab: Tab): void {
+    tab.fitPending = false
     if (this.tabShown(tab)) return
     const rects = layout.computeRects(tab.tree, { x: 0, y: 0, width: tab.size.cols, height: tab.size.rows }, 1)
     for (const [paneId, rect] of Object.entries(rects)) {
@@ -853,9 +861,11 @@ export class Daemon {
     })
     const cwds = await foregroundCwds(foreground)
     const now = Date.now()
+    const planned = new Map<string, Record<string, layout.Rect>>()
     return panes.map((pane, index) => {
       const agent = model.detectAgent(processes, pane.pid, nodeArgs)
       const tab = this.tabs.find((entry) => entry.id === pane.tabId)
+      const size = tab ? this.plannedSize(tab, pane, planned) : pane.size
       const activity = { agent, screenLines: pane.lines('visible'), lastOutputAt: pane.lastOutputAt, now }
       return model.flatPane({
         id: pane.id,
@@ -870,10 +880,23 @@ export class Daemon {
         foregroundStatus: model.agentStatus({ ...activity, includeBackground: false }),
         backgroundShells: model.backgroundShells(activity),
         title: pane.title,
-        cols: pane.size.cols,
-        rows: pane.size.rows,
+        cols: size.cols,
+        rows: size.rows,
       })
     })
+  }
+
+  // pane 목록이 보이는 크기 — 창 크기를 아직 따라가지 않은 숨은 탭(fitPending)이면 fitTab 이 맞출 크기, 아니면 지금 pty 크기.
+  // activate 없이 보이게 된 탭(보이던 탭을 닫아 활성 탭이 넘어옴)은 fitPending 이 남아도 앱이 실제 칸 크기를 알리니 pty 크기
+  plannedSize(tab: Tab, pane: Pane, cache: Map<string, Record<string, layout.Rect>>): Size {
+    if (!tab.fitPending || !tab.tree || this.tabShown(tab)) return pane.size
+    let rects = cache.get(tab.id)
+    if (!rects) {
+      rects = layout.computeRects(tab.tree, { x: 0, y: 0, width: tab.size.cols, height: tab.size.rows }, 1)
+      cache.set(tab.id, rects)
+    }
+    const rect = rects[pane.id]
+    return rect ? { cols: Math.max(2, rect.width), rows: Math.max(2, rect.height) } : pane.size
   }
 
   processes(): Promise<ProcessRow[]> {

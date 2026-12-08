@@ -264,6 +264,9 @@ export class Pane {
   declare mouseEncoding?: 1006 | 1016 | null
   declare mouseEncodingReady?: Promise<void>
   declare serializer: InstanceType<typeof SerializeAddon>
+  // 직렬화한 화면 재사용 — 버퍼가 바뀌면(읽기 · 크기) 버린다. watchSnapshot 이 지킨다(코드 교체 전 pane 은 없다)
+  declare snapshotWatched?: boolean
+  declare snapshotCache?: string | null
   declare pty: IPty
   declare pid: number
   // 고정 칸(dock)일 때만 데몬이 채운다(Daemon.ensureDock)
@@ -341,6 +344,7 @@ export class Pane {
   // xterm 6의 공개 모드 API에는 인코딩이 없다. 실제 parser에 조회를 쓰면 미완성 CSI를 끊으므로
   // 고정된 xterm의 읽기 전용 상태만 읽는다. 의존성 변경 시 복원 회귀가 이 계약을 확인한다.
   prepareSnapshot(): Promise<void> {
+    this.watchSnapshot()
     if (this.mouseEncodingReady) return this.mouseEncodingReady
     const terminal = this.screen as unknown as { _core?: { coreMouseService?: { activeEncoding?: unknown } } }
     const encoding = terminal._core?.coreMouseService?.activeEncoding
@@ -363,10 +367,24 @@ export class Pane {
     return this.mouseEncodingReady
   }
 
-  // 앱이 다시 붙을 때 보낼 화면(색·커서·대체 화면·OSC 8 링크 포함)
+  // 버퍼가 바뀌는 길은 출력 읽기와 크기 바꾸기뿐 — 둘 다 끝날 때 알림이 온다(onWriteParsed 는 읽기 조각마다 · onResize).
+  // 알림을 받으면 직렬화해 둔 화면을 버린다. 리스너는 생성자가 아니라 여기서 건다 — 코드 교체(afterReload) 뒤 옛 pane 에도 걸리게
+  watchSnapshot(): void {
+    if (this.snapshotWatched) return
+    this.snapshotWatched = true
+    this.snapshotCache = null
+    this.screen.onWriteParsed(() => (this.snapshotCache = null))
+    this.screen.onResize(() => (this.snapshotCache = null))
+  }
+
+  // 앱이 다시 붙을 때 보낼 화면(색·커서·대체 화면·OSC 8 링크 포함).
+  // 쉬는 pane 은 지난번 직렬화를 그대로 쓴다 — 새 창마다 pane 전부를 다시 직렬화하면 그동안 데몬이 멈춰
+  // 모든 터미널 출력이 멈췄다(2026-12-08 · pane 20개 0.6초)
   snapshot(): string {
     const encoding = this.mouseEncoding ? `\x1b[?${this.mouseEncoding}h` : ''
-    return serializeWithLinks(this.serializer, SCROLLBACK) + encoding
+    if (!this.snapshotWatched) return serializeWithLinks(this.serializer, SCROLLBACK) + encoding
+    this.snapshotCache ??= serializeWithLinks(this.serializer, SCROLLBACK)
+    return this.snapshotCache + encoding
   }
 
   // 버퍼 줄들 — recent 는 scrollback 포함 전부, visible 은 지금 화면
