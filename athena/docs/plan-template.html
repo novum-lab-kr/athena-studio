@@ -194,6 +194,11 @@ const PLAN = {
   .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .card-title { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; }
   .card-desc { color: var(--muted); font-size: 13px; margin: 4px 0 12px; }
+  .screen-ref { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 13px; }
+  .screen-ref .screen-line b { margin-right: 4px; }
+  .screen-ref code { font-size: 12px; word-break: break-all; }
+  .screen-ref .screen-shot { display: block; margin-top: 8px; }
+  .screen-ref .screen-shot img { display: block; max-width: 100%; max-height: 360px; border: 1px solid var(--line); border-radius: 6px; }
   .tags { display: flex; gap: 4px; flex: none; }
   .tag {
     font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap;
@@ -477,7 +482,7 @@ const PLAN = {
       'type.feature': '기능', 'type.bugfix': '버그 수정', 'type.refactor': '리팩터링', 'type.task': '작업',
       docTitle: '{title} — 작업계획서', scope: '영향 범위 · {scope}', source: '원본',
       reviewSummary: '리뷰 뒤 다시 결정할 사항',
-      jumpDecisions: '결정 ↓', whyPicked: '고른 이유', aiTitle: 'AI 이어받기용', logTitle: '전달 기록', logHint: '{count}개',
+      jumpDecisions: '결정 ↓', whyPicked: '고른 이유', screenRef: '화면', screenElement: '요소 {element}', screenOpen: '화면설계서에서 보기', aiTitle: 'AI 이어받기용', logTitle: '전달 기록', logHint: '{count}개',
       jumpDoc: '계획서 전문 ↓', decisions: '결정', decisionsConfirmed: '확정된 결정',
       notesTitle: '추가 메모', optionalTag: '선택', notesDesc: '결정 외에 전달할 제약 · 우선순위 · 주의사항',
       notesPlaceholder: '예: 마이그레이션은 이번 배포에 넣지 말 것', previewSummary: '보낼 프롬프트 미리보기', bodyTitle: '계획서 전문',
@@ -500,7 +505,7 @@ const PLAN = {
       'type.feature': 'Feature', 'type.bugfix': 'Bug fix', 'type.refactor': 'Refactor', 'type.task': 'Task',
       docTitle: '{title} — Work plan', scope: 'Scope · {scope}', source: 'Source',
       reviewSummary: 'Decisions to make again after review',
-      jumpDecisions: 'Decisions ↓', whyPicked: 'Why this one', aiTitle: 'For AI handoff', logTitle: 'Delivery log', logHint: '{count} items',
+      jumpDecisions: 'Decisions ↓', whyPicked: 'Why this one', screenRef: 'Screen', screenElement: 'element {element}', screenOpen: 'Open in screen spec', aiTitle: 'For AI handoff', logTitle: 'Delivery log', logHint: '{count} items',
       jumpDoc: 'Full plan ↓', decisions: 'Decisions', decisionsConfirmed: 'Confirmed decisions',
       notesTitle: 'Extra notes', optionalTag: 'Optional', notesDesc: 'Constraints · priorities · cautions beyond the decisions',
       notesPlaceholder: 'e.g. Leave the migration out of this release', previewSummary: 'Preview the prompt to send', bodyTitle: 'Full plan',
@@ -523,7 +528,7 @@ const PLAN = {
       'type.feature': '機能', 'type.bugfix': 'バグ修正', 'type.refactor': 'リファクタリング', 'type.task': '作業',
       docTitle: '{title} — 作業計画書', scope: '影響範囲 · {scope}', source: '原本',
       reviewSummary: 'レビュー後にもう一度決めること',
-      jumpDecisions: '決定 ↓', whyPicked: '選んだ理由', aiTitle: 'AI 引き継ぎ用', logTitle: '送信記録', logHint: '{count}件',
+      jumpDecisions: '決定 ↓', whyPicked: '選んだ理由', screenRef: '画面', screenElement: '要素 {element}', screenOpen: '画面設計書で見る', aiTitle: 'AI 引き継ぎ用', logTitle: '送信記録', logHint: '{count}件',
       jumpDoc: '計画書の全文 ↓', decisions: '決定', decisionsConfirmed: '確定した決定',
       notesTitle: '追加メモ', optionalTag: '任意', notesDesc: '決定以外に伝える制約 · 優先順位 · 注意点',
       notesPlaceholder: '例: マイグレーションは今回のリリースに入れない', previewSummary: '送るプロンプトのプレビュー', bodyTitle: '計画書の全文',
@@ -546,7 +551,7 @@ const PLAN = {
       'type.feature': '功能', 'type.bugfix': '修复缺陷', 'type.refactor': '重构', 'type.task': '任务',
       docTitle: '{title} — 工作计划书', scope: '影响范围 · {scope}', source: '原文',
       reviewSummary: '评审后需要重新决定的事项',
-      jumpDecisions: '决定 ↓', whyPicked: '选择理由', aiTitle: 'AI 接手用', logTitle: '传达记录', logHint: '{count}条',
+      jumpDecisions: '决定 ↓', whyPicked: '选择理由', screenRef: '界面', screenElement: '元素 {element}', screenOpen: '在界面设计稿中查看', aiTitle: 'AI 接手用', logTitle: '传达记录', logHint: '{count}条',
       jumpDoc: '计划书全文 ↓', decisions: '决定', decisionsConfirmed: '已确定的决定',
       notesTitle: '补充备注', optionalTag: '可选', notesDesc: '决定之外要传达的约束 · 优先级 · 注意事项',
       notesPlaceholder: '例: 迁移不要放进这次发布', previewSummary: '预览要发送的提示', bodyTitle: '计划书全文',
@@ -590,6 +595,53 @@ const PLAN = {
   mdLink.title = PLAN.mdFile;
   mdLink.href = PLAN.mdFile.split('/').pop();
 
+  // 결정이 가리키는 기획 화면(dec.screen — 이름 · id · element · link · image) — design 역할 질문(2026-12-09 사용자 결정).
+  // 글자는 textContent 로만 넣는다. 링크는 http(s) 만 걸고 그 밖(화면설계서 파일 경로)은 글자로 보인다.
+  // 그림은 팩 아이템 폴더 기준 경로 — 현황판 /items/ 가 png · jpg · svg · webp 만 읽기 전용으로 내보낸다
+  const SCREEN_IMAGE = /^[^/\\\u0000-\u001f]+(?:\/[^/\\\u0000-\u001f]+)*\.(?:png|jpe?g|svg|webp)$/i;
+  function screenRef(screen) {
+    const text = (value) => (typeof value === 'string' || typeof value === 'number') ? String(value).trim() : '';
+    const box = el('div', 'screen-ref');
+    const line = el('div', 'screen-line');
+    const head = el('b', '');
+    head.textContent = t('screenRef');
+    line.appendChild(head);
+    const parts = [text(screen.name), text(screen.id), text(screen.element) && t('screenElement', { element: text(screen.element) })].filter(Boolean);
+    line.appendChild(document.createTextNode(' ' + parts.join(' · ')));
+    const link = text(screen.link);
+    if (link && /^https?:\/\//i.test(link) && safeHref(link)) {
+      const anchor = el('a', 'screen-link');
+      anchor.href = link;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.textContent = t('screenOpen');
+      line.appendChild(document.createTextNode(' · '));
+      line.appendChild(anchor);
+    } else if (link) {
+      const path = el('code', 'screen-path');
+      path.textContent = link;
+      line.appendChild(document.createTextNode(' · '));
+      line.appendChild(path);
+    }
+    box.appendChild(line);
+    const image = text(screen.image).replace(/^docs\/knowledge\/items\//, '');
+    if (image && SCREEN_IMAGE.test(image) && !image.split('/').includes('..')) {
+      const src = '/items/' + image.split('/').map(encodeURIComponent).join('/');
+      const frame = el('a', 'screen-shot');
+      frame.href = src;
+      frame.target = '_blank';
+      frame.rel = 'noopener noreferrer';
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = parts.join(' · ') || t('screenRef');
+      img.loading = 'lazy';
+      img.onerror = () => frame.remove();
+      frame.appendChild(img);
+      box.appendChild(frame);
+    }
+    return box;
+  }
+
   // --- 결정 카드 ---
   const container = document.getElementById('decisions');
   PLAN.decisions.forEach((dec) => {
@@ -606,6 +658,7 @@ const PLAN = {
       '<h3 class="card-title">' + escapeText(dec.title) + '</h3><span class="tags">' + tags + '</span>'));
     if (dec.desc) card.appendChild(el('p', 'card-desc', escapeText(dec.desc)));
     else card.querySelector('.card-head').style.marginBottom = '12px';
+    if (dec.screen && typeof dec.screen === 'object') card.appendChild(screenRef(dec.screen));
 
     const opts = el('div', 'options');
     opts.setAttribute('role', dec.type === 'multi' ? 'group' : 'radiogroup');

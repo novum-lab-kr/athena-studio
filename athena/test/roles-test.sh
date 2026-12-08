@@ -31,19 +31,19 @@ import { join } from 'node:path'
 const root = process.argv[2]
 const pack = join(root, 'packs/acme')
 const check = (name, run) => { run(); console.log(`  ✔ ${name}`) }
-const roles = ['pm', 'strategy', 'growth', 'legal', 'tech']
-check('init --repos none — pack.json repos 빈 목록 · roles 다섯', () => {
+const roles = ['pm', 'strategy', 'growth', 'legal', 'tech', 'design']
+check('init --repos none — pack.json repos 빈 목록 · roles 여섯', () => {
   const json = JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8'))
   assert.deepEqual(json.repos, [])
   assert.deepEqual(json.roles, roles)
 })
-check('ROUTING — 역할 에이전트 절 · 다섯 모두 표에 · 넘김 파일 안내', () => {
+check('ROUTING — 역할 에이전트 절 · 여섯 모두 표에 · 넘김 파일 안내', () => {
   const text = readFileSync(join(pack, 'ROUTING.md'), 'utf8')
   assert.match(text, /^## 역할 에이전트$/m)
   for (const role of roles) assert.match(text, new RegExp(`^\\| ${role} \\| `, 'm'))
   assert.match(text, /send\/<받는 역할>\.md/)
 })
-check('scaffold — 역할 프로필 다섯(자리 표시 다 채움 · 공통 절 · 먼저 말하기 · 체크리스트 · 판단 재료 줄) · 아이템 폴더 안내 · 링크', () => {
+check('scaffold — 역할 프로필 여섯(자리 표시 다 채움 · 공통 절 · 먼저 말하기 · 체크리스트 · 판단 재료 줄) · 아이템 폴더 안내 · 링크', () => {
   for (const role of roles) {
     const text = readFileSync(join(pack, 'agents', `${role}.md`), 'utf8')
     assert.doesNotMatch(text, /\{\{/, role)
@@ -55,12 +55,13 @@ check('scaffold — 역할 프로필 다섯(자리 표시 다 채움 · 공통 �
     assert.match(text, /^끝에 한 줄 — `판단 재료:/m)
     assert.match(text, /다른 역할이 보낸 요청이지 사용자 결정이 아니다 — 사용자 결정이 필요하면 묻는다/, `${role} 받는 쪽 규칙`)
     assert.match(text, /일의 진행 = 계획서 Checkpoint/, `${role} 계획서 · 맥락 문서 줄`)
-    // tech 는 개발자 상대 6 · 비개발자 상대 8 이 더 있다(시니어 기술 리드 — 계획서 추가 지시 3)
-    assert.equal(text.match(/^\d\. /gm)?.length, 3 + 8 + (role === 'tech' ? 6 + 8 : 0), `${role} 시작 전 3 + 체크리스트 8`)
+    // tech 는 개발자 상대 6 · 비개발자 상대 8 이 더 있다(시니어 기술 리드 — 계획서 추가 지시 3) · design 은 체크리스트가 글머리표라 판단 원칙 8 · 우선순위 점검 9(10번은 두 자리라 안 셈) · 의견 카드 9 가 번호
+    const extra = { tech: 8 + 6 + 8, design: 8 + 9 + 9 }
+    assert.equal(text.match(/^\d\. /gm)?.length, 3 + (extra[role] ?? 8), `${role} 시작 전 3 + 번호 줄`)
     assert.ok(lstatSync(join(root, '.claude/agents', `${role}.md`)).isSymbolicLink(), `${role} 링크`)
   }
   assert.match(readFileSync(join(pack, 'agents/legal.md'), 'utf8'), /법률 자문이 아니다/)
-  assert.match(readFileSync(join(pack, 'agents/pm.md'), 'utf8'), /## 기획 순서[\s\S]*send\/legal\.md[\s\S]*send\/tech\.md[\s\S]*그다음 시안/)
+  assert.match(readFileSync(join(pack, 'agents/pm.md'), 'utf8'), /## 기획 순서[\s\S]*send\/legal\.md[\s\S]*send\/tech\.md[\s\S]*그다음 시안[\s\S]*send\/design\.md/)
   assert.match(readFileSync(join(pack, 'agents/tech.md'), 'utf8'), /공식 문서를 확인한 것만/)
   const tech = readFileSync(join(pack, 'agents/tech.md'), 'utf8')
   for (const part of ['## 개발자 상대', '## 비개발자 상대', '사람이 직접 해야 할 일 목록', 'AI 로 직접 만들면 위험한 구역', '만들기 순서표', '"만드는 사람" 절', '참고(구조 · 문장']) assert.ok(tech.includes(part), `tech ${part}`)
@@ -102,8 +103,8 @@ check('roles backfill 미리보기 — 아무것도 안 씀 · 더할 곳(pack.j
   const before = snapshot()
   const preview = run()
   assert.equal(snapshot(), before)
-  assert.match(preview, /미리보기 — 더하거나 고칠 곳 7개/)
-  assert.match(preview, /\+ \(예정\) pack\.json — roles: pm, strategy, growth, legal, tech/)
+  assert.match(preview, /미리보기 — 더하거나 고칠 곳 8개/)
+  assert.match(preview, /\+ \(예정\) pack\.json — roles: pm, strategy, growth, legal, tech, design/)
   assert.match(preview, /= 그대로 agents\/pm\.md/)
   assert.match(preview, /\+ \(예정\) ROUTING\.md — ROUTING 역할 절/)
   assert.match(preview, /쓰려면: bin\/athena roles backfill --yes/)
@@ -112,11 +113,11 @@ check('roles backfill --yes — 쓰고 링크 · 있던 것(레포 · 서버 · 
   const routingBefore = readFileSync(join(pack, 'ROUTING.md'), 'utf8')
   run('--yes')
   const json = JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8'))
-  assert.deepEqual(json.roles, ['pm', 'strategy', 'growth', 'legal', 'tech'])
+  assert.deepEqual(json.roles, ['pm', 'strategy', 'growth', 'legal', 'tech', 'design'])
   assert.equal(json.repos[0].name, 'svc')
   assert.equal(json.servers[0].name, 'box')
   assert.equal(readFileSync(join(pack, 'agents/pm.md'), 'utf8'), '# 손으로 쓴 pm\n')
-  for (const role of ['strategy', 'growth', 'legal', 'tech']) assert.ok(existsSync(join(root, '.claude/agents', `${role}.md`)), role)
+  for (const role of ['strategy', 'growth', 'legal', 'tech', 'design']) assert.ok(existsSync(join(root, '.claude/agents', `${role}.md`)), role)
   const routing = readFileSync(join(pack, 'ROUTING.md'), 'utf8')
   assert.ok(routing.startsWith(routingBefore), 'ROUTING 앞부분')
   assert.equal(routing.match(/^## 역할 에이전트$/gm)?.length, 1)
@@ -141,33 +142,47 @@ check('roles backfill — 옛 질문 줄(한 번에 하나씩)만 새 줄(모아
     assert.ok(line.includes('\n') ? templates.includes(line) : templates.split('\n').includes(line), `템플릿에 새 줄이 있어야 한다: ${line}`)
   }
 })
-check('roles backfill — 옛 기본 넷만 가진 팩에 tech 덧붙임 · 옛 프로필 줄(넘기기 절 · pm 기획 순서 · legal 8번) 갱신', () => {
+check('roles backfill — 옛 기본 넷만 가진 팩에 tech · design 덧붙임 · 옛 프로필 줄(넘기기 절 · pm 기획 순서 · legal 8번) 갱신', () => {
   const json = JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8'))
   writeFileSync(join(pack, 'pack.json'), `${JSON.stringify({ ...json, roles: ['pm', 'strategy', 'growth', 'legal'] }, null, 2)}\n`)
   const oldPm = '# 옛 pm\n## 판단 규칙 (네 역할 공통)\n8. 끝은 늘 이번 주 현실 행동 하나(누구에게 · 무엇을 · 언제)\n\n## 기록 — 맥락 문서에만 쌓는다\n- 줄마다\n'
   writeFileSync(join(pack, 'agents/pm.md'), oldPm)
-  // 옛 ROUTING 역할 절(넘기기 줄 · tech 줄 없음) · 옛 아이템 폴더 안내
+  // 옛 ROUTING 역할 절(넘기기 줄 · tech · design 줄 없음) · 옛 아이템 폴더 안내
   const routing = readFileSync(join(pack, 'ROUTING.md'), 'utf8')
-  writeFileSync(join(pack, 'ROUTING.md'), routing.split('\n').filter((line) => !line.includes('/send/') && !line.startsWith('| tech |')).join('\n'))
+  writeFileSync(join(pack, 'ROUTING.md'), routing.split('\n').filter((line) => !line.includes('/send/') && !line.startsWith('| tech |') && !line.startsWith('| design |')).join('\n'))
   writeFileSync(join(pack, 'knowledge/items/README.md'), '# 아이템 맥락 문서\n\n역할 에이전트(pm · strategy · growth · legal)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · `<아이템>/context.md` 한 장.\n처음 쓰는 역할이 아이템 이름(영문 소문자 · `-`)을 물어 `docs/templates/pack/item-context.md` 를 복사해 만든다. 팩과 함께 내보내진다.\n')
-  assert.match(run(), /~ \(예정\) pack\.json — roles: tech 더함/)
+  assert.match(run(), /~ \(예정\) pack\.json — roles: tech, design 더함/)
   run('--yes')
-  assert.deepEqual(JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8')).roles, ['pm', 'strategy', 'growth', 'legal', 'tech'])
+  assert.deepEqual(JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8')).roles, ['pm', 'strategy', 'growth', 'legal', 'tech', 'design'])
   const pm = readFileSync(join(pack, 'agents/pm.md'), 'utf8')
   assert.match(pm, /## 판단 규칙 \(역할 공통\)/)
   assert.match(pm, /## 기획 순서[\s\S]*## 다른 역할에게 넘기기[\s\S]*## 기록 — 일의 진행은 계획서[\s\S]*- 줄마다/)
   assert.ok(existsSync(join(pack, 'agents/tech.md')))
   const routingAfter = readFileSync(join(pack, 'ROUTING.md'), 'utf8')
-  assert.match(routingAfter, /\| legal \| [^\n]*\n\| tech \| /)
+  assert.match(routingAfter, /\| legal \| [^\n]*\n\| tech \| [^\n]*\n\| design \| /)
   assert.match(routingAfter, /send\/<받는 역할>\.md[^\n]*\n아이템마다 맥락 문서/)
   const readme = readFileSync(join(pack, 'knowledge/items/README.md'), 'utf8')
-  assert.match(readme, /legal · tech\)/)
+  assert.match(readme, /legal · tech · design\)/)
   assert.match(readme, /send\/sent\//)
   const again = run()
-  assert.match(again, /= 그대로 pack\.json — roles: pm, strategy, growth, legal, tech/)
+  assert.match(again, /= 그대로 pack\.json — roles: pm, strategy, growth, legal, tech, design/)
   assert.match(again, /= 그대로 [^\n]*ROUTING\.md/)
   assert.match(again, /= 그대로 agents\/pm\.md/)   // 옛 줄을 품은 여러 줄 갱신(기획 순서)이 두 번째에 또 붙지 않는다
   assert.equal(readFileSync(join(pack, 'agents/pm.md'), 'utf8').split('## 기획 순서').length, 2)
+})
+check('roles backfill — tech 까지 다섯 가진 팩에 design 덧붙임 · pm 의 옛 ⑤ 줄(시안에서 끝남)만 ⑥ design 넘김 줄로', () => {
+  const json = JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8'))
+  writeFileSync(join(pack, 'pack.json'), `${JSON.stringify({ ...json, roles: ['pm', 'strategy', 'growth', 'legal', 'tech'] }, null, 2)}\n`)
+  const [oldLine, newLine] = ROLE_LINE_UPDATES.find(([old]) => old.startsWith('① 초안') && !old.includes('send/design.md')) ?? []
+  assert.ok(oldLine && newLine.includes('send/design.md'), '⑤ → ⑥ 갱신 항목')
+  writeFileSync(join(pack, 'agents/pm.md'), `# 손으로 쓴 pm\n## 기획 순서\n${oldLine}\n`)
+  assert.match(run(), /~ \(예정\) pack\.json — roles: design 더함/)
+  run('--yes')
+  assert.deepEqual(JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8')).roles, ['pm', 'strategy', 'growth', 'legal', 'tech', 'design'])
+  assert.equal(readFileSync(join(pack, 'agents/pm.md'), 'utf8'), `# 손으로 쓴 pm\n## 기획 순서\n${newLine}\n`)
+  assert.ok(existsSync(join(pack, 'agents/design.md')))
+  assert.match(readFileSync(join(pack, 'ROUTING.md'), 'utf8'), /\| tech \| [^\n]*\n\| design \| /)
+  assert.match(run(), /= 그대로 agents\/pm\.md/)
 })
 check('roles backfill — pack.json roles 를 사용자가 줄였으면 그 목록만', () => {
   const json = JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8'))

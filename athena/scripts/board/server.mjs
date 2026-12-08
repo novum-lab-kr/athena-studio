@@ -1793,6 +1793,7 @@ const readBody = (request) =>
   })
 
 // 잘못된 퍼센트 인코딩(%E0%A4%A 등)이면 decodeURIComponent 가 던진다 — 서버가 죽지 않게 빈 경로(= 404)로
+const ITEM_IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', webp: 'image/webp' }
 const safeDecodedPath = (pathname) => {
   try {
     return join(ROOT, decodeURIComponent(pathname))
@@ -1995,6 +1996,20 @@ const handleRequest = async (request, response) => {
       const html = withConsoleGlobals(readFileSync(path, 'utf8'), TOKEN)
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
       response.end(html)
+      return
+    }
+  }
+  // 결정 콘솔 화면 참조 그림 — 팩 아이템 폴더(docs/knowledge/items)의 png · jpg · svg · webp 만 읽기 전용(2026-12-09 사용자 결정).
+  // 경로 탈출(.. · 링크로 밖)은 insideDir 가 막는다. svg 는 같은 출처라 스크립트가 돌 수 있어 CSP sandbox · nosniff 로 가둔다
+  if (url.pathname.startsWith('/items/') && (request.method === 'GET' || request.method === 'HEAD')) {
+    const kind = ITEM_IMAGE_TYPES[url.pathname.slice(url.pathname.lastIndexOf('.') + 1).toLowerCase()]
+    const path = kind ? safeDecodedPath('/docs/knowledge' + url.pathname) : ''
+    if (path && insideDir(path, 'docs/knowledge/items') && statSync(path).isFile()) {
+      response.writeHead(200, {
+        'Content-Type': kind, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+      })
+      response.end(request.method === 'HEAD' ? undefined : readFileSync(path))
       return
     }
   }
