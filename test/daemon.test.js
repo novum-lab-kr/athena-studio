@@ -110,7 +110,8 @@ const alive = (pid) => {
   }
 }
 
-test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종료 코드', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+// 한도 60초 — 지금 Claude 큐 화면을 보내기 길 3개로 따로 띄워 보는 단계가 붙어 부하에서 30초를 넘었다(2026-12-08 머지 앞 검증)
+test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종료 코드', { skip: ptyMissing || false, timeout: 60000 }, async () => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   const fakeAgent = path.join(dir, 'codex')
