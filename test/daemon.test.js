@@ -20,6 +20,25 @@ try {
 // 소켓 경로 104바이트 제한 — os.tmpdir() 는 길 수 있어 /tmp 아래 짧게
 const workDir = () => fs.mkdtempSync('/tmp/asd-test-')
 
+// 띄운 데몬 — 시험이 끊기면(러너가 SIGTERM · 시간 초과 뒤 종료) finally 가 돌지 않아 떼어 띄운 데몬과 그 셸이
+// launchd 아래 남아 쌓였다(2026-12-08). 끝날 때 아직 사는 것을 모두 끈다 — 끝난 데몬은 목록에서 빼 다른 프로세스가 받은 pid 를 건드리지 않는다
+const running = new Set()
+function stopRunning() {
+  for (const pid of running) {
+    try {
+      process.kill(pid, 'SIGTERM')
+    } catch {}
+  }
+  running.clear()
+}
+process.on('exit', stopRunning)
+for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]]) {
+  process.once(signal, () => {
+    stopRunning()
+    process.exit(code)
+  })
+}
+
 function startDaemon(dir) {
   const socket = path.join(dir, 'd.sock')
   const endpoint = path.join(dir, 'endpoint.json')
@@ -29,6 +48,8 @@ function startDaemon(dir) {
     stdio: ['ignore', log, log],
   })
   child.unref()
+  running.add(child.pid)
+  child.once('exit', () => running.delete(child.pid))
   fs.closeSync(log)
   return { socket, endpoint, pid: child.pid }
 }
@@ -110,7 +131,8 @@ const alive = (pid) => {
   }
 }
 
-test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종료 코드', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+// 한도 60초 — 지금 Claude 큐 화면을 보내기 길 3개로 따로 띄워 보는 단계가 붙어 부하에서 30초를 넘었다(2026-12-08 머지 앞 검증)
+test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종료 코드', { skip: ptyMissing || false, timeout: 60000 }, async () => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   const fakeAgent = path.join(dir, 'codex')
@@ -157,7 +179,9 @@ test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종
       process.stdin.on('data', data => {
         for (const char of data.toString()) {
           if (char === '\\r') {
-            draw('❯ ' + text + '\\r\\n  ctrl+x ctrl+s to send now\\r\\n· Cogitating…\\r\\n────────\\r\\n❯ Press up to edit queued messages\\r\\n────────\\r\\n')
+            // 큐 안내 줄 — 옛 모양(2026-11-08) · 'now' 면 지금 모양(2026-12-08 실측 · 도구 실행 중)
+            const hint = process.argv[2] === 'now' ? '  ⎿  Queued · ctrl+x ctrl+s to send now' : '  ctrl+x ctrl+s to send now'
+            draw('❯ ' + text + '\\r\\n' + hint + '\\r\\n· Cogitating…\\r\\n────────\\r\\n❯ Press up to edit queued messages\\r\\n────────\\r\\n')
             return
           }
           text += char
@@ -174,6 +198,21 @@ test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종
     }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stderr })))
     assert.equal(queued.code, 0, queued.stderr)
     assert.match((await cli(daemon.socket, ['pane', 'read', claudePane, '--source', 'visible'])).stdout, /Press up to edit queued messages/)
+    // 지금 Claude 큐 화면('⎿  Queued · …') — 보내기 길마다 같은 데몬 판정(pane run)이라 셋 다 성공이어야 한다(2026-12-08 거짓 '입력 전송을 확인하지 못했다')
+    //   send-text --enter: 결정 콘솔 확정 · 현황판 · 코어 답 넣기 / --enter --wait-start: role-send · 아테나 지시 / CLI pane run: 앱 [작업] 답 · lead-send · 끝 알림
+    const routes = [['send-text', '--enter'], ['send-text', '--enter', '--wait-start'], ['run']]
+    for (const route of routes) {
+      const nowPane = (await app.call('tab new', { cwd: dir, cols: 100, rows: 30 })).result.pane
+      await cli(daemon.socket, ['pane', 'run', nowPane, `'${process.execPath}' '${fakeClaude}' now`])
+      await waitFor(async () => JSON.parse((await cli(daemon.socket, ['pane', 'get', nowPane])).stdout).pane.agent === 'claude', '가짜 Claude(지금 화면) 시작')
+      const sent = route[0] === 'run'
+        ? await cli(daemon.socket, ['pane', 'run', nowPane, 'working 전송'])
+        : await new Promise((resolve) => execFile(path.join(ROOT, 'athena', 'scripts', 'screen'), ['pane', 'send-text', nowPane, 'working 전송', ...route.slice(1)], {
+          env: { ...outerEnv, ATHENA_SCREEN: 'studio', ATHENA_STUDIO_SOCKET: daemon.socket, ATHENA_STUDIO_CLI: CLI, ATHENA_STUDIO_NODE: process.execPath },
+        }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stderr })))
+      assert.equal(sent.code, 0, `${route.join(' ')}: ${sent.stderr}`)
+      assert.match((await cli(daemon.socket, ['pane', 'read', nowPane, '--source', 'visible'])).stdout, /⎿ {2}Queued · ctrl\+x ctrl\+s to send now/)
+    }
     await app.call('shutdown')
     app.close()
     await waitFor(() => !alive(daemon.pid), '데몬 종료')
@@ -489,6 +528,7 @@ test('떼어 띄운 데몬은 띄운 쪽이 끝나도 셸과 함께 산다', { s
     child.unref()
     console.log(child.pid)`
   const daemonPid = await new Promise((resolve, reject) => execFile(process.execPath, ['-e', launcher], (error, stdout) => (error ? reject(error) : resolve(Number(stdout.trim())))))
+  running.add(daemonPid) // 내 자식이 아니라 끝남을 못 듣는다 — finally 에서 뺀다
   try {
     await waitForSocket(path.join(dir, 'd.sock'), '데몬 소켓')
     const app = await connect(path.join(dir, 'd.sock'))
@@ -499,6 +539,7 @@ test('떼어 띄운 데몬은 띄운 쪽이 끝나도 셸과 함께 산다', { s
     await waitFor(async () => (await cli(path.join(dir, 'd.sock'), ['pane', 'is-shell', 'p1'])).code === 0, '셸 프롬프트')
   } finally {
     process.kill(daemonPid, 'SIGTERM')
+    running.delete(daemonPid)
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })

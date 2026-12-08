@@ -323,7 +323,8 @@ const PLAN = {
   .actionbar-inner { max-width: 832px; margin: 0 auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .status { flex: 1 1 220px; min-width: 0; font-size: 13px; color: var(--muted); }
   .status b { color: var(--text); }
-  .status a { white-space: nowrap; }
+  /* 남은 결정으로 가는 링크 — 긴 제목은 두 줄에서 말줄임(버튼 뒤로 넘치지 않게) · 전체는 호버 말풍선(title) */
+  .status:has(a) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .actions { display: flex; gap: 8px; margin-left: auto; }
   button {
     font: 600 13px var(--font-ui); cursor: pointer;
@@ -751,6 +752,7 @@ const PLAN = {
       status.innerHTML = t('statusLeft', { count: left.length });
       const link = el('a', '', t('jumpTo', { title: escapeText(left[0].title) }));
       link.href = '#decision-' + left[0].id;
+      link.title = left[0].title;
       link.addEventListener('click', (ev) => { ev.preventDefault(); jumpTo(left[0]); });
       status.appendChild(link);
     }

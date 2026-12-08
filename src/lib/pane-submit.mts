@@ -7,6 +7,8 @@ type Transport = { read: () => Promise<Snapshot>; write: (text: string) => void;
 // Codex 0.166 실측(core.mts agentAtEmptyPrompt) — remote TUI 는 단축키 줄 앞에 `← for agents · ` 가 붙는다
 const CODEX_SHORTCUTS = /^\s*(?:[^·]*·\s+)?\? for shortcuts(?:\s.*)?$/
 const CODEX_STATUS = /^\s*[A-Za-z][\w.-]*\d[\w.-]*(?: [A-Z][\w.-]*){0,2} [a-z][a-z-]*(?: · .*)?$/
+// Claude 대기열 안내 줄 — 예전 'ctrl+x ctrl+s to send now' · 지금 '⎿  Queued · ctrl+x ctrl+s to send now'(2026-12-08 실측)
+const CLAUDE_QUEUED_HINT = /^(?:⎿\s+Queued · )?ctrl\+x ctrl\+s to send now$/
 
 export function inputOf({ agent, text }: Snapshot): string | null {
   const lines = text.split('\n').map((line) => line.trimEnd())
@@ -34,7 +36,7 @@ export function inputOf({ agent, text }: Snapshot): string | null {
   // Claude working 중 Enter 를 받으면 본문은 큐로 옮기고 빈 입력칸에 이 안내를 그린다.
   // 실제 입력과 혼동하지 않도록 큐 본문의 전송 안내도 함께 확인한다(2026-11-08 실측).
   if (agent === 'claude' && input === 'Press up to edit queued messages' &&
-      lines.some((line) => line.trim() === 'ctrl+x ctrl+s to send now')) return ''
+      lines.some((line) => CLAUDE_QUEUED_HINT.test(line.trim()))) return ''
   return input
 }
 

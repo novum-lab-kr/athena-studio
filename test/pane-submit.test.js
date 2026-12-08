@@ -130,6 +130,22 @@ test('Claude working 중 큐에 들어간 글은 안내 문구가 남아도 전�
   assert.deepEqual(pane.writes, [paste('working 전송'), '\r'])
 })
 
+// 2026-12-08 실제 Claude(도구 실행 중 · ping) pane: 큐 안내 줄이 '⎿  Queued · ctrl+x ctrl+s to send now' 로 바뀌었다.
+// 이 줄을 못 읽으면 글이 대기열에 들어갔는데도 timeout(전송 확인 못 함)으로 알렸다(결정 콘솔 답 · role-send · lead-send)
+const queuedClaudeNow = (text) => ({ agent: 'claude', text: `  Pinging localhost 40 times · 5s\n  ⎿  $ ping -c 40 127.0.0.1 (4s · 5 lines)\n     (ctrl+b to run in background)\n\n❯ ${text}\n  ⎿  Queued · ctrl+x ctrl+s to send now\n\n✢ Cogitating… (8s · ↓ 115 tokens)\n────────\n❯ Press up to edit queued messages\n────────\n  Opus 5.5 | ctx 1M\n  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents\n` })
+
+test('Claude 도구 실행 중 큐에 들어간 글(새 안내 줄)도 전송 성공이다', async () => {
+  assert.equal(inputOf(queuedClaudeNow('working 전송')), '')
+  const pane = fake({ render: claude, after: queuedClaudeNow('working 전송') })
+  await submitText('working 전송', pane)
+  assert.deepEqual(pane.writes, [paste('working 전송'), '\r'])
+})
+
+test('큐 안내 줄 비슷한 글이 대화에 있어도 다른 줄이면 큐로 보지 않는다', () => {
+  const text = `❯ 초안\n  ⎿  Queued · ctrl+x ctrl+s to send now 라고 떠요\n────────\n❯ Press up to edit queued messages\n────────\n`
+  assert.equal(inputOf({ agent: 'claude', text }), 'Press up to edit queued messages')
+})
+
 test('큐 안내와 같은 글만 입력한 화면은 빈 입력으로 보지 않는다', () => {
   assert.equal(inputOf(claude('Press up to edit queued messages')), 'Press up to edit queued messages')
 })
