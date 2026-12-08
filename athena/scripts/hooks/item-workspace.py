@@ -9,6 +9,7 @@
 pane 이름표도: 사이드바는 '🤖 <에이전트> · <브랜치>' 를 [왼쪽 브랜치 · 오른쪽 역할] 로 나눈다(앱 src/lib/space-names.mts).
   역할 pane 은 브랜치가 없어 왼쪽에 논의 주제를 둔다 — '🤖 <역할> · <주제>'(주제 = 계획서 제목 · /call 의 빈 제목이면 아이템 이름 · 2026-12-08 사용자 요청).
   delegate.sh 가 띄울 때 `--title` 로 만들고, 계획서 제목이 채워지거나 칸 이름이 바뀌면(이 훅) 다시 만든다.
+계획서 제목도: 맥락 문서를 쓸 때 계획서 제목이 /call 의 빈 제목이면 '# <아이템>' 으로 채운다(fill_title — 주제는 역할이 붙인다).
 항상 exit 0 · 아무것도 출력하지 않는다(에이전트 일을 막지 않는다).
 """
 import json
@@ -110,6 +111,17 @@ def rename(item: str) -> str:
     return item
 
 
+def fill_title(item: str) -> None:
+    """계획서 제목이 /call 의 빈 제목('<역할> 작업 (pane 에서 지시)')이면 아이템 이름으로 — 아테나 · 현황판이 무슨 일인지 알게(2026-12-08 사용자 질문).
+    주제까지 붙이는 것은 역할 몫(role-common.md — '# <아이템> · <주제>') · 이미 채운 제목은 건드리지 않는다"""
+    plan, agent = plan_path(), os.environ.get('ATHENA_AGENT') or ''
+    if not item or not plan or not pathlib.Path(plan).is_file():
+        return
+    from plan_update import update_plan
+    empty = f'# {agent} 작업 (pane 에서 지시)\n'
+    update_plan(plan, lambda text: f'# {item}\n' + text[len(empty):] if text.startswith(empty) else text)
+
+
 def retitle(item: str) -> None:
     """자기 pane 이름표를 '🤖 <역할> · <주제>' 로 다시"""
     backend = screen.get_backend()
@@ -133,6 +145,10 @@ def main() -> None:
     item = item_of(event)
     if TEMP_LABEL.match(item) or (not item and not is_plan(event)):
         return
+    try:
+        fill_title(item)
+    except Exception as error:
+        note(f'계획서 제목을 못 채웠다: {error}')
     try:
         retitle(rename(item))
     except Exception as error:  # 옛 데몬(모르는 동작) · 화면 없음 — 칸 · 이름표만 그대로

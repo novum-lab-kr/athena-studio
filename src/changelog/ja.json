@@ -328,5 +328,7 @@
   "Fix PRs left out of auto review — plan Status written as in-progress": "PR が自動レビューから漏れる問題を修正 — 計画書 Status が in-progress のとき",
   "Fix unreadable board popups in terminal light mode — white background behind light text": "ターミナルのライトモードでボードのポップアップ文字が読めない問題を修正 — 白背景に明るい文字",
   "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "ボードのターミナルモードで通知が隠れ、ボタン文字が読めない問題を修正 — 黄色背景に白文字",
-  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "ボードのターミナルモードのポップアップを改善 — ターミナル領域内に開く DOS 風ダイアログ"
+  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "ボードのターミナルモードのポップアップを改善 — ターミナル領域内に開く DOS 風ダイアログ",
+  "Add direct handoffs between role agents — a missing receiver opens in the same item workspace": "ロールエージェント同士の直接の引き継ぎを追加 — 受け手のロールがいなければ同じアイテムのワークスペースで起動",
+  "Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups": "技術リードのロールエージェント(tech)を追加 — モック前に実現範囲・外部 API・費用・期間を確認"
 }

@@ -10,7 +10,7 @@
 
 ## 0. 첫 실행 — 팩이 없으면 이것부터
 
-`athena.config.json` 이 없거나 `pack` 이 없거나 팩 `pack.json` 의 `repos` 와 `roles` 가 모두 비었으면 **아직 회사가 등록되지 않은 아테나**다. 레포 없이 역할 에이전트(`pm` · `strategy` · `growth` · `legal`)만 있는 팩은 정상이다 — 사업 아이템을 레포 전에 논의하는 단계. 첫 메시지가 무엇이든 한 줄로 알리고 **`docs/setup.md`** 절차를 돈다(Studio pane 에서는 세션 시작 훅이 첫 실행 지시를 대신 입력한다 · Claude `/setup`). 환경 변수 `ATHENA_AGENT` 가 있는 창에서는 하지 않는다. Jev 키(선택 · "Jev 키 등록해줘")도 `docs/setup.md` 7-2 — 키는 대화로 받지 않고 사용자가 입력 창(`node scripts/jev-key.mjs`)에 직접 넣는다.
+`athena.config.json` 이 없거나 `pack` 이 없거나 팩 `pack.json` 의 `repos` 와 `roles` 가 모두 비었으면 **아직 회사가 등록되지 않은 아테나**다. 레포 없이 역할 에이전트(`pm` · `strategy` · `growth` · `legal` · `tech`)만 있는 팩은 정상이다 — 사업 아이템을 레포 전에 논의하는 단계. 첫 메시지가 무엇이든 한 줄로 알리고 **`docs/setup.md`** 절차를 돈다(Studio pane 에서는 세션 시작 훅이 첫 실행 지시를 대신 입력한다 · Claude `/setup`). 환경 변수 `ATHENA_AGENT` 가 있는 창에서는 하지 않는다. Jev 키(선택 · "Jev 키 등록해줘")도 `docs/setup.md` 7-2 — 키는 대화로 받지 않고 사용자가 입력 창(`node scripts/jev-key.mjs`)에 직접 넣는다.
 <!-- /lead-only -->
 
 ---

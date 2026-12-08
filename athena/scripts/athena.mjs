@@ -72,7 +72,7 @@
  *   athena server remove <서버 이름> [--json]          팩에서 서버 빼기 — 팩 자동 백업 · pack.json 항목 · 에이전트 · 지식 · ROUTING 줄(서버는 건드리지 않는다)
  *   athena scaffold [<레포> …]                        pack.json 레포마다 에이전트·지식 뼈대·검증 스크립트 + 팩 서비스 문서(있는 파일은 그대로) + 링크
  *   athena judgment backfill [--yes]                  이미 쓰던 팩에 판단 재료 자리 — 레포 · 서버(-ops) 에이전트 프로필에 "먼저 말하기" 절이 없으면 더하고 judgment.md 가 없으면 뼈대(있으면 그대로)
- *   athena roles backfill [--yes]                     이미 쓰던 팩에 역할 에이전트(pm · strategy · growth · legal) — pack.json roles · 프로필 · 아이템 폴더 · ROUTING 역할 절이 없으면 더한다(기본 미리보기)
+ *   athena roles backfill [--yes]                     이미 쓰던 팩에 역할 에이전트(pm · strategy · growth · legal · tech) — pack.json roles · 프로필 · 아이템 폴더 · ROUTING 역할 절이 없으면 더한다(기본 미리보기)
  *                                                     --yes 없으면 미리보기만 · 내용 채우기는 아테나에게 "판단 재료 채워줘"(docs/setup.md "판단 재료 채우기 — 이미 쓰던 팩")
  *
  * 팩 위치는 athena.config.json 의 pack. 링크 목록은 이 컴퓨터의 .git/info/exclude 에 적어 git 이 무시하게 한다
@@ -262,7 +262,7 @@ const runScaffold = () => {
   link()
 }
 
-// 역할 에이전트 더하기 — 이미 쓰던 팩에 pm · strategy · growth · legal. 기본은 미리보기 · --yes 면 쓰고 링크. 두 번 돌려도 그대로
+// 역할 에이전트 더하기 — 이미 쓰던 팩에 pm · strategy · growth · legal · tech. 기본은 미리보기 · --yes 면 쓰고 링크. 두 번 돌려도 그대로
 const runRolesBackfill = () => {
   const pack = packDir()
   const write = args.includes('--yes')
