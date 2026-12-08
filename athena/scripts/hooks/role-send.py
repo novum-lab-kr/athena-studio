@@ -8,6 +8,7 @@
   - 글만 넘긴다(명령 · 경로를 실행하지 않는다) — 머리 `[<보낸 역할> → <받는 역할>]` · 길면 앞부분과 원문 경로
   - 같은 아이템 칸(보낸 pane 의 작업 공간)에 받는 역할 pane 이 있으면 그 pane 에(send-text --wait-start) — 지금 목록에서 claude · codex 이고 이름표가 그 역할인 pane 만 ·
     보내기 직전 다시 확인(셸로 돌아간 pane 에 글 + Enter 를 넣지 않는다) · 입력칸에 사용자 초안이 있으면 기다렸다 그래도 있으면 넣지 않고 ⚠️ 로 남긴다,
+    같은 칸에 그 역할 pane 이 여럿이면 답장은 원래 요청을 보낸 pane(send/sent/.reply-<보낸>-<받는>-<받은 pane>.json · 답장이 들어가면 지운다 · 그 pane 에 물은 pane 이 둘 이상이면 답장으로 보지 않는다) · 아니면 진행 중 계획서가 묶인 pane · 그래도 여럿이면 앞 pane(Progress 에 이유),
     없으면 받는 역할의 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 계획서 그대로)를 만들어 같은 칸에 띄운다(delegate.sh --item)
   - 넘긴 일은 보낸 쪽 · 받는 쪽 계획서 Progress 에 `[<보낸> → <받는>] 무엇` 한 줄씩 · 사건 기록 role-send(아테나 · 현황판이 본다)
   - 보낸 글 파일은 같은 폴더 sent/<시각>-<보낸>-<받는>-<넘김 ID>.md 로 옮겨 남긴다(받는 쪽이 원문을 읽는 자리 · 같은 초에 두 번 넘겨도 덮어쓰지 않는다)
@@ -146,12 +147,75 @@ def role_pane(info, workspace: str, receiver: str) -> bool:
             and pane_agent(str(info.get('id') or '')) == receiver)
 
 
-def receiver_pane(backend, workspace: str, receiver: str) -> str:
-    """같은 작업 공간에 떠 있는 받는 역할 pane"""
-    for pane in backend.list_panes():
-        if role_pane(pane, workspace, receiver):
-            return str(pane['id'])
-    return ''
+def plan_open(plan: str) -> bool:
+    """진행 중 계획서인가 — 있고 Status 가 done · cancelled 가 아니다(보관돼 옮겨졌으면 없다)"""
+    found = re.search(r'^- Status:\s*(\S+)', plan_text(plan), re.M)
+    return bool(found) and found.group(1) not in ('done', 'cancelled')
+
+
+PANE_ID = re.compile(r'^[A-Za-z0-9_-]+$')
+
+
+def reply_file(job: dict, sender: str, receiver: str, pane: str):
+    """<sender> 의 pane <pane> 이 <receiver> 에게 답할 때 갈 pane 기록(같은 아이템 send/sent/) — 받은 pane 마다 따로(다른 pane 쌍이 덮지 않게)"""
+    return pathlib.Path(job['sent']).parent / f'.reply-{sender}-{receiver}-{pane}.json' if PANE_ID.match(pane or '') else None
+
+
+def reply_waiting(job: dict) -> list:
+    """지금 보낸 pane 에 요청을 넣고 아직 답을 기다리는 pane 들(받는 역할 쪽) — 기록이 없으면 빈 목록. 옛 기록({'to': pane})도 읽는다"""
+    path = reply_file(job, job['from'], job['to'], job['pane'])
+    try:
+        seen = json.loads(path.read_text(encoding='utf-8')) if path else None
+    except (OSError, ValueError):
+        return []
+    if not isinstance(seen, dict):
+        return []
+    waiting = seen.get('to')
+    if isinstance(waiting, str):
+        waiting = [waiting]
+    return [str(pane) for pane in waiting if pane] if isinstance(waiting, list) else []
+
+
+def reply_pane(waiting: list) -> str:
+    """이 넘김이 답장이면 원래 요청을 보낸 pane — 기다리는 요청자가 하나일 때만. 둘 이상이면(같은 받은 pane 에 서로 다른 pane 이 물었다)
+    어느 요청의 답인지 모르니 답장으로 보지 않는다 — 진행 중 계획서로 고른다(오배달 막기 · 요청 ID 로 잇는 것은 따로 · 2026-12-08 리뷰)"""
+    return waiting[0] if len(waiting) == 1 else ''
+
+
+def remember_reply(job: dict, pane: str, waited: bool) -> None:
+    """이 넘김 앞에 답을 기다리는 요청이 있었으면(어느 pane 으로 갔든 · 요청자가 여럿이라 못 가렸어도) 그 답장 기록을 지운다(다음 넘김은 새 요청이다)
+    — 답장은 반대 방향 답장 기록을 만들지 않는다(만들면 왕복 뒤 요청한 pane 의 새 요청이 답장으로 오인돼 끝난 pane 으로 간다 · 2026-12-08 리뷰).
+    새 요청이면 받은 pane(pane)의 기록에 보낸 pane(job.pane)을 더한다(같은 받은 pane 에 여럿이 물으면 덮지 않고 모은다). 실패는 무시"""
+    try:
+        if waited:
+            done = reply_file(job, job['from'], job['to'], job['pane'])
+            if done:
+                done.unlink(missing_ok=True)
+            return
+        path = reply_file(job, job['to'], job['from'], pane)
+        if not path or not job['pane']:
+            return
+        waiting = reply_waiting({**job, 'from': job['to'], 'to': job['from'], 'pane': pane})
+        if job['pane'] not in waiting:
+            waiting.append(job['pane'])
+        path.write_text(json.dumps({'to': waiting}), encoding='utf-8')
+    except OSError:
+        pass
+
+
+def receiver_pane(backend, workspace: str, receiver: str, answer_to: str = '') -> tuple:
+    """같은 작업 공간에 떠 있는 받는 역할 pane — (pane, 고른 이유 · 여럿일 때만). 같은 칸에 그 역할이 여럿이면(끝난 계획서의 옛 pane 이 남았다 · 2026-12-08)
+    ① 답장이면 원래 요청을 보낸 pane(answer_to) ② 진행 중 계획서가 묶인 pane ③ 그래도 여럿이면 목록 앞 pane — 여럿이었으면 이유를 돌려 계획서에 남긴다"""
+    found = [str(pane['id']) for pane in backend.list_panes() if role_pane(pane, workspace, receiver)]
+    if len(found) < 2:
+        return (found[0] if found else ''), ''
+    if answer_to in found:
+        return answer_to, f"{receiver} pane 여럿({', '.join(found)}) — 답장이라 요청을 보낸 {answer_to}"
+    live = [pane for pane in found if plan_open(pane_plan(pane))]
+    pool = live or found
+    if len(live) == 1:
+        return live[0], f"{receiver} pane 여럿({', '.join(found)}) — 진행 중 계획서가 묶인 {live[0]}"
+    return pool[0], f"{receiver} pane 여럿({', '.join(found)}) — 진행 중 계획서로 못 가려 {pool[0]}"
 
 
 def env_seconds(name: str, default: float) -> float:
@@ -305,7 +369,9 @@ def place(job: dict, head: str) -> tuple:
     """잠금 안 — 받는 pane 을 (다시) 찾아 넣거나 띄운다. (pane, 받는 계획서, 한 일)"""
     backend = screen.get_backend()
     space, beside = item_space(backend, job)
-    pane = receiver_pane(backend, space, job['to']) if space else ''
+    waiting = reply_waiting(job)
+    answer_to = reply_pane(waiting)
+    pane, why = receiver_pane(backend, space, job['to'], answer_to) if space else ('', '')
     state = ready_pane(backend, pane, space, job['to']) if pane else 'gone'
     if state == 'draft':
         raise RuntimeError(f'pane {pane} 입력칸에 보내지 않은 글이 있어(또는 입력칸을 읽지 못해) 넣지 않았다 — 원문 {job["sent"]}')
@@ -318,11 +384,12 @@ def place(job: dict, head: str) -> tuple:
                               capture_output=True, text=True, timeout=DELIVER_TIMEOUT)
         if done.returncode != 0:
             raise RuntimeError(f'pane {pane} 에 넣지 못했다: {(done.stderr or done.stdout).strip()[-200:]}')
-        receiver_plan, how = pane_plan(pane), f"pane {pane} 에 넣음({done.stdout.strip()[-40:] or '확인 못 함'})"
+        receiver_plan, how = pane_plan(pane), f"pane {pane} 에 넣음({done.stdout.strip()[-40:] or '확인 못 함'})" + (f' · {why}' if why else '')
     else:
         pane, receiver_plan = launch(job, beside)
         how = f'pane {pane} 새로 띄움 · 계획서 {receiver_plan}'
         wait_registered(backend, pane, job['to'])
+    remember_reply(job, pane, bool(waiting))
     return pane, receiver_plan, how
 
 

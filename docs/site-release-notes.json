@@ -16,10 +16,10 @@
     },
     {
       "tag": "new",
-      "en": "Add pre-repo flow diagrams and screen sketches for the PM role — shared as Artifact links",
-      "ko": "PM 역할에 레포 전 흐름 그림 · 화면 시안 추가 — Artifact 링크로",
-      "ja": "PM ロールにリポジトリ前のフロー図・画面スケッチを追加 — Artifact リンクで",
-      "zh": "为 PM 角色添加建仓库前的流程图 · 界面草图 — 以 Artifact 链接"
+      "en": "Add pre-repo screen specs for the PM role — screen list, flow and details in one Artifact link",
+      "ko": "PM 역할에 레포 전 화면설계서 추가 — 화면 목록 · 흐름도 · 상세를 Artifact 링크로",
+      "ja": "PM ロールにリポジトリ前の画面設計書を追加 — 画面一覧・フロー図・詳細を Artifact リンクで",
+      "zh": "为 PM 角色添加建仓库前的界面设计说明 — 界面列表 · 流程图 · 详情以 Artifact 链接提供"
     }
   ],
   "0.84": [

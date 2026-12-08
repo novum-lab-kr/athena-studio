@@ -447,7 +447,7 @@ export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
 // 역할 에이전트 뼈대 — 프로필(role-<역할>.md 에 공통 조각 role-common.md 를 채운다) · 아이템 폴더 안내. 있는 파일은 그대로
 // Bash 는 주지 않는다 — 웹 글(WebFetch)과 명령 실행이 한 세션에 같이 있지 않게(맥락 문서 쓰기 · 코드 읽기는 Read · Write · Grep 으로 충분)
 const ROLE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'AskUserQuestion', 'WebSearch', 'WebFetch']
-// pm 만 Artifact 를 더한다 — 레포 전 흐름 그림 · 화면 시안 HTML 을 claude.ai 에 비공개로 올려 링크를 준다(role-pm.md "시안 스케치" · Bash 없이)
+// pm 만 Artifact 를 더한다 — 레포 전 화면설계서 HTML 을 claude.ai 에 비공개로 올려 링크를 준다(role-pm.md "시안 스케치" · Bash 없이)
 /** @param {string} role */
 const roleTools = (role) => [...ROLE_TOOLS, ...(role === 'pm' ? ['Artifact'] : [])].join(', ')
 const ITEMS_README = `# 아이템 맥락 문서

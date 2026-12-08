@@ -47,7 +47,13 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add direct handoffs between role agents — a missing receiver opens in the same item workspace
 - Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups
-- Add pre-repo flow diagrams and screen sketches for the PM role — shared as Artifact links
+- Add pre-repo screen specs for the PM role — screen list, flow and details in one Artifact link
+
+### Fixed
+- Fix false send failures for a busy agent pane — text queued during a tool run counts as delivered
+- Fix role handoffs landing in a finished pane — replies go to the asking pane first
+- Fix long titles overlapping the send button in the decision console bar
+- Fix terminals stalling on full screen or a new window with many panes — hidden panes resize on show
 
 ## 0.84 (v0.84.0 – · Dec 8, 2026)
 
