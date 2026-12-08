@@ -5,6 +5,7 @@
 #   있으면: 같은 작업 공간의 받는 역할 pane 에 '[pm → legal] …' 한 줄(send-text --enter --wait-start) · 다른 작업 공간의 같은 역할은 고르지 않음
 #   없으면: 받는 역할 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 그대로) + delegate.sh <역할> --item <아이템>(임시 칸이면 --beside 보낸 pane)
 #   양쪽 계획서 Progress 줄 · 사건 기록 role-send · 원문은 send/sent/ 로 · 띄우기 실패는 보낸 쪽 Progress 에 ⚠️
+#   같은 칸에 받는 역할 pane 이 여럿: 답장은 원래 요청을 보낸 pane · 아니면 진행 중 계획서 pane · 그래도 여럿이면 앞 pane — 보낸 쪽 Progress 에 이유
 #   보안: 옛 기록만 legal 인 셸 pane · 이름표가 다른 pane 에는 넣지 않는다 · 목록 뒤 셸로 돌아간 pane 은 보내기 직전에 걸러 새로 띄운다 · 입력칸에 초안이 있으면 넣지 않고 ⚠️
 #
 # 사용: test/role-send-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
@@ -71,7 +72,7 @@ has() { if grep -qF -- "$3" "$2" 2>/dev/null; then echo "  ✔ $1"; else echo " 
 hasnt() { if grep -qF -- "$3" "$2" 2>/dev/null; then echo "  ✖ $1 ($2 에 '$3' 있음)"; FAIL=1; else echo "  ✔ $1"; fi; }
 # 훅 한 번 — <보낸 역할> <쓴 파일> → 훅 출력(additionalContext)
 hook() {
-  printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$2" | env ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_WORKSPACE_ID=w1 \
+  printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$2" | env ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID="${FROM_PANE:-p1}" ATHENA_STUDIO_WORKSPACE_ID=w1 \
     ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" ATHENA_WAIT_START_SECONDS=0.2 ATHENA_ROLE_SEND_SYNC=1 ATHENA_ROLE_SEND_DRAFT_WAIT=0 ATHENA_ROLE_SEND_LAUNCH_WAIT="${LAUNCH_WAIT:-0}" \
     ATHENA_AGENT="$1" ATHENA_PLAN="$PM_PLAN" python3 "$BODY/scripts/hooks/role-send.py"
 }
@@ -231,6 +232,67 @@ wait
 check "delegate 한 번" "$(grep -c '^legal$' "$WORK/delegate")" 1
 has "둘째는 새로 뜬 p50 에 넣음" "$WORK/log" "pane run p50 [tech → legal] 동시 둘"
 rm -f "$WORK/delegate-register"; printf '[]' > "$WORK/panes"
+
+echo "▶ 같은 칸에 받는 역할 pane 이 여럿 — 답장은 요청을 보낸 pane · 아니면 진행 중 계획서 pane(2026-12-08 korea-trip)"
+rm -f "$WORK/delegate" "$WORK/sent"; rm -rf "$SEND/sent"; : > "$WORK/log"
+printf '[{"id":"w1","label":"tea-box"}]' > "$WORK/workspaces"
+# 옛 pm p24(계획서 done) 가 목록 앞 · 새 pm p25(in_progress) · tech p26
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p26","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+PM_OLD="plans/task/20261208-pm-old.md"; PM_NEW="plans/task/20261208-pm-new.md"; TECH_PLAN="plans/task/20261208-tech-tea.md"
+printf -- '# 옛 pm\n\n## Checkpoint\n- Status: done\n\n### Progress\n- [x] 끝\n' > "$BODY/$PM_OLD"
+printf -- '# 새 pm\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 시작\n' > "$BODY/$PM_NEW"
+printf -- '# tech\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 시작\n' > "$BODY/$TECH_PLAN"
+session p24 pm "$PM_OLD"; session p25 pm "$PM_NEW"; session p26 tech "$TECH_PLAN"
+write pm '진행 중 고르기 시험'
+FROM_PANE=p26 hook tech "$SEND/pm.md" > /dev/null
+has "진행 중 계획서 pane(p25)에 넣음" "$WORK/log" "pane run p25 [tech → pm] 진행 중 고르기 시험"
+hasnt "끝난 계획서 pane(p24)에 안 넣음" "$WORK/log" "pane run p24"
+has "여럿이었던 이유를 보낸 쪽 Progress 에" <(progress "$TECH_PLAN") "pm pane 여럿(p24, p25) — 진행 중 계획서가 묶인 p25"
+# 두 pm 모두 진행 중 — 목록 뒤 p25 가 tech 에게 물었으면 tech 의 답은 p25 로
+printf -- '# 옛 pm\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 다시\n' > "$BODY/$PM_OLD"
+: > "$WORK/log"
+write tech 'p25 가 묻는다'
+FROM_PANE=p25 hook pm "$SEND/tech.md" > /dev/null
+has "p25 → tech(p26)" "$WORK/log" "pane run p26 [pm → tech] p25 가 묻는다"
+: > "$WORK/log"
+write pm '답장 시험'
+FROM_PANE=p26 hook tech "$SEND/pm.md" > /dev/null
+has "답장은 요청을 보낸 p25 에" "$WORK/log" "pane run p25 [tech → pm] 답장 시험"
+has "답장 이유를 Progress 에" <(progress "$TECH_PLAN") "답장이라 요청을 보낸 p25"
+# 답한 뒤 다음 넘김은 새 요청 — 답장 기록이 지워져 진행 중 계획서 pane 으로(리뷰 지적 · 끝난 p25 로 가지 않는다)
+printf -- '# 새 pm\n\n## Checkpoint\n- Status: done\n\n### Progress\n- [x] 끝\n' > "$BODY/$PM_NEW"
+: > "$WORK/log"
+write pm '답한 뒤 새 요청'
+FROM_PANE=p26 hook tech "$SEND/pm.md" > /dev/null
+has "답장 기록은 한 번만 — 새 요청은 진행 중 p24 에" "$WORK/log" "pane run p24 [tech → pm] 답한 뒤 새 요청"
+printf -- '# 새 pm\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 다시\n' > "$BODY/$PM_NEW"
+rm -f "$SEND/sent/".reply-*   # 앞 넘김들이 남긴 답장 기록을 비운다(p24 는 방금 p26 의 요청을 받았다)
+# pane 쌍마다 따로 — p25 → tech p26 · p24 → tech p27 을 차례로 물어도 p26 의 답은 p25 로(기록이 덮이지 않는다)
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p26","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"},{"id":"p27","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+session p27 tech "$TECH_PLAN"
+printf -- '# tech 둘\n\n## Checkpoint\n- Status: done\n\n### Progress\n- [x] 끝\n' > "$BODY/plans/task/20261208-tech-old.md"
+session p27 tech "plans/task/20261208-tech-old.md"   # p26 만 진행 중 — 첫 물음은 p26 으로
+: > "$WORK/log"
+write tech 'p25 의 물음'; FROM_PANE=p25 hook pm "$SEND/tech.md" > /dev/null
+has "p25 → p26" "$WORK/log" "pane run p26 [pm → tech] p25 의 물음"
+session p26 tech "plans/task/20261208-tech-old.md"; session p27 tech "$TECH_PLAN"   # 이번엔 p27 만 진행 중
+write tech 'p24 의 물음'; FROM_PANE=p24 hook pm "$SEND/tech.md" > /dev/null
+has "p24 → p27" "$WORK/log" "pane run p27 [pm → tech] p24 의 물음"
+: > "$WORK/log"
+write pm 'p26 의 답'; FROM_PANE=p26 hook tech "$SEND/pm.md" > /dev/null
+has "p26 의 답은 p25 로(덮이지 않음)" "$WORK/log" "pane run p25 [tech → pm] p26 의 답"
+write pm 'p27 의 답'; FROM_PANE=p27 hook tech "$SEND/pm.md" > /dev/null
+has "p27 의 답은 p24 로" "$WORK/log" "pane run p24 [tech → pm] p27 의 답"
+session p26 tech "$TECH_PLAN"; rm -f "$SEND/sent/".reply-*
+# 답장 기록이 다른 pane 이 받은 것이면 답장으로 보지 않는다 — 둘 다 진행 중이면 앞 pane · 이유 기록
+: > "$WORK/log"
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p27","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+session p27 tech "$TECH_PLAN"
+write pm '다른 tech pane'
+FROM_PANE=p27 hook tech "$SEND/pm.md" > /dev/null
+has "답장 아님 · 못 가리면 앞 pane(p24)" "$WORK/log" "pane run p24 [tech → pm] 다른 tech pane"
+has "못 가린 이유를 Progress 에" <(progress "$TECH_PLAN") "진행 중 계획서로 못 가려 p24"
+printf '[]' > "$WORK/panes"; rm -f "$WORK/sent"
 
 echo "▶ 역할이 아닌 세션 · 환경 없음은 조용히"
 check "ATHENA_AGENT 없음 — 출력 없음" "$(printf '{"tool_input":{"file_path":"%s/tech.md"}}' "$SEND" | env -u ATHENA_AGENT python3 "$BODY/scripts/hooks/role-send.py")" ""

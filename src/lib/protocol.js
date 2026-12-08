@@ -43,7 +43,8 @@ const PROTOCOL = 7
 // 18 — 다시 붙을 때 스냅숏에 OSC 8 링크를 싣는다(src/daemon/pane.mts serializeWithLinks — 폰 · 맥 화면에서 링크가 죽던 것)
 // 19 — 앱이 그리지 않는 숨은 탭도 분할 · 종료 때 트리대로 크기를 맞추고 탭 크기를 같은 본체 탭에 같이 둔다(숨은 탭에 덧붙인 pane 이 폭 2칸으로 잘리던 것)
 // 20 — 'workspace rename'(역할 에이전트의 임시 칸을 아이템 이름으로 · PROTOCOL 은 그대로)
-const DAEMON_CODE = 20
+// 21 — Claude 대기열 안내 줄이 '⎿  Queued · ctrl+x ctrl+s to send now' 로 바뀐 것을 빈 입력칸으로 읽는다(pane-submit.mts — 일하는 pane 에 넣은 글을 전송 실패로 알리던 것)
+const DAEMON_CODE = 21
 
 const ERROR_CODES = ['usage', 'not_found', 'timeout', 'unavailable', 'internal']
 

@@ -21,6 +21,10 @@ test('pane-submit.mts Codex 경계 글이 input-box.json 과 같다', () => {
   assert.strictEqual(regexIn('src/lib/pane-submit.mts', 'CODEX_STATUS'), box.codexStatus)
 })
 
+test('pane-submit.mts Claude 대기열 안내 줄 글이 input-box.json 과 같다', () => {
+  assert.strictEqual(regexIn('src/lib/pane-submit.mts', 'CLAUDE_QUEUED_HINT'), box.claudeQueuedHint)
+})
+
 test('core.mts 상태줄 글이 input-box.json 과 같다', () => {
   assert.strictEqual(regexIn('src/lib/core.mts', 'CODEX_STATUS'), box.codexStatus)
 })

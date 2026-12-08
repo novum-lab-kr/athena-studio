@@ -26,6 +26,7 @@ export const paneIdle = (pane) => (pane.foreground_status || pane.agent_status) 
 
 // 입력칸 끝 판정 글 — scripts/lib/input-box.json 한 곳(scripts/lead-fresh.py 와 같이 읽는다 · 앱 src/lib/pane-submit.mts 는 같은 글을 따로 둔다)
 const BOX = JSON.parse(readFileSync(new URL('../lib/input-box.json', import.meta.url), 'utf8'))
+const CLAUDE_QUEUED_HINT = new RegExp(BOX.claudeQueuedHint)
 const CLAUDE_END = new RegExp(BOX.claudeEnd)
 const CODEX_SHORTCUTS = new RegExp(BOX.codexShortcuts)
 const CODEX_STATUS = new RegExp(BOX.codexStatus)
@@ -57,7 +58,7 @@ export const inputOf = (agent, text) => {
   if (end < 0) return null
   const input = [first, ...rest.slice(0, end)].join('\n').trim()
   // Claude 가 일하는 중 받은 글을 큐로 옮기고 빈 입력칸에 그리는 안내 — 초안이 아니다
-  if (input === BOX.claudeQueued && lines.some((line) => line.trim() === BOX.claudeQueuedHint)) return ''
+  if (input === BOX.claudeQueued && lines.some((line) => CLAUDE_QUEUED_HINT.test(line.trim()))) return ''
   return input
 }
 
