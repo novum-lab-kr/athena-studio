@@ -180,6 +180,9 @@ text = re.sub(r'<WORK>/tmp//+', '<WORK>/tmp/', text)
 text = re.sub(r'띄움 \d{4}-\d{2}-\d{2} \d{2}:\d{2}', '띄움 <TIME>', text)
 # 사람에게 묻는 요청 번호(scripts/lib/requests.mjs — 시각 + 무작위) — plan-html.mjs 가 찍는다
 text = re.sub(r'\br-\d{8}-\d{6}-[0-9a-f]{4}\b', 'r-<ID>', text)
+# 역할 에이전트 임시 칸(delegate.sh — new-item-<무작위 6자>) — 나온 순서대로 X1 · X2(같은 값은 같은 번호라 칸이 갈리는지는 golden 에 남는다)
+temp_ids = {}
+text = re.sub(r'\bnew-item-([0-9a-f]{6})\b', lambda found: 'new-item-X' + str(temp_ids.setdefault(found.group(1), len(temp_ids) + 1)), text)
 open(path, 'w', encoding='utf-8').write(text)
 PY
 }

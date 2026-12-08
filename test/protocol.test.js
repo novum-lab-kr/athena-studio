@@ -125,6 +125,8 @@ test('CLI: workspace · tab (delegate 가 레포마다 작업 공간)', () => {
   assert.deepEqual(protocol.parseCli(['tab', 'get', 't3']), { op: 'tab get', args: { tab: 't3' } })
   assert.deepEqual(protocol.parseCli(['tab', 'close', 't3']), { op: 'tab close', args: { tab: 't3' } })
   assert.deepEqual(protocol.parseCli(['tab', 'rename', 't3', 'web · fe']), { op: 'tab rename', args: { tab: 't3', label: 'web · fe' } })
+  assert.deepEqual(protocol.parseCli(['workspace', 'rename', 'w2', 'tea-club']), { op: 'workspace rename', args: { workspace: 'w2', label: 'tea-club' } })
+  assert.throws(() => protocol.parseCli(['workspace', 'rename', 'w2', 'a', 'b']), /남는 인자/)
   assert.throws(() => protocol.parseCli(['tab', 'rename', 't3', 'a', 'b']), /남는 인자: b/)
 })
 

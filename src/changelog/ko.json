@@ -1,4 +1,6 @@
 {
+  "Add item workspaces for role agents — roles for the same item share one workspace": "역할 에이전트를 아이템 이름 작업 공간에 띄우기 추가 — 같은 아이템의 역할은 한 칸에",
+  "Add one decision console for role agent questions — all answers return to the pane at once": "역할 에이전트 질문을 결정 콘솔 한 장으로 추가 — 답은 그 pane 에 한 번에",
   "Fix role agents leaving answered questions unreceived — automatic receipt when the answer arrives": "역할 에이전트가 답을 받음 표시 못 하던 것 수정 — 답이 들어오면 저절로 받음",
   "Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc": "레포 없이 일하는 시니어 역할 에이전트 추가 — PM · 전략 · 성장 · 법무 · 아이템 맥락 문서",
   "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "기존 팩 판단 재료 채우기 명령 추가 — 먼저 말하기 절 · judgment.md 뼈대",
@@ -326,5 +328,6 @@
   "Fix PRs left out of auto review — plan Status written as in-progress": "PR 이 자동 리뷰에서 빠지던 것 수정 — 계획서 Status 가 in-progress 일 때",
   "Fix unreadable board popups in terminal light mode — white background behind light text": "터미널 라이트 모드에서 현황판 팝업 글자가 안 보이던 것 수정 — 흰 바탕에 밝은 글자",
   "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "현황판 터미널 모드 알림 가림 · 버튼 글자 안 보임 수정 — 노란 바탕 흰 글자",
-  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "현황판 터미널 모드 팝업 개선 — 터미널 칸 안에 뜨는 DOS 식 대화상자"
+  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "현황판 터미널 모드 팝업 개선 — 터미널 칸 안에 뜨는 DOS 식 대화상자",
+  "Add pre-repo flow diagrams and screen sketches for the PM role — shared as Artifact links": "PM 역할에 레포 전 흐름 그림 · 화면 시안 추가 — Artifact 링크로"
 }

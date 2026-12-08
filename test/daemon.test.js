@@ -240,6 +240,11 @@ test('데몬 + CLI: 탭 · 분할 · 쓰기 · 기다리기 · 읽기 · 목록 
     assert.equal(created2.root_pane.background_shells, 0)
     assert.equal((await cli(daemon.socket, ['tab', 'rename', 't2', 'web'])).code, 0)
     assert.deepEqual(JSON.parse((await cli(daemon.socket, ['tab', 'list', '--workspace', 'w2'])).stdout).tabs, [{ id: 't2', workspace_id: 'w2', label: 'web' }])
+    // 작업 공간 이름 바꾸기(역할 에이전트의 임시 칸 → 아이템 이름) · 빈 이름은 usage
+    assert.equal((await cli(daemon.socket, ['workspace', 'rename', 'w2', 'tea-club'])).code, 0)
+    assert.equal(JSON.parse((await cli(daemon.socket, ['workspace', 'get', 'w2'])).stdout).workspace.label, 'tea-club')
+    assert.notEqual((await cli(daemon.socket, ['workspace', 'rename', 'w2', ' '])).code, 0)
+    assert.equal(JSON.parse((await cli(daemon.socket, ['workspace', 'get', 'w2'])).stdout).workspace.label, 'tea-club')
     assert.deepEqual(
       JSON.parse((await cli(daemon.socket, ['workspace', 'list'])).stdout).workspaces.map((workspace) => [workspace.id, workspace.focused]),
       [['w1', true], ['w2', false]],

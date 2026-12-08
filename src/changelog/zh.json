@@ -1,4 +1,6 @@
 {
+  "Add item workspaces for role agents — roles for the same item share one workspace": "新增在条目名称工作区中打开角色代理 — 同一条目的角色共用一个工作区",
+  "Add one decision console for role agent questions — all answers return to the pane at once": "新增将角色代理问题汇总到一个决策控制台 — 答案一次性送回该 pane",
   "Fix role agents leaving answered questions unreceived — automatic receipt when the answer arrives": "修复角色代理无法将回答标记为已接收 — 回答到达时自动接收",
   "Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc": "新增无需仓库的资深角色代理 — PM · 战略 · 增长 · 法务 · 共用项目背景文档",
   "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "新增为现有包补充判断资料的命令 — 先行说明一节 · judgment.md 骨架",
@@ -326,5 +328,6 @@
   "Fix PRs left out of auto review — plan Status written as in-progress": "修复 PR 未进入自动审查 — 计划书 Status 写成 in-progress 时",
   "Fix unreadable board popups in terminal light mode — white background behind light text": "修复终端浅色模式下看板弹窗文字看不清 — 白底配浅色文字",
   "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "修复看板终端模式下提示被遮挡、按钮文字看不清 — 黄底白字",
-  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "改进看板终端模式弹窗 — 在终端区域内打开的 DOS 风格对话框"
+  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "改进看板终端模式弹窗 — 在终端区域内打开的 DOS 风格对话框",
+  "Add pre-repo flow diagrams and screen sketches for the PM role — shared as Artifact links": "为 PM 角色添加建仓库前的流程图 · 界面草图 — 以 Artifact 链接"
 }

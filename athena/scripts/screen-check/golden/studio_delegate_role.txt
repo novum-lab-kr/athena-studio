@@ -1,0 +1,81 @@
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md
+--- exit 0
+--- stdout
+   시작 확인: idle
+올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
+p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'new-item-X1' · cwd: <ATHENA>)
+--- stderr
+--- screen
+["@studio", "pane", "get", "p1"]
+["@studio", "workspace", "list"]
+["@studio", "workspace", "create", "--label", "new-item-X1", "--cwd", "<ATHENA>", "--no-focus"]
+["@studio", "tab", "rename", "t3", "new-item-X1"]
+["@studio", "pane", "list"]
+["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
+["@studio", "pane", "rename", "p7", "🤖 pm · 역할 검사"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh legal --plan plans/task/20261005-pm-test.md
+--- exit 0
+--- stdout
+   시작 확인: idle
+올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
+p7  (legal — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'new-item-X2' · cwd: <ATHENA>)
+--- stderr
+--- screen
+["@studio", "pane", "get", "p1"]
+["@studio", "workspace", "list"]
+["@studio", "workspace", "create", "--label", "new-item-X2", "--cwd", "<ATHENA>", "--no-focus"]
+["@studio", "tab", "rename", "t3", "new-item-X2"]
+["@studio", "pane", "list"]
+["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
+["@studio", "pane", "rename", "p7", "🤖 legal · 역할 검사"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --item shop-idea
+--- exit 0
+--- stdout
+   시작 확인: idle
+올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
+p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'shop-idea' · cwd: <ATHENA>)
+--- stderr
+--- screen
+["@studio", "pane", "get", "p1"]
+["@studio", "workspace", "list"]
+["@studio", "workspace", "create", "--label", "shop-idea", "--cwd", "<ATHENA>", "--no-focus"]
+["@studio", "tab", "rename", "t3", "shop-idea"]
+["@studio", "pane", "list"]
+["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
+["@studio", "pane", "rename", "p7", "🤖 pm · 역할 검사"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md
+--- exit 0
+--- stdout
+   시작 확인: idle
+올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
+p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'tea-club' · cwd: <ATHENA>)
+--- stderr
+--- screen
+["@studio", "pane", "get", "p1"]
+["@studio", "workspace", "list"]
+["@studio", "workspace", "create", "--label", "tea-club", "--cwd", "<ATHENA>", "--no-focus"]
+["@studio", "tab", "rename", "t3", "tea-club"]
+["@studio", "pane", "list"]
+["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
+["@studio", "pane", "rename", "p7", "🤖 pm · 역할 검사"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --item Bad Name
+--- exit 2
+--- stdout
+--- stderr
+--item 은 영문 소문자 · 숫자 · - 만 쓴다: Bad Name
+--- screen
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --item lesson-app
+--- exit 0
+--- stdout
+   시작 확인: idle
+올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
+p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'lesson-app' · cwd: <ATHENA>)
+--- stderr
+--- screen
+["@studio", "pane", "get", "p1"]
+["@studio", "workspace", "list"]
+["@studio", "workspace", "create", "--label", "lesson-app", "--cwd", "<ATHENA>/repos/lesson-app", "--no-focus"]
+["@studio", "tab", "rename", "t3", "lesson-app"]
+["@studio", "pane", "list"]
+["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
+["@studio", "pane", "rename", "p7", "🤖 pm · 역할 검사"]

@@ -1,0 +1,46 @@
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli ATHENA_AGENT=pm python3 scripts/hooks/item-workspace.py
+--- exit 0
+--- stdout
+--- stderr
+--- screen
+["@studio", "workspace", "list"]
+["@studio", "workspace", "rename", "w1", "tea-club"]
+["@studio", "tab", "list", "--workspace", "w1"]
+["@studio", "tab", "rename", "t1", "tea-club"]
+["@studio", "pane", "rename", "p1", "🤖 pm · tea-club"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli ATHENA_AGENT=pm python3 scripts/hooks/item-workspace.py
+--- exit 0
+--- stdout
+--- stderr
+--- screen
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli ATHENA_AGENT=pm python3 scripts/hooks/item-workspace.py
+--- exit 0
+--- stdout
+--- stderr
+--- screen
+["@studio", "workspace", "list"]
+["@studio", "pane", "rename", "p1", "🤖 pm · new-item-X1"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli ATHENA_AGENT=pm python3 scripts/hooks/item-workspace.py
+--- exit 0
+--- stdout
+--- stderr
+--- screen
+["@studio", "workspace", "list"]
+["@studio", "workspace", "rename", "w1", "tea-club"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli ATHENA_STUDIO_WORKSPACE_ID=w3 ATHENA_STUDIO_PANE_ID=p3 ATHENA_AGENT=legal python3 scripts/hooks/item-workspace.py
+--- exit 0
+--- stdout
+--- stderr
+--- screen
+["@studio", "workspace", "list"]
+["@studio", "workspace", "rename", "w3", "law-desk"]
+["@studio", "tab", "list", "--workspace", "w3"]
+["@studio", "tab", "rename", "t3", "law-desk"]
+["@studio", "pane", "rename", "p3", "🤖 legal · law-desk"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli ATHENA_AGENT=pm ATHENA_PLAN=plans/task/20261208-pm-role.md python3 scripts/hooks/item-workspace.py
+--- exit 0
+--- stdout
+--- stderr
+--- screen
+["@studio", "workspace", "list"]
+["@studio", "pane", "rename", "p1", "🤖 pm · 찻집 구독 첫 사용자 찾기"]

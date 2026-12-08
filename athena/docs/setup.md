@@ -102,7 +102,7 @@ Athena Studio 의 spaces `+` 로 git 레포 폴더를 고르면 앱이 1단계�
 
 ## 역할 에이전트 더하기 — 이미 쓰던 팩
 역할 에이전트(pm · strategy · growth · legal)가 생기기 전에 만든 팩은 코어를 올려도 생기지 않는다. 새 팩은 3 · 4단계가 이미 만든다.
-1. `bin/athena roles backfill`(미리보기 · 아무것도 안 쓴다) → 사용자에게 더할 곳을 한 줄로 보이고 `bin/athena roles backfill --yes` — `pack.json` 에 `roles` 가 없으면 넷을 넣고, 역할 프로필 · `knowledge/items/README.md` · `ROUTING.md` "역할 에이전트" 절이 없으면 더한 뒤 링크를 건다. 이미 있으면 그대로(두 번 돌려도 같다)
+1. `bin/athena roles backfill`(미리보기 · 아무것도 안 쓴다) → 사용자에게 더할 곳을 한 줄로 보이고 `bin/athena roles backfill --yes` — `pack.json` 에 `roles` 가 없으면 넷을 넣고, 역할 프로필 · `knowledge/items/README.md` · `ROUTING.md` "역할 에이전트" 절이 없으면 더한 뒤 링크를 건다. 이미 있으면 그대로(두 번 돌려도 같다) — 단 있는 역할 프로필의 옛 질문 줄("한 번에 하나씩")은 줄 전체가 템플릿 옛 글과 같을 때만 새 줄(모아서 한 번에 · 결정 콘솔)로 바꾼다(`~` 표시 · `scripts/lib/init.mjs` `ROLE_LINE_UPDATES`)
 2. 쓰기 — 사용자가 그 역할 pane 을 띄워(`/call pm` 등) 직접 논의한다. 아테나는 띄우고 조율만 한다(`docs/team-lead.md` "역할 에이전트")
 
 ## 서버 하나 더하기 — SSH 로 들어가는 서버

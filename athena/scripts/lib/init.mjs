@@ -444,6 +444,9 @@ export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
 // 역할 에이전트 뼈대 — 프로필(role-<역할>.md 에 공통 조각 role-common.md 를 채운다) · 아이템 폴더 안내. 있는 파일은 그대로
 // Bash 는 주지 않는다 — 웹 글(WebFetch)과 명령 실행이 한 세션에 같이 있지 않게(맥락 문서 쓰기 · 코드 읽기는 Read · Write · Grep 으로 충분)
 const ROLE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'AskUserQuestion', 'WebSearch', 'WebFetch']
+// pm 만 Artifact 를 더한다 — 레포 전 흐름 그림 · 화면 시안 HTML 을 claude.ai 에 비공개로 올려 링크를 준다(role-pm.md "시안 스케치" · Bash 없이)
+/** @param {string} role */
+const roleTools = (role) => [...ROLE_TOOLS, ...(role === 'pm' ? ['Artifact'] : [])].join(', ')
 const ITEMS_README = `# 아이템 맥락 문서
 
 역할 에이전트(pm · strategy · growth · legal)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · \`<아이템>/context.md\` 한 장.
@@ -460,19 +463,29 @@ const scaffoldRoles = ({ athenaRoot, packDir, roles, made }) => {
   const templates = join(athenaRoot, 'docs/templates/pack')
   for (const role of roles) {
     if (!existsSync(join(templates, `role-${role}.md`))) continue   // 모르는 역할 — 템플릿이 없으면 만들지 않는다
-    writeIfMissing(join(packDir, 'agents', `${role}.md`), roleProfile(templates, role, ROLE_TOOLS.join(', ')), made)
+    writeIfMissing(join(packDir, 'agents', `${role}.md`), roleProfile(templates, role, roleTools(role)), made)
   }
   writeIfMissing(join(packDir, 'knowledge', 'items', 'README.md'), ITEMS_README, made)
 }
 
 // ── 이미 쓰던 팩에 역할 에이전트 더하기(athena roles backfill) ─────────────
 // pack.json roles(없으면 넷) · 프로필 · 아이템 폴더 안내 · ROUTING 역할 절을 없을 때만 더한다. 있는 것은 그대로. write 가 아니면 쓰지 않는다
+// 이미 만든 역할 프로필의 옛 줄 → 지금 템플릿 줄(줄 전체가 같을 때만 바꾼다 — 손으로 고친 줄은 그대로).
+// 질문을 하나씩 묻던 줄 → 모아서 결정 콘솔 한 장(2026-12-08 사용자 선택 · scripts/hooks/ask-to-request.py)
+export const ROLE_LINE_UPDATES = [
+  ['3. 맥락 문서에 이미 있는 것은 다시 묻지 않는다 — 이번 판단에 필요한데 빈 칸만, **한 번에 하나씩** 묻는다(고를 것은 AskUserQuestion)',
+    '3. 맥락 문서에 이미 있는 것은 다시 묻지 않는다 — 이번 판단에 필요한데 빈 칸만 **모아서 한 번에** 묻는다(AskUserQuestion 한 번에 여러 질문 — 결정 콘솔 한 장으로 뜨고 답도 한 번에 온다)'],
+  ['2. 질문은 한 번에 하나 · 첫 답이 매끈하면 한 번 더 민다', '2. 질문은 모아서 한 번에(AskUserQuestion 한 번 — 결정 콘솔 한 장) · 첫 답이 매끈하면 한 번 더 민다'],
+]
+/** @param {string} text */
+const updateRoleLines = (text) => text.split('\n').map((line) => ROLE_LINE_UPDATES.find(([old]) => old === line)?.[1] ?? line).join('\n')
+
 /**
  * @param {{ athenaRoot: string, packDir: string, write?: boolean }} options
- * @returns {{ path: string, state: 'add' | 'kept', what: string }[]}
+ * @returns {{ path: string, state: 'add' | 'update' | 'kept', what: string }[]}
  */
 export const backfillRoles = ({ athenaRoot, packDir, write = false }) => {
-  /** @type {{ path: string, state: 'add' | 'kept', what: string }[]} */
+  /** @type {{ path: string, state: 'add' | 'update' | 'kept', what: string }[]} */
   const results = []
   const packJson = join(packDir, 'pack.json')
   const pack = readJson(packJson)
@@ -486,11 +499,18 @@ export const backfillRoles = ({ athenaRoot, packDir, write = false }) => {
   }
   const templates = join(athenaRoot, 'docs/templates/pack')
   const files = [
-    ...roles.filter((role) => existsSync(join(templates, `role-${role}.md`))).map((role) => ({ path: join(packDir, 'agents', `${role}.md`), what: `역할 프로필 ${role}`, text: () => roleProfile(templates, role, ROLE_TOOLS.join(', ')) })),
+    ...roles.filter((role) => existsSync(join(templates, `role-${role}.md`))).map((role) => ({ path: join(packDir, 'agents', `${role}.md`), what: `역할 프로필 ${role}`, text: () => roleProfile(templates, role, roleTools(role)) })),
     { path: join(packDir, 'knowledge', 'items', 'README.md'), what: '아이템 폴더 안내', text: () => ITEMS_README },
   ]
   for (const file of files) {
-    if (existsSync(file.path)) { results.push({ path: file.path, state: 'kept', what: file.what }); continue }
+    if (existsSync(file.path)) {
+      const before = readFileSync(file.path, 'utf8')
+      const after = updateRoleLines(before)
+      if (after === before) { results.push({ path: file.path, state: 'kept', what: file.what }); continue }
+      if (write) writeFileSync(file.path, after)
+      results.push({ path: file.path, state: 'update', what: `${file.what} — 질문 줄을 모아서 한 번에(결정 콘솔)로` })
+      continue
+    }
     if (write) writeIfMissing(file.path, file.text(), [])
     results.push({ path: file.path, state: 'add', what: file.what })
   }

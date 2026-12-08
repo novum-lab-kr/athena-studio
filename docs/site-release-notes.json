@@ -1,4 +1,29 @@
 {
+  "0.85": [
+    {
+      "tag": "new",
+      "en": "Add pre-repo flow diagrams and screen sketches for the PM role — shared as Artifact links",
+      "ko": "PM 역할에 레포 전 흐름 그림 · 화면 시안 추가 — Artifact 링크로",
+      "ja": "PM ロールにリポジトリ前のフロー図・画面スケッチを追加 — Artifact リンクで",
+      "zh": "为 PM 角色添加建仓库前的流程图 · 界面草图 — 以 Artifact 链接"
+    }
+  ],
+  "0.84": [
+    {
+      "tag": "new",
+      "en": "Add one decision console for role agent questions — all answers return to the pane at once",
+      "ko": "역할 에이전트 질문을 결정 콘솔 한 장으로 추가 — 답은 그 pane 에 한 번에",
+      "ja": "ロールエージェントの質問を決定コンソール1枚にまとめる機能を追加 — 回答はその pane にまとめて届く",
+      "zh": "新增将角色代理问题汇总到一个决策控制台 — 答案一次性送回该 pane"
+    },
+    {
+      "tag": "new",
+      "en": "Add item workspaces for role agents — roles for the same item share one workspace",
+      "ko": "역할 에이전트를 아이템 이름 작업 공간에 띄우기 추가 — 같은 아이템의 역할은 한 칸에",
+      "ja": "ロールエージェントをアイテム名のワークスペースで開く機能を追加 — 同じアイテムのロールは1つのワークスペースに",
+      "zh": "新增在条目名称工作区中打开角色代理 — 同一条目的角色共用一个工作区"
+    }
+  ],
   "0.83": [
     {
       "tag": "new",

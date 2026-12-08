@@ -110,6 +110,10 @@ if role != "reviewer":
     settings["hooks"]["UserPromptSubmit"][0]["hooks"].append(warn_hook)
 if notify_stop:
     settings["hooks"]["Stop"] = notify_stop
+# 역할 에이전트 — 아이템 맥락 문서를 쓰면 자기 임시 칸 new-item-<무작위 6자> 를 아이템 이름으로(scripts/hooks/item-workspace.py)
+settings["hooks"]["PostToolUse"] = settings["hooks"].get("PostToolUse", []) + agent_hooks.item_workspace(hermes, hook_agent)
+if not settings["hooks"]["PostToolUse"]:
+    del settings["hooks"]["PostToolUse"]
 # 팩이 이 에이전트의 레포에 허용한 권한(permissionsAllow) — Claude Code 가 다른 설정의 규칙과 합친다
 allow = agent_hooks.permissions_allow(hermes, agent)
 if allow:
