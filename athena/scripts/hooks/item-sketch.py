@@ -124,7 +124,7 @@ def draw(sketch: pathlib.Path) -> str:
     except json.JSONDecodeError:
         result = {}
     if finished.returncode == 0 and result.get('ok'):
-        return f'흐름 그림 만듦: {html} — Artifact 로 올려 링크를 사용자에게 준다'
+        return f'흐름 그림 만듦: {html} — 파일을 열어 읽지 말고(그림 도구가 만든 완성본 · 크다) 이 경로로 바로 Artifact 를 불러 링크를 사용자에게 준다'
     reasons = reasons_of(result) or [f'- {line}' for line in (finished.stderr or '').strip().splitlines()[-3:]] or [f'- 종료 코드 {finished.returncode}']
     stale = ' · 같은 자리의 옛 HTML 은 이번 내용이 아니다' if html.exists() else ''
     return f"흐름 그림 검사 실패({result.get('stage') or '알 수 없음'}) — flow.json 을 고쳐 다시 쓴다{stale}\n파일: {sketch}\n" + '\n'.join(reasons)
