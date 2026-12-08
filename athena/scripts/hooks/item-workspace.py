@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""역할 에이전트의 임시 칸(new-item)을 아이템 이름으로 바꾸는 훅 (PostToolUse · Write · Edit — 역할 에이전트에만 건다 · scripts/lib/agent_hooks.py).
+"""역할 에이전트의 임시 칸(new-item-<계획서 해시>)을 아이템 이름으로 바꾸는 훅 (PostToolUse · Write · Edit — 역할 에이전트에만 건다 · scripts/lib/agent_hooks.py).
 
-왜: delegate.sh 는 아이템 이름을 모를 때 역할 pane 을 임시 작업 공간 new-item 에 띄운다. 아이템 이름은 역할이 맥락 문서
+왜: delegate.sh 는 아이템 이름을 모를 때 역할 pane 을 계획서마다 따로인 임시 작업 공간 new-item-<계획서 해시> 에 띄운다. 아이템 이름은 역할이 맥락 문서
   docs/knowledge/items/<아이템>/context.md 를 쓸 때 정해진다(role-common.md) — 그때 왼쪽 칸 이름도 그 이름으로 바꾼다(2026-12-08 사용자 요청).
-무엇을: 쓴 파일이 그 맥락 문서이고, 부른 pane 의 작업 공간 이름이 new-item 일 때만 작업 공간 · 그 안의 new-item 탭 이름을 아이템 이름으로.
+무엇을: 쓴 파일이 그 맥락 문서이고, 부른 pane 의 작업 공간이 임시 칸일 때만 그 작업 공간 · 같은 이름 탭을 아이템 이름으로.
   - 이미 그 이름의 칸이 있으면(같은 아이템 칸 · 같은 이름 레포 칸) 바꾸지 않는다 — 데몬은 pane 을 다른 작업 공간으로 옮기지 못해 같은 이름 칸이 둘 생긴다
   - 옛 데몬(DAEMON_CODE 20 전)은 workspace rename 을 몰라 실패한다 — 칸 이름만 그대로 두고 넘어간다(흔적은 events.jsonl item-workspace-skipped)
 pane 이름표도: 사이드바는 '🤖 <에이전트> · <브랜치>' 를 [왼쪽 브랜치 · 오른쪽 역할] 로 나눈다(앱 src/lib/space-names.mts).
@@ -22,7 +22,8 @@ ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 import screen  # noqa: E402 — 화면 계층 — pane · 작업 공간을 다루는 곳은 scripts/lib/screen.py 하나
 
-TEMP_LABEL = 'new-item'  # delegate.sh 의 임시 이름과 같다
+# delegate.sh 의 임시 이름 — new-item-<계획서 해시 6자>(계획서마다 따로 · PR #416 자동 리뷰) · 옛 delegate.sh 가 만든 new-item 도
+TEMP_LABEL = re.compile(r'^new-item(?:-[0-9a-f]{6})?$')
 CONTEXT = re.compile(r'(?:^|/)docs/knowledge/items/([a-z0-9][a-z0-9-]*)/context\.md$')
 ITEM_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')  # CONTEXT 의 아이템 자리와 같다
 TOPIC_MAX = 24  # 사이드바 한 줄 — 넘치면 … (전체는 계획서에)
@@ -89,7 +90,7 @@ def is_plan(event: dict) -> bool:
 
 
 def rename(item: str) -> str:
-    """new-item 칸이면 아이템 이름으로 — 지금 칸 이름을 돌려준다(이름표의 아이템 자리)"""
+    """자기 칸이 임시 칸(new-item-…)이면 아이템 이름으로 — 지금 칸 이름을 돌려준다(이름표의 아이템 자리). 다른 임시 칸은 건드리지 않는다"""
     backend = screen.get_backend()
     workspace_id = str(backend.self_info().get('workspace_id') or '')
     if not workspace_id:
@@ -97,14 +98,14 @@ def rename(item: str) -> str:
     workspaces = backend.list_workspaces()
     mine = next((space for space in workspaces if space.get('id') == workspace_id), None)
     label = str((mine or {}).get('label') or '')
-    if not item or label != TEMP_LABEL:
+    if not item or not TEMP_LABEL.match(label):
         return label  # 이미 이름이 있는 칸(아이템 · 레포)은 그대로
     if any(space.get('label') == item for space in workspaces):
         note(f'같은 이름 칸이 이미 있다: {item}')
         return label
     backend.rename_workspace(workspace_id, item)
     for tab in backend.list_tabs(workspace_id):
-        if tab.get('label') == TEMP_LABEL:
+        if tab.get('label') == label:
             backend.rename_tab(tab['id'], item)
     return item
 
@@ -130,7 +131,7 @@ def main() -> None:
     except Exception:
         return
     item = item_of(event)
-    if item == TEMP_LABEL or (not item and not is_plan(event)):
+    if TEMP_LABEL.match(item) or (not item and not is_plan(event)):
         return
     try:
         retitle(rename(item))

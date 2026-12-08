@@ -31,7 +31,7 @@ def pre_tool_use(hermes, agent):
 
 
 def item_workspace(hermes, agent):
-    """역할 에이전트(팩 roles)만 — 아이템 맥락 문서를 쓰면 임시 칸 new-item 을 아이템 이름으로(item-workspace.py · PostToolUse 항목 목록). 설정을 못 읽으면 없음"""
+    """역할 에이전트(팩 roles)만 — 아이템 맥락 문서를 쓰면 자기 임시 칸 new-item-<계획서 해시> 를 아이템 이름으로(item-workspace.py · PostToolUse 항목 목록). 설정을 못 읽으면 없음"""
     try:
         roles = athena_config.load(str(hermes)).get("roles") or []
     except (SystemExit, ValueError, OSError):

@@ -17,7 +17,7 @@
 #
 #   --engine claude|codex       # 엔진만 선택(생략하면 본체 주 도구 · 쓸 수 있는 도구)
 #   --role agent|reviewer        # 작업자·읽기 전용 리뷰 역할(기본: reviewer · security-reviewer 프로필은 reviewer, 그 밖은 agent)
-#   --item <아이템>              # 역할 에이전트(pm 등)를 띄울 아이템 작업 공간(영문 소문자 · -) — 없으면 아이템 폴더가 하나일 때 그 이름 · 아니면 임시 이름 new-item
+#   --item <아이템>              # 역할 에이전트(pm 등)를 띄울 아이템 작업 공간(영문 소문자 · -) — 없으면 아이템 폴더가 하나일 때 그 이름 · 아니면 임시 이름 new-item-<계획서 해시>(계획서마다 따로)
 # 배치 규칙 — workspace = 레포 / 그 안의 한 탭에 pane 을 나란히
 #   워크트리마다 탭을 가르지 않는다. 한 화면에서 동시 작업 상황이 다 보이는 쪽이 낫다.
 #   각 pane 은 "🤖 <에이전트> · <워크트리>" 로 이름이 붙고, 하단 상태바가
@@ -279,13 +279,13 @@ PYEOF
 
 # 서버 에이전트(pack.json servers[].agents) · 역할 에이전트(pack.json roles — pm · strategy · growth · legal)는 담당 레포가 없다 — 폴더는 본체 루트.
 # 작업 공간은 서버 에이전트면 에이전트 이름, 역할 에이전트면 **아이템 이름**(같은 아이템의 역할들이 한 칸에 — 왼쪽 칸은 아테나 · 레포 · 서버 · 아이템만):
-# --item → 맥락 문서가 있는 아이템 폴더(docs/knowledge/items/<아이템>/context.md)가 하나뿐이면 그것(역할도 그 아이템으로 일한다 — role-common.md 1번) → 임시 이름 new-item
-# 임시 칸 new-item 은 역할이 아이템 맥락 문서를 처음 쓸 때 훅이 아이템 이름으로 바꾼다(scripts/hooks/item-workspace.py) · 아이템 이름 = 레포 이름이면 그 레포 칸(아래 배치)
+# --item → 맥락 문서가 있는 아이템 폴더(docs/knowledge/items/<아이템>/context.md)가 하나뿐이면 그것(역할도 그 아이템으로 일한다 — role-common.md 1번) → 임시 이름 new-item-<계획서 해시>(계획서마다 따로)
+# 임시 칸 new-item-… 은 역할이 아이템 맥락 문서를 처음 쓸 때 훅이 아이템 이름으로 바꾼다(scripts/hooks/item-workspace.py) · 아이템 이름 = 레포 이름이면 그 레포 칸(아래 배치)
 # (서버 에이전트는 본체의 scripts/ssh-run.sh 로 일한다 · 앱 사이드바가 이 이름의 작업 공간을 그 서버 줄 밑에 보인다)
 SERVER_AGENT=""
 if [ -z "$REPO_DIR" ]; then
-  SERVER_AGENT="$(python3 - "$ATHENA_DIR" "$AGENT" "$ITEM" <<'PYEOF'
-import os, re, sys
+  SERVER_AGENT="$(python3 - "$ATHENA_DIR" "$AGENT" "$ITEM" "$PLAN" <<'PYEOF'
+import hashlib, os, re, sys
 sys.path.insert(0, sys.argv[1] + '/scripts/lib'); from athena_config import load
 cfg = load(sys.argv[1]); agent = sys.argv[2]; item = sys.argv[3]
 for server in cfg.get('servers') or []:
@@ -297,7 +297,8 @@ else:
             root = os.path.join(sys.argv[1], 'docs', 'knowledge', 'items')
             names = sorted(name for name in (os.listdir(root) if os.path.isdir(root) else [])
                            if re.fullmatch(r'[a-z0-9][a-z0-9-]*', name) and os.path.isfile(os.path.join(root, name, 'context.md')))
-            item = names[0] if len(names) == 1 else 'new-item'
+            # 임시 칸은 계획서마다 따로(new-item-<계획서 경로 해시 6자>) — 다른 아이템을 논의할 역할들이 한 칸에 섞여 한쪽 맥락 문서가 칸 이름을 바꾸지 않게(PR #416 자동 리뷰)
+            item = names[0] if len(names) == 1 else 'new-item-' + hashlib.sha1(sys.argv[4].encode('utf-8')).hexdigest()[:6]
         print(item)
 PYEOF
 )"

@@ -149,7 +149,7 @@ sc_studio_delegate_sized()    { step studio-existing,studio-sized,studio "${IN_S
 sc_studio_delegate_here()     { step studio "${IN_STUDIO[@]}" -- scripts/delegate.sh reviewer --here --plan plans/task/20261001-fe-test.md; cat "$COPY/plans/task/20261001-fe-test.md" >> "$RESULT"; cleanup_runner; }
 sc_studio_delegate_outside()  { step studio "${LIVE[@]}" -- scripts/delegate.sh fe "조사" --plan plans/task/20261001-fe-test.md; }
 sc_studio_delegate_gitless()  { mkdir -p "$WORK/gitless"; step studio "${LIVE[@]}" -- scripts/delegate.sh fe "조사" --plan plans/task/20261001-fe-test.md --cwd "$WORK/gitless"; }
-# 역할 에이전트(roles — pm 등)는 레포 대신 아이템 이름 작업 공간에 — --item · 맥락 문서 있는 아이템 폴더가 하나면 그것 · 없으면 임시 new-item · 이름 검사
+# 역할 에이전트(roles — pm 등)는 레포 대신 아이템 이름 작업 공간에 — --item · 맥락 문서 있는 아이템 폴더가 하나면 그것 · 없으면 계획서마다 따로인 임시 new-item-<해시> · 이름 검사
 sc_studio_delegate_role() {
   python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["roles"]=["pm"]; json.dump(cfg, open(path,"w"))' "$COPY/athena.config.json"
   printf -- '---\nname: pm\ndescription: 검사용 역할\n---\n검사용\n' > "$COPY/.claude/agents/pm.md"
@@ -163,7 +163,7 @@ sc_studio_delegate_role() {
   mkdir -p "$COPY/repos/lesson-app"
   step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --item lesson-app; cleanup_runner
 }
-# 역할이 아이템 맥락 문서를 쓰면 임시 칸 new-item(w1)을 아이템 이름으로 — 작업 공간 · new-item 탭 이름 바꾸기(item-workspace.py)
+# 역할이 아이템 맥락 문서를 쓰면 자기 임시 칸 new-item-<계획서 해시>(w1)를 아이템 이름으로 — 작업 공간 · 같은 이름 탭 바꾸기(item-workspace.py)
 # 맥락 문서가 아닌 파일 · 같은 이름 칸(w2 lesson-app — 레포 칸)이 이미 있음 · 옛 데몬(workspace rename 을 모름)은 바꾸지 않거나 실패를 삼키고 exit 0
 sc_studio_item_workspace() {
   printf '{"tool_name": "Write", "tool_input": {"file_path": "%s/docs/knowledge/items/tea-club/context.md"}}' "$COPY" > "$WORK/item.json"
@@ -173,7 +173,10 @@ sc_studio_item_workspace() {
   STEP_STDIN="$WORK/other.json" step studio-itemws,studio "${IN_STUDIO[@]}" ATHENA_AGENT=pm -- python3 scripts/hooks/item-workspace.py
   STEP_STDIN="$WORK/same.json" step studio-itemws,studio "${IN_STUDIO[@]}" ATHENA_AGENT=pm -- python3 scripts/hooks/item-workspace.py
   STEP_STDIN="$WORK/item.json" step studio-itemws-old,studio-itemws,studio "${IN_STUDIO[@]}" ATHENA_AGENT=pm -- python3 scripts/hooks/item-workspace.py
-  # 계획서 제목을 채우면 pane 이름표만 '🤖 pm · <제목>' 으로(칸은 new-item 그대로 — 아이템 이름은 맥락 문서가 정한다)
+  # 다른 계획서의 역할(legal · 자기 임시 칸 w3)이 다른 아이템 맥락 문서를 쓰면 w3 만 — pm 의 임시 칸 w1 은 그대로(PR #416 자동 리뷰)
+  printf '{"tool_name": "Write", "tool_input": {"file_path": "%s/docs/knowledge/items/law-desk/context.md"}}' "$COPY" > "$WORK/legal.json"
+  STEP_STDIN="$WORK/legal.json" step studio-itemws,studio "${IN_STUDIO[@]}" ATHENA_STUDIO_WORKSPACE_ID=w3 ATHENA_STUDIO_PANE_ID=p3 ATHENA_AGENT=legal -- python3 scripts/hooks/item-workspace.py
+  # 계획서 제목을 채우면 pane 이름표만 '🤖 pm · <제목>' 으로(칸은 임시 이름 그대로 — 아이템 이름은 맥락 문서가 정한다)
   printf '# 찻집 구독 첫 사용자 찾기\n' > "$COPY/plans/task/20261208-pm-role.md"
   printf '{"tool_name": "Edit", "tool_input": {"file_path": "%s/plans/task/20261208-pm-role.md"}}' "$COPY" > "$WORK/plan.json"
   STEP_STDIN="$WORK/plan.json" step studio-itemws,studio "${IN_STUDIO[@]}" ATHENA_AGENT=pm ATHENA_PLAN=plans/task/20261208-pm-role.md -- python3 scripts/hooks/item-workspace.py
