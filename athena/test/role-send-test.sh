@@ -250,7 +250,7 @@ hasnt "끝난 계획서 pane(p24)에 안 넣음" "$WORK/log" "pane run p24"
 has "여럿이었던 이유를 보낸 쪽 Progress 에" <(progress "$TECH_PLAN") "pm pane 여럿(p24, p25) — 진행 중 계획서가 묶인 p25"
 # 두 pm 모두 진행 중 — 목록 뒤 p25 가 tech 에게 물었으면 tech 의 답은 p25 로
 printf -- '# 옛 pm\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 다시\n' > "$BODY/$PM_OLD"
-: > "$WORK/log"
+: > "$WORK/log"; rm -f "$SEND/sent/".reply-*   # 앞 넘김(p26 → p25)의 답장 기록을 비워 p25 의 글을 새 요청으로(답장이면 반대 방향 기록을 만들지 않는다)
 write tech 'p25 가 묻는다'
 FROM_PANE=p25 hook pm "$SEND/tech.md" > /dev/null
 has "p25 → tech(p26)" "$WORK/log" "pane run p26 [pm → tech] p25 가 묻는다"
@@ -283,6 +283,10 @@ write pm 'p26 의 답'; FROM_PANE=p26 hook tech "$SEND/pm.md" > /dev/null
 has "p26 의 답은 p25 로(덮이지 않음)" "$WORK/log" "pane run p25 [tech → pm] p26 의 답"
 write pm 'p27 의 답'; FROM_PANE=p27 hook tech "$SEND/pm.md" > /dev/null
 has "p27 의 답은 p24 로" "$WORK/log" "pane run p24 [tech → pm] p27 의 답"
+# 답장이 반대 방향 답장 기록을 만들지 않는다(리뷰 지적) — p26 이 답했고 p26 계획서는 끝, p27 만 진행 중이면 p25 의 새 요청은 p27 로
+write tech 'p25 의 새 요청'; FROM_PANE=p25 hook pm "$SEND/tech.md" > /dev/null
+has "왕복 뒤 새 요청은 진행 중 p27 에" "$WORK/log" "pane run p27 [pm → tech] p25 의 새 요청"
+hasnt "끝난 p26 으로 답장 오인 안 함" "$WORK/log" "pane run p26 [pm → tech] p25 의 새 요청"
 session p26 tech "$TECH_PLAN"; rm -f "$SEND/sent/".reply-*
 # 답장 기록이 다른 pane 이 받은 것이면 답장으로 보지 않는다 — 둘 다 진행 중이면 앞 pane · 이유 기록
 : > "$WORK/log"

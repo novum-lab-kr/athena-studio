@@ -172,12 +172,14 @@ def reply_pane(job: dict) -> str:
 
 
 def remember_reply(job: dict, pane: str, answered: bool) -> None:
-    """받은 pane(pane)이 답하면 보낸 pane(job.pane)으로 가게 적고, 이 넘김이 답장이었으면(어느 pane 으로 갔든) 그 기록을 지운다(다음 넘김은 새 요청이다). 실패는 무시"""
+    """이 넘김이 답장이었으면(어느 pane 으로 갔든) 쓴 답장 기록만 지운다(다음 넘김은 새 요청이다) — 답장은 반대 방향 답장 기록을 만들지 않는다
+    (만들면 왕복 뒤 요청한 pane 의 새 요청이 답장으로 오인돼 끝난 pane 으로 간다 · 2026-12-08 리뷰). 새 요청이면 받은 pane(pane)이 답할 때 보낸 pane(job.pane)으로 가게 적는다. 실패는 무시"""
     try:
         if answered:
             done = reply_file(job, job['from'], job['to'], job['pane'])
             if done:
                 done.unlink(missing_ok=True)
+            return
         path = reply_file(job, job['to'], job['from'], pane)
         if path and job['pane']:
             path.write_text(json.dumps({'to': job['pane']}), encoding='utf-8')
