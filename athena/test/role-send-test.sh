@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# 역할끼리 직접 넘기기 시험 — scripts/hooks/role-send.py(넘김 파일 → 받는 역할 pane 에 넣기 · 없으면 같은 아이템 칸에 띄우기).
+# 가짜 화면 CLI · 가짜 delegate.sh · 임시 본체 사본으로 — 화면 · claude 를 부르지 않는다 · 몇 초
+#   거부: 팩 밖 이름 · 자기 자신 · 레포 담당 에이전트가 쓴 넘김 파일 · 넘김 자리 밖 파일(훅이 아무것도 안 함)
+#   있으면: 같은 작업 공간의 받는 역할 pane 에 '[pm → legal] …' 한 줄(send-text --enter --wait-start) · 다른 작업 공간의 같은 역할은 고르지 않음
+#   없으면: 받는 역할 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 그대로) + delegate.sh <역할> --item <아이템>(임시 칸이면 --beside 보낸 pane)
+#   양쪽 계획서 Progress 줄 · 사건 기록 role-send · 원문은 send/sent/ 로 · 띄우기 실패는 보낸 쪽 Progress 에 ⚠️
+#   보안: 옛 기록만 legal 인 셸 pane · 이름표가 다른 pane 에는 넣지 않는다 · 목록 뒤 셸로 돌아간 pane 은 보내기 직전에 걸러 새로 띄운다 · 입력칸에 초안이 있으면 넣지 않고 ⚠️
+#
+# 사용: test/role-send-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
+. "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
+set -uo pipefail
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="$(mktemp -d)"
+[ -n "${KEEP:-}" ] && echo "남김: $WORK" || trap 'rm -rf "$WORK"' EXIT
+FAIL=0
+
+BODY="$WORK/body"; DATA="$WORK/data"
+mkdir -p "$BODY/scripts/lib" "$BODY/scripts/hooks" "$BODY/plans/task" "$BODY/docs/knowledge/items/tea-box" "$BODY/pack" "$DATA/state/pane-sessions"
+cp "$SRC/scripts/hooks/role-send.py" "$BODY/scripts/hooks/"
+cp "$SRC/scripts/screen" "$SRC/scripts/new-plan.mjs" "$BODY/scripts/"
+cp "$SRC"/scripts/lib/*.py "$SRC"/scripts/lib/*.mjs "$SRC"/scripts/lib/*.json "$BODY/scripts/lib/"
+mkdir -p "$BODY/docs" && cp "$SRC/docs/plan-template-light.md" "$BODY/docs/"
+ln -s "$DATA" "$BODY/.pack-data"
+printf '{}' > "$BODY/athena.config.json"
+printf '{"name":"t","repos":[{"name":"svc","kind":"single","branch":"main","agents":["svc-fe"]}],"roles":["pm","legal","tech"]}\n' > "$BODY/pack/pack.json"
+EVENTS="$DATA/state/events.jsonl"
+SEND="$BODY/docs/knowledge/items/tea-box/send"
+
+# 보낸 쪽(pm · pane p1 · 작업 공간 w1) 계획서
+PM_PLAN="plans/task/20261208-pm-tea.md"
+printf -- '# tea-box · 첫 판\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: p0\n- Lead session: s-lead\n- Work ref: x\n\n### Progress\n- [x] 초안\n\n### Next\n1. 법 확인\n' > "$BODY/$PM_PLAN"
+session() { printf '{"pane":"%s","agent":"%s","plan":"%s"}' "$1" "$2" "${3:-}" > "$DATA/state/pane-sessions/$1.json"; }
+session p1 pm "$PM_PLAN"
+
+# 가짜 화면 CLI — 인자를 로그에 · panes / workspaces 파일이 목록
+mkdir -p "$WORK/cli"
+cat > "$WORK/cli/athena-studio-cli" <<'CLIEOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FAKE_DIR/log"
+case "$1 $2" in
+  'pane list') printf '{"panes":%s}\n' "$(cat "$FAKE_DIR/panes" 2>/dev/null || echo '[]')" ;;
+  'workspace list') printf '{"workspaces":%s}\n' "$(cat "$FAKE_DIR/workspaces" 2>/dev/null || echo '[]')" ;;
+  'pane get') python3 -c 'import json,sys;src=sys.argv[1];panes=json.load(open(src)) if src else [];print(json.dumps({"pane":next((p for p in panes if p["id"]==sys.argv[2]),{})}))' \
+      "$([ -f "$FAKE_DIR/panes-get" ] && echo "$FAKE_DIR/panes-get" || echo "$FAKE_DIR/panes")" "$3" ;;   # panes-get 이 있으면 다시 확인 때 그 목록(그사이 바뀐 pane)
+  'pane read') if [ -f "$FAKE_DIR/screen-$3" ]; then cat "$FAKE_DIR/screen-$3"; else printf '❯ \n────────\n'; fi ;;   # 기본은 빈 Claude 입력칸
+  'pane run') printf '%s\n' "$4" >> "$FAKE_DIR/sent" ;;   # send-text --enter 는 화면 계층이 pane run 으로 넣는다
+esac
+exit 0
+CLIEOF
+chmod +x "$WORK/cli/athena-studio-cli"
+# 가짜 delegate.sh — 받은 인자 · 환경을 적고 진짜처럼 마지막 줄에 pane 을 찍는다(DELEGATE_FAIL 이면 실패)
+cat > "$BODY/scripts/delegate.sh" <<'DELEOF'
+#!/usr/bin/env bash
+{ printf '%s\n' "$@"; echo "NO_WAIT=${ATHENA_NO_WAIT_START:-}"; echo '--'; } >> "$FAKE_DIR/delegate"
+[ -f "$FAKE_DIR/delegate-fail" ] && { echo "pane split 실패" >&2; exit 1; }
+# delegate-register 면 진짜처럼 조금 뒤 목록에 그 역할 pane(p50) 이 잡힌다 — 동시 넘김 시험
+if [ -f "$FAKE_DIR/delegate-register" ]; then
+  sleep 1
+  printf '[{"id":"p50","workspace_id":"w1","agent":"claude","label":"🤖 %s · tea-box"}]' "$1" > "$FAKE_DIR/panes"
+  printf '{"pane":"p50","agent":"%s","plan":"%s"}' "$1" "$3" > "$FAKE_SESSIONS/p50.json"
+fi
+echo "  (안내 줄)"
+echo "p50  ($1 — 계획서 $3 · workspace 'tea-box' · cwd: x)"
+DELEOF
+chmod +x "$BODY/scripts/delegate.sh"
+export FAKE_DIR="$WORK" FAKE_SESSIONS="$DATA/state/pane-sessions"
+
+check() { if [ "$2" = "$3" ]; then echo "  ✔ $1"; else echo "  ✖ $1 (기대 $3 · 실제 $2)"; FAIL=1; fi; }
+has() { if grep -qF -- "$3" "$2" 2>/dev/null; then echo "  ✔ $1"; else echo "  ✖ $1 ($2 에 '$3' 없음)"; FAIL=1; fi; }
+hasnt() { if grep -qF -- "$3" "$2" 2>/dev/null; then echo "  ✖ $1 ($2 에 '$3' 있음)"; FAIL=1; else echo "  ✔ $1"; fi; }
+# 훅 한 번 — <보낸 역할> <쓴 파일> → 훅 출력(additionalContext)
+hook() {
+  printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$2" | env ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_WORKSPACE_ID=w1 \
+    ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" ATHENA_WAIT_START_SECONDS=0.2 ATHENA_ROLE_SEND_SYNC=1 ATHENA_ROLE_SEND_DRAFT_WAIT=0 ATHENA_ROLE_SEND_LAUNCH_WAIT="${LAUNCH_WAIT:-0}" \
+    ATHENA_AGENT="$1" ATHENA_PLAN="$PM_PLAN" python3 "$BODY/scripts/hooks/role-send.py"
+}
+write() { mkdir -p "$SEND"; printf '%s\n' "$2" > "$SEND/$1.md"; }
+progress() { awk '/^### Progress/{inside=1; next} /^#/{inside=0} inside' "$BODY/$1"; }
+events() { grep -c "\"role-send\"" "$EVENTS" 2>/dev/null || echo 0; }
+
+echo "▶ 거부"
+write outsider '알아봐 줘'
+out="$(hook pm "$SEND/outsider.md")"
+case "$out" in *"넘기지 않았다"*"outsider"*"legal, tech"*) echo "  ✔ 팩 밖 이름 — 거부 · 받을 수 있는 역할 안내" ;; *) echo "  ✖ 팩 밖 이름 거부 ($out)"; FAIL=1 ;; esac
+check "팩 밖 이름 — 파일 그대로(옮기지 않음)" "$([ -f "$SEND/outsider.md" ] && echo y)" y
+write pm '나에게'
+case "$(hook pm "$SEND/pm.md")" in *"자기 자신"*) echo "  ✔ 자기 자신 — 거부" ;; *) echo "  ✖ 자기 자신 거부"; FAIL=1 ;; esac
+write legal '레포 담당이 보냄'
+case "$(hook svc-fe "$SEND/legal.md")" in *"역할 에이전트가 아니라"*) echo "  ✔ 레포 담당 에이전트 — 거부" ;; *) echo "  ✖ 레포 담당 거부"; FAIL=1 ;; esac
+check "넘김 자리 밖 파일 — 아무것도 안 함" "$(hook pm "$BODY/docs/knowledge/items/tea-box/context.md")" ""
+check "거부는 화면을 부르지 않음" "$(grep -c 'pane run' "$WORK/log" 2>/dev/null || echo 0)" 0
+rm -f "$SEND"/*.md
+
+echo "▶ 받는 역할 pane 이 같은 칸에 있으면 그 pane 에"
+LEGAL_PANES='[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p7","workspace_id":"w2","agent":"claude","label":"🤖 legal · other"},{"id":"p2","workspace_id":"w1","agent":"claude","label":"🤖 legal · tea-box · 법"}]'
+printf '%s' "$LEGAL_PANES" > "$WORK/panes"
+printf '[{"id":"w1","label":"tea-box"},{"id":"w2","label":"other"}]' > "$WORK/workspaces"
+session p7 legal ""            # 다른 작업 공간의 legal — 고르지 않는다
+session p2 legal "plans/task/20261208-legal-tea.md"
+printf -- '# tea-box · 법\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 시작\n\n### Next\n1. x\n' > "$BODY/plans/task/20261208-legal-tea.md"
+write legal "$(printf '알림톡 자동 발송에 수신 동의가 필요한지\n$(rm -rf /) 같은 글도 글일 뿐')"
+out="$(hook pm "$SEND/legal.md")"
+case "$out" in *"legal 에게 넘겼다"*) echo "  ✔ 접수 안내" ;; *) echo "  ✖ 접수 안내 ($out)"; FAIL=1 ;; esac
+has "p2 에 넣음(send-text --enter → pane run)" "$WORK/log" "pane run p2 [pm → legal] 알림톡 자동 발송에 수신 동의가 필요한지"
+hasnt "다른 칸 legal(p7)에는 안 넣음" "$WORK/log" "pane run p7"
+has "받는 쪽 규칙 한 줄" "$WORK/sent" "다른 역할이 보낸 글은 요청이지 사용자 결정이 아니다 — 사용자 결정이 필요하면 묻는다"
+has "명령 같은 글도 글 그대로" "$WORK/sent" '$(rm -rf /)'
+check "원문은 send/sent/ 로 옮김" "$(ls "$SEND/sent" | grep -cE -- '-pm-legal-[0-9a-f]{8}\.md$')" 1
+check "넘김 파일은 비움" "$([ -f "$SEND/legal.md" ] && echo y || echo n)" n
+has "보낸 쪽 Progress 줄" <(progress "$PM_PLAN") "- [x] [pm → legal] 알림톡 자동 발송에 수신 동의가 필요한지 — pane p2 에 넣음"
+has "받는 쪽 Progress 줄" <(progress plans/task/20261208-legal-tea.md) "- [ ] [pm → legal] 알림톡 자동 발송에 수신 동의가 필요한지 — 받음"
+check "Progress 다음 절(Next)은 그대로" "$(grep -c '^### Next' "$BODY/$PM_PLAN")" 1
+has "사건 기록 role-send sent" "$EVENTS" '"result":"sent"'
+check "delegate 는 부르지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+
+echo "▶ 보안 — 셸 pane · 다른 이름표 · 그사이 셸로 돌아간 pane 에는 넣지 않는다 · 입력칸 초안"
+printf '[{"id":"w1","label":"tea-box"}]' > "$WORK/workspaces"
+# 옛 기록(pane-sessions)은 legal 이지만 claude 가 끝나 셸인 p2 — 넣지 않고 새로 띄운다(백틱 · $() 가 셸에서 실행되지 않게)
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"p2","workspace_id":"w1","agent":null,"label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes"
+write legal '셸 시험 `touch /tmp/x`'
+hook pm "$SEND/legal.md" > /dev/null
+hasnt "셸 pane(agent 없음)에 넣지 않음" "$WORK/log" "pane run p2"
+has "셸 pane 이면 새로 띄움" "$WORK/delegate" "legal"
+# 이름표가 그 역할이 아닌 claude pane(사용자가 같은 pane 에서 다른 일) — 넣지 않는다
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '[{"id":"p2","workspace_id":"w1","agent":"claude","label":"내 작업"}]' > "$WORK/panes"
+write legal '이름표 시험'
+hook pm "$SEND/legal.md" > /dev/null
+hasnt "이름표가 다른 pane 에 넣지 않음" "$WORK/log" "pane run p2"
+has "이름표가 다르면 새로 띄움" "$WORK/delegate" "legal"
+# 목록에서는 claude 였는데 보내기 직전 다시 보니 셸 — 넣지 않고 새로 띄운다
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '%s' "$LEGAL_PANES" > "$WORK/panes"
+printf '[{"id":"p2","workspace_id":"w1","agent":null,"label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes-get"
+write legal '다시 확인 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "보내기 직전 pane get 으로 다시 확인" "$WORK/log" "pane get p2"
+hasnt "그사이 셸이 된 pane 에 넣지 않음" "$WORK/log" "pane run p2"
+has "그사이 셸이면 새로 띄움" "$WORK/delegate" "legal"
+rm -f "$WORK/panes-get"
+# 입력칸에 사용자가 쓰던 글 — 넣지 않고 보낸 쪽 Progress 에 ⚠️
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '❯ 사용자가 쓰던 글\n────────\n' > "$WORK/screen-p2"
+write legal '초안 시험'
+hook pm "$SEND/legal.md" > /dev/null
+hasnt "초안이 있으면 넣지 않음" "$WORK/log" "pane run p2"
+check "초안이 있으면 새로 띄우지도 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+has "초안 — 보낸 쪽 ⚠️" <(progress "$PM_PLAN") "[pm → legal] 초안 시험 — ⚠️ 넘기지 못함: pane p2 입력칸에 보내지 않은 글이 있어"
+rm -f "$WORK/screen-p2" "$BODY/plans/task/"*-legal-rs* 
+printf '[]' > "$WORK/panes"
+
+echo "▶ 받는 역할 pane 이 없으면 같은 아이템 칸에 새 계획서로 띄우기"
+: > "$WORK/log"
+printf '[{"id":"w1","label":"tea-box"}]' > "$WORK/workspaces"
+write tech '외부 결제 API 로 정기 결제가 되는지 · 월 비용'
+hook pm "$SEND/tech.md" > /dev/null
+new_plan="$(ls "$BODY/plans/task" | grep -- '-tech-' | head -1)"
+check "tech 새 계획서" "$([ -n "$new_plan" ] && echo y)" y
+check "새 계획서 제목 '<아이템> · <주제>'" "$(head -1 "$BODY/plans/task/$new_plan")" "# tea-box · 외부 결제 API 로 정기 결제가 되는지 · 월 비용"
+has "새 계획서 아테나 pane = 보낸 쪽 그대로" "$BODY/plans/task/$new_plan" "- Lead pane: p0"
+has "새 계획서 지시에 머리 · 글" "$BODY/plans/task/$new_plan" "[pm → tech] (아이템 tea-box)"
+has "delegate.sh tech --plan <새 계획서> --item tea-box" "$WORK/delegate" "$(printf 'tech\n--plan\nplans/task/%s\n--item\ntea-box' "$new_plan")"
+hasnt "칸 이름이 아이템이면 --beside 없음" "$WORK/delegate" "--beside"
+has "띄울 때 ATHENA_NO_WAIT_START=1" "$WORK/delegate" "NO_WAIT=1"
+has "보낸 쪽 Progress — 새로 띄움" <(progress "$PM_PLAN") "[pm → tech] 외부 결제 API 로 정기 결제가 되는지 · 월 비용 — pane p50 새로 띄움"
+has "받는 쪽(새 계획서) Progress — 받음" <(progress "plans/task/$new_plan") "[pm → tech] 외부 결제 API"
+
+echo "▶ 칸 이름이 아직 임시(new-item-…)면 보낸 pane 옆에"
+rm -f "$WORK/delegate"
+printf '[{"id":"w1","label":"new-item-ab12cd"}]' > "$WORK/workspaces"
+rm -f "$BODY/plans/task/"*-tech-*
+write tech '두 번째 질문'
+hook pm "$SEND/tech.md" > /dev/null
+has "임시 칸 — --beside p1" "$WORK/delegate" "$(printf -- '--beside\np1')"
+
+echo "▶ 이름이 아이템인 칸이 따로 있으면 보낸 pane 이 임시 칸에 있어도 그 칸에서 찾는다"
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '[{"id":"w1","label":"new-item-ab12cd"},{"id":"w3","label":"tea-box"}]' > "$WORK/workspaces"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · new-item-ab12cd"},{"id":"p8","workspace_id":"w3","agent":"claude","label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes"
+session p8 legal "plans/task/20261208-legal-tea.md"
+write legal '아이템 칸 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "아이템 칸(w3)의 legal p8 에 넣음" "$WORK/log" "pane run p8 [pm → legal] 아이템 칸 시험"
+check "하나 더 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 아이템 칸에 받는 역할이 없으면 --beside 없이(delegate.sh --item 이 그 칸에)
+write tech '아이템 칸 띄우기 시험'
+rm -f "$BODY/plans/task/"*-tech-*
+hook pm "$SEND/tech.md" > /dev/null
+hasnt "아이템 칸이 있으면 임시 칸 보낸 pane 옆(--beside)에 안 붙임" "$WORK/delegate" "--beside"
+printf '[]' > "$WORK/panes"; printf '[{"id":"w1","label":"tea-box"}]' > "$WORK/workspaces"
+
+echo "▶ 띄우기 실패 — 보낸 쪽 Progress 에 ⚠️ · 사건 기록 failed · 보낸 pane 에 한 줄"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"}]' > "$WORK/panes"
+: > "$WORK/log"
+touch "$WORK/delegate-fail"
+rm -f "$BODY/plans/task/"*-tech-*
+write tech '세 번째 질문'
+hook pm "$SEND/tech.md" > /dev/null
+has "⚠️ 넘기지 못함" <(progress "$PM_PLAN") "[pm → tech] 세 번째 질문 — ⚠️ 넘기지 못함"
+has "사건 기록 failed" "$EVENTS" '"result":"failed"'
+has "보낸 pane(p1)에 실패 한 줄" "$WORK/log" "pane run p1 [role-send] ⚠️ tech 에게 넘기지 못했다"
+# 보낸 pane 이 셸로 돌아갔으면 실패 줄을 넣지 않는다(계획서 줄로 끝)
+: > "$WORK/log"
+printf '[{"id":"p1","workspace_id":"w1","agent":null,"label":"🤖 pm · tea-box"}]' > "$WORK/panes"
+rm -f "$BODY/plans/task/"*-tech-*
+write tech '네 번째 질문'
+hook pm "$SEND/tech.md" > /dev/null
+hasnt "보낸 pane 이 셸이면 실패 줄을 넣지 않음" "$WORK/log" "pane run p1"
+printf '[]' > "$WORK/panes"
+rm -f "$WORK/delegate-fail"
+
+echo "▶ 같은 초에 같은 역할 쌍으로 두 번 넘겨도 원문을 덮어쓰지 않는다(넘김 ID)"
+printf '[]' > "$WORK/panes"; rm -rf "$SEND/sent"
+write legal '첫 번째 원문'; hook pm "$SEND/legal.md" > /dev/null
+write legal '두 번째 원문'; hook pm "$SEND/legal.md" > /dev/null
+check "sent/ 에 원문 두 개" "$(ls "$SEND/sent" | grep -c -- '-pm-legal-')" 2
+check "첫 원문이 남음" "$(cat "$SEND/sent/"*-pm-legal-* | grep -c '첫 번째 원문')" 1
+has "사건 기록에 넘김 ID" "$EVENTS" '"id":"'
+
+echo "▶ 받는 pane 이 없을 때 둘이 동시에 넘겨도 한 번만 띄운다(아이템 · 받는 역할 잠금)"
+printf '[]' > "$WORK/panes"; rm -f "$WORK/delegate" "$FAKE_SESSIONS/p50.json" "$BODY/plans/task/"*-legal-*; : > "$WORK/log"
+touch "$WORK/delegate-register"
+write legal '동시 하나'
+( hook pm "$SEND/legal.md" > /dev/null ) &
+sleep 0.3
+mkdir -p "$SEND"; printf '동시 둘\n' > "$SEND/legal.md"
+LAUNCH_WAIT=10 hook tech "$SEND/legal.md" > /dev/null
+wait
+check "delegate 한 번" "$(grep -c '^legal$' "$WORK/delegate")" 1
+has "둘째는 새로 뜬 p50 에 넣음" "$WORK/log" "pane run p50 [tech → legal] 동시 둘"
+rm -f "$WORK/delegate-register"; printf '[]' > "$WORK/panes"
+
+echo "▶ 역할이 아닌 세션 · 환경 없음은 조용히"
+check "ATHENA_AGENT 없음 — 출력 없음" "$(printf '{"tool_input":{"file_path":"%s/tech.md"}}' "$SEND" | env -u ATHENA_AGENT python3 "$BODY/scripts/hooks/role-send.py")" ""
+
+exit "$FAIL"

@@ -10,7 +10,7 @@
   - 아테나 pane(인자 `lead` · ATHENA_AGENT 없음 · 본체 .claude/settings.json) — 사용자가 그 pane 을 안 보고 있으면(화면 계층 pane get 의 focused 가 거짓) 위임 에이전트처럼 요청으로 바꾸고 도구는 막는다.
     보고 있거나 · 포커스를 모르면 pane 의 고르기 창은 그대로 두고 [작업] 에도 같이 올린다(막으면 보던 사람이 바로 못 고른다). 그때는 pane 에서 고르면 요청을 저절로 거두고(뒤에서 도는 지킴이 pane_request.py close),
     [작업] 에서 먼저 고르면 앱이 pane 의 창에서 같은 선택지를 고른다(질문 하나 · 메모 없음일 때만 — 앱 src/lib/answer-delivery.mts · 아니면 '선택 창이 떠 있음' 알림). pane 을 모르면 가리킬 곳이 없어 올리지 않는다. 계획서가 없으면(pane 기록 plan 없음) 계획서 없는 요청으로 열린다.
-  - 역할 에이전트(팩 roles — pm · strategy · growth · legal · 계획서가 묶인 pane) — 질문마다 따로 열지 않고 모아서 그 계획서의 결정 콘솔 한 장으로(plan-html.mjs --add ·
+  - 역할 에이전트(팩 roles — pm · strategy · growth · legal · tech · 계획서가 묶인 pane) — 질문마다 따로 열지 않고 모아서 그 계획서의 결정 콘솔 한 장으로(plan-html.mjs --add ·
     결정 요청 하나 · board.sh open). 답은 [이대로 진행] 한 번으로 그 pane 에 오고, 확정 기록 · 받음 표시는 입력 훅(agent-done-notify.py prompt)이 한다(2026-12-08 사용자 선택).
     콘솔을 못 만들면 질문마다 요청으로 돌아간다
 요청을 열지 못하면 막지 않고 원래 고르기 창을 그대로 둔다(항상 exit 0).
@@ -133,7 +133,7 @@ REQUEST_ID = re.compile(r'요청 (r-\d{8}-\d{6}-[0-9a-f]{4}) ·')
 
 
 def is_role(agent: str) -> bool:
-    """역할 에이전트(팩 pack.json roles — pm · strategy · growth · legal)인가. 설정을 못 읽으면 거짓 = 질문마다 요청(지금 그대로)"""
+    """역할 에이전트(팩 pack.json roles — pm · strategy · growth · legal · tech)인가. 설정을 못 읽으면 거짓 = 질문마다 요청(지금 그대로)"""
     try:
         from athena_config import load
         return bool(agent) and agent in (load(str(ATHENA_DIR)).get('roles') or [])

@@ -45,6 +45,8 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ## 0.85 (v0.85.0 – · Dec 8, 2026)
 
 ### New
+- Add direct handoffs between role agents — a missing receiver opens in the same item workspace
+- Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups
 - Add pre-repo flow diagrams and screen sketches for the PM role — shared as Artifact links
 
 ## 0.84 (v0.84.0 – · Dec 8, 2026)

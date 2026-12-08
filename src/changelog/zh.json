@@ -329,5 +329,7 @@
   "Fix unreadable board popups in terminal light mode — white background behind light text": "修复终端浅色模式下看板弹窗文字看不清 — 白底配浅色文字",
   "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "修复看板终端模式下提示被遮挡、按钮文字看不清 — 黄底白字",
   "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "改进看板终端模式弹窗 — 在终端区域内打开的 DOS 风格对话框",
+  "Add direct handoffs between role agents — a missing receiver opens in the same item workspace": "新增角色代理之间的直接交接 — 接收角色不存在时在同一条目工作区中启动",
+  "Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups": "新增技术负责人角色代理(tech) — 在原型之前确认可行范围、外部 API、成本和工期",
   "Add pre-repo flow diagrams and screen sketches for the PM role — shared as Artifact links": "为 PM 角色添加建仓库前的流程图 · 界面草图 — 以 Artifact 链接"
 }

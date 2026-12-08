@@ -329,5 +329,7 @@
   "Fix unreadable board popups in terminal light mode — white background behind light text": "ターミナルのライトモードでボードのポップアップ文字が読めない問題を修正 — 白背景に明るい文字",
   "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "ボードのターミナルモードで通知が隠れ、ボタン文字が読めない問題を修正 — 黄色背景に白文字",
   "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "ボードのターミナルモードのポップアップを改善 — ターミナル領域内に開く DOS 風ダイアログ",
+  "Add direct handoffs between role agents — a missing receiver opens in the same item workspace": "ロールエージェント同士の直接の引き継ぎを追加 — 受け手のロールがいなければ同じアイテムのワークスペースで起動",
+  "Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups": "技術リードのロールエージェント(tech)を追加 — モック前に実現範囲・外部 API・費用・期間を確認",
   "Add pre-repo flow diagrams and screen sketches for the PM role — shared as Artifact links": "PM ロールにリポジトリ前のフロー図・画面スケッチを追加 — Artifact リンクで"
 }

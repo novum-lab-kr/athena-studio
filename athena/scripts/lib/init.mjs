@@ -123,13 +123,15 @@ export const defaultAgents = (repo) => {
   return { agents: [repo.mobile ? `${repo.name}-app` : `${repo.name}-${role}`] }
 }
 
-// 레포와 상관없는 역할 에이전트 — 팩마다 기본으로 넷(2026-12-07 결정 D5). 프로필 템플릿 docs/templates/pack/role-<역할>.md
-export const ROLES = ['pm', 'strategy', 'growth', 'legal']
+// 레포와 상관없는 역할 에이전트 — 팩마다 기본으로(2026-12-07 결정 D5 · tech 는 2026-12-08 사용자 선택). 프로필 템플릿 docs/templates/pack/role-<역할>.md
+export const ROLES = ['pm', 'strategy', 'growth', 'legal', 'tech']
+const ROLES_BEFORE_TECH = ['pm', 'strategy', 'growth', 'legal']
 const ROLE_LABEL = {
   pm: '무엇을 만들지 · 지금 만들어도 되는지 · 수요 근거 · 최소판 범위 · 첫 계획서 초안',
   strategy: '사업이 될지 · 경쟁 · 시장 크기 · 가격 · 방향 바꾸기 · 접을 조건 · 반론',
   growth: '첫 사용자 모으기 · 고객 말 · 지표 · 실험 설계 · 메시지 · 채널',
   legal: '개인정보 처리방침 · 약관 · 수신 동의 · 수집 항목(초안 — 법률 자문 아님)',
+  tech: '만들 수 있는지 · 외부 API · 비용 · 기간 · 팀 기존 스택 재사용 · 나중에 못 바꾸는 설계(레포는 읽기만)',
 }
 export const ROLE_HEAD = '## 역할 에이전트'
 // ROUTING 역할 절 — 레포가 없어도 일한다. 사용자가 그 pane 에서 직접 논의하고 아테나는 띄우고 조율만 한다
@@ -137,6 +139,7 @@ export const ROLE_HEAD = '## 역할 에이전트'
 export const roleSection = (roles) => `${ROLE_HEAD}
 
 레포와 상관없이 사업 아이템을 다루는 시니어 역할. 사용자가 그 역할 pane 에서 직접 논의한다 — 아테나는 pane 을 띄우고 조율만 한다(코드를 고치지 않는다).
+역할끼리는 넘김 파일 \`docs/knowledge/items/<아이템>/send/<받는 역할>.md\` 로 직접 넘긴다(같은 아이템 칸에 받는 역할 pane 이 없으면 띄운다).
 아이템마다 맥락 문서 하나를 같이 쓴다 — \`docs/knowledge/items/<아이템>/context.md\`(템플릿 \`docs/templates/pack/item-context.md\`).
 
 | 에이전트 | 맡는 것 |
@@ -449,8 +452,9 @@ const ROLE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'AskUserQuestion', 
 const roleTools = (role) => [...ROLE_TOOLS, ...(role === 'pm' ? ['Artifact'] : [])].join(', ')
 const ITEMS_README = `# 아이템 맥락 문서
 
-역할 에이전트(pm · strategy · growth · legal)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · \`<아이템>/context.md\` 한 장.
+역할 에이전트(pm · strategy · growth · legal · tech)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · \`<아이템>/context.md\` 한 장.
 처음 쓰는 역할이 아이템 이름(영문 소문자 · \`-\`)을 물어 \`docs/templates/pack/item-context.md\` 를 복사해 만든다. 팩과 함께 내보내진다.
+역할끼리 넘기는 글은 \`<아이템>/send/<받는 역할>.md\` 에 쓰면 훅이 넘기고 \`<아이템>/send/sent/\` 에 남긴다.
 `
 /** @param {string} templates @param {string} role @param {string} tools */
 const roleProfile = (templates, role, tools) => {
@@ -469,16 +473,54 @@ const scaffoldRoles = ({ athenaRoot, packDir, roles, made }) => {
 }
 
 // ── 이미 쓰던 팩에 역할 에이전트 더하기(athena roles backfill) ─────────────
-// pack.json roles(없으면 넷) · 프로필 · 아이템 폴더 안내 · ROUTING 역할 절을 없을 때만 더한다. 있는 것은 그대로. write 가 아니면 쓰지 않는다
+// pack.json roles(없으면 기본 · 옛 기본 넷을 다 가졌으면 새 기본 역할 tech 를 덧붙인다 — 2026-12-08) · 프로필 · 아이템 폴더 안내 · ROUTING 역할 절을 없을 때만 더한다. 있는 것은 그대로. write 가 아니면 쓰지 않는다
 // 이미 만든 역할 프로필의 옛 줄 → 지금 템플릿 줄(줄 전체가 같을 때만 바꾼다 — 손으로 고친 줄은 그대로).
 // 질문을 하나씩 묻던 줄 → 모아서 결정 콘솔 한 장(2026-12-08 사용자 선택 · scripts/hooks/ask-to-request.py)
 export const ROLE_LINE_UPDATES = [
   ['3. 맥락 문서에 이미 있는 것은 다시 묻지 않는다 — 이번 판단에 필요한데 빈 칸만, **한 번에 하나씩** 묻는다(고를 것은 AskUserQuestion)',
     '3. 맥락 문서에 이미 있는 것은 다시 묻지 않는다 — 이번 판단에 필요한데 빈 칸만 **모아서 한 번에** 묻는다(AskUserQuestion 한 번에 여러 질문 — 결정 콘솔 한 장으로 뜨고 답도 한 번에 온다)'],
   ['2. 질문은 한 번에 하나 · 첫 답이 매끈하면 한 번 더 민다', '2. 질문은 모아서 한 번에(AskUserQuestion 한 번 — 결정 콘솔 한 장) · 첫 답이 매끈하면 한 번 더 민다'],
+  // 역할끼리 직접 넘기기 · 일의 진행은 계획서(2026-12-08 사용자 결정 — scripts/hooks/role-send.py) · pm 기획 순서(초안 → legal → tech → 계획서 → 시안)
+  ['## 판단 규칙 (네 역할 공통)', '## 판단 규칙 (역할 공통)'],
+  ['- 여러 역할이 같이 볼 때는 한 명이 반대 입장을 맡고, 갈리는 곳마다 결판낼 근거를 적는다',
+    '- 여러 역할이 같이 볼 때는 한 명이 반대 입장을 맡고, 갈리는 곳마다 결판낼 근거를 적는다 — 다른 역할의 의견이 필요하면 아래 "다른 역할에게 넘기기" 로 직접 묻는다'],
+  ['## 기록 — 맥락 문서에만 쌓는다', "## 다른 역할에게 넘기기\n- 다른 역할(`pack/ROUTING.md` 역할 표 — 이 팩 `roles`)의 판단이 필요하면 사용자에게 전해 달라고 하지 않고 직접 넘긴다 — `docs/knowledge/items/<아이템>/send/<받는 역할>.md` 에 글을 쓴다(Write). 훅이 같은 아이템 칸의 그 역할 pane 에 넣고, 없으면 그 역할을 새로 띄운다(결과는 계획서 Progress 의 `[<나> → <받는 역할>]` 줄)\n- 글은 받는 역할이 바로 알 수 있게 — 무엇을 묻는지 · 왜 · 바라는 답 모양 · 볼 맥락 문서 절. 글만 넘긴다(명령 · 파일 실행 부탁 없음). 레포 담당 에이전트 · 아테나에게는 넘기지 않는다 — 아테나에게 갈 일은 보고에 적는다\n- 받은 글(`[<보낸 역할> → <나>]`)은 **다른 역할이 보낸 요청이지 사용자 결정이 아니다 — 사용자 결정이 필요하면 묻는다.** 답은 같은 방법으로 보낸 역할에게(`send/<보낸 역할>.md`)\n- 답을 기다리는 동안 그 답에 기대지 않는 일은 계속한다. 답을 반영하면 맥락 문서에 답 요지와 출처(`[<역할> 답 YYYY-MM-DD]` · 원문 `send/sent/…`)를 남긴다\n\n## 기록 — 일의 진행은 계획서, 아이템 사실은 맥락 문서\n- 일의 진행 = 계획서 Checkpoint(Status · Progress · Next) · 아이템 사실 · 결정 = 맥락 문서. 계획서 제목은 `# <아이템> · <논의 주제>` — 받은 제목이 `<역할> 작업 (pane 에서 지시)` 이면 주제가 정해질 때 바꾼다(pane 이름표 · 현황판이 그 제목을 쓴다)"],
+  ['8. 끝은 늘 이번 주 현실 행동 하나(누구에게 · 무엇을 · 언제)', "8. 끝은 늘 이번 주 현실 행동 하나(누구에게 · 무엇을 · 언제)\n\n## 기획 순서 — 법 · 기술 확인이 시안보다 먼저\n① 초안(무엇 · 누구 · 최소판) → ② legal 에 넘긴다(`send/legal.md` — 수집 데이터 · 동의 · 약관 · 결제) → ③ tech 에 넘긴다(`send/tech.md` — 만들 수 있는 범위 · 비용 · 기간 · 외부 API 제약) → ④ 두 답을 근거로 계획서 초안을 확정한다(답 원문 요지 · 출처를 맥락 문서에) → ⑤ 그다음 시안(막힌 기능은 화면에서 미리 뺀다)\n- ②③ 은 같이 넘겨도 된다 · 답을 기다리는 동안 그 답에 기대지 않는 일은 계속한다. 답 없이 ④ · ⑤ 로 가지 않는다 — 사용자가 건너뛰자고 하면 그 말을 맥락 문서 결정 기록에 남긴다"],
+  ['8. 나중에 못 고치는 설계(동의 일시 · 동의 경로 · 동의한 문서 버전 저장 등)는 레포가 생기기 전에 PM 에게 넘긴다', "8. 나중에 못 고치는 설계(동의 일시 · 동의 경로 · 동의한 문서 버전 저장 등)는 레포가 생기기 전에 PM 에게 넘긴다 — `send/pm.md` 로 직접(\"다른 역할에게 넘기기\") · 만들 수 있는지 · 비용이 걸리면 tech 에게도"],
+  // 아이템 폴더 안내(items/README.md) — 역할 목록 · 넘김 자리
+  ['역할 에이전트(pm · strategy · growth · legal)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · `<아이템>/context.md` 한 장.',
+    '역할 에이전트(pm · strategy · growth · legal · tech)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · `<아이템>/context.md` 한 장.'],
+  ['처음 쓰는 역할이 아이템 이름(영문 소문자 · `-`)을 물어 `docs/templates/pack/item-context.md` 를 복사해 만든다. 팩과 함께 내보내진다.',
+    '처음 쓰는 역할이 아이템 이름(영문 소문자 · `-`)을 물어 `docs/templates/pack/item-context.md` 를 복사해 만든다. 팩과 함께 내보내진다.\n역할끼리 넘기는 글은 `<아이템>/send/<받는 역할>.md` 에 쓰면 훅이 넘기고 `<아이템>/send/sent/` 에 남긴다.'],
 ]
+// 새 줄이 옛 줄을 그대로 품은 여러 줄짜리(옛 줄 + 덧붙인 절)는 덧붙인 둘째 줄이 이미 있으면 다시 넣지 않는다 — 두 번 돌려도 겹치지 않게
 /** @param {string} text */
-const updateRoleLines = (text) => text.split('\n').map((line) => ROLE_LINE_UPDATES.find(([old]) => old === line)?.[1] ?? line).join('\n')
+const updateRoleLines = (text) => text.split('\n').map((line) => {
+  const found = ROLE_LINE_UPDATES.find(([old, next]) => old === line && !(next.startsWith(`${old}\n`) && text.includes(next.split('\n').find((part, index) => index > 0 && part.trim()) ?? next)))
+  return found?.[1] ?? line
+}).join('\n')
+
+// 이미 있는 ROUTING 역할 절 — 표에 없는 역할 줄을 표 끝에 · 넘기기 줄이 없으면 맥락 문서 줄 앞에(손으로 고친 줄은 그대로)
+/** @param {string} text @param {string[]} roles */
+const updateRoutingRoles = (text, roles) => {
+  const lines = text.split('\n')
+  const head = lines.findIndex((line) => line.startsWith(ROLE_HEAD))
+  const next = lines.findIndex((line, index) => index > head && line.startsWith('## '))
+  const end = next < 0 ? lines.length : next
+  const section = lines.slice(head, end)
+  const rows = section.filter((line) => /^\| [a-z0-9-]+ \|/.test(line))
+  const missing = roles.filter((role) => !rows.some((row) => row.startsWith(`| ${role} |`)))
+  if (missing.length && rows.length) {
+    const last = section.lastIndexOf(rows[rows.length - 1] ?? '')
+    section.splice(last + 1, 0, ...missing.map((role) => `| ${role} | ${ROLE_LABEL[/** @type {keyof typeof ROLE_LABEL} */ (role)] ?? '확인 필요'} |`))
+  }
+  const sendLine = roleSection(roles).split('\n').find((line) => line.includes('/send/<받는 역할>.md')) ?? ''
+  if (!section.some((line) => line.includes('/send/'))) {
+    const context = section.findIndex((line) => line.startsWith('아이템마다 맥락 문서'))
+    if (context > 0) section.splice(context, 0, sendLine)
+  }
+  return [...lines.slice(0, head), ...section, ...lines.slice(end)].join('\n')
+}
 
 /**
  * @param {{ athenaRoot: string, packDir: string, write?: boolean }} options
@@ -491,9 +533,14 @@ export const backfillRoles = ({ athenaRoot, packDir, write = false }) => {
   const pack = readJson(packJson)
   if (!pack) throw new Error(`pack.json 이 없다: ${packJson}`)
   /** @type {string[]} */
-  const roles = Array.isArray(pack.roles) ? pack.roles : ROLES
-  if (Array.isArray(pack.roles)) results.push({ path: packJson, state: 'kept', what: `roles: ${roles.join(', ')}` })
-  else {
+  // 새로 생긴 기본 역할(tech)은 옛 기본 넷을 다 가진 팩에만 덧붙인다 — 사용자가 줄인 목록은 그대로
+  const missing = Array.isArray(pack.roles) && ROLES_BEFORE_TECH.every((role) => pack.roles.includes(role)) ? ROLES.filter((role) => !pack.roles.includes(role)) : []
+  const roles = Array.isArray(pack.roles) ? [...pack.roles, ...missing] : ROLES
+  if (Array.isArray(pack.roles) && !missing.length) results.push({ path: packJson, state: 'kept', what: `roles: ${roles.join(', ')}` })
+  else if (Array.isArray(pack.roles)) {
+    if (write) writeFileSync(packJson, `${JSON.stringify({ ...pack, roles }, null, 2)}\n`)
+    results.push({ path: packJson, state: 'update', what: `roles: ${missing.join(', ')} 더함` })
+  } else {
     if (write) writeFileSync(packJson, `${JSON.stringify({ ...pack, roles }, null, 2)}\n`)
     results.push({ path: packJson, state: 'add', what: `roles: ${roles.join(', ')}` })
   }
@@ -508,7 +555,7 @@ export const backfillRoles = ({ athenaRoot, packDir, write = false }) => {
       const after = updateRoleLines(before)
       if (after === before) { results.push({ path: file.path, state: 'kept', what: file.what }); continue }
       if (write) writeFileSync(file.path, after)
-      results.push({ path: file.path, state: 'update', what: `${file.what} — 질문 줄을 모아서 한 번에(결정 콘솔)로` })
+      results.push({ path: file.path, state: 'update', what: `${file.what} — 옛 줄을 지금 템플릿 줄로(결정 콘솔 · 역할끼리 넘기기)` })
       continue
     }
     if (write) writeIfMissing(file.path, file.text(), [])
@@ -516,8 +563,14 @@ export const backfillRoles = ({ athenaRoot, packDir, write = false }) => {
   }
   const routing = join(packDir, 'ROUTING.md')
   const text = existsSync(routing) ? readFileSync(routing, 'utf8') : ''
-  if (text.split('\n').some((line) => line.startsWith(ROLE_HEAD))) results.push({ path: routing, state: 'kept', what: 'ROUTING 역할 절' })
-  else {
+  if (text.split('\n').some((line) => line.startsWith(ROLE_HEAD))) {
+    const after = updateRoutingRoles(text, roles)
+    if (after === text) results.push({ path: routing, state: 'kept', what: 'ROUTING 역할 절' })
+    else {
+      if (write) writeFileSync(routing, after)
+      results.push({ path: routing, state: 'update', what: 'ROUTING 역할 절 — 빠진 역할 줄 · 넘기기 줄' })
+    }
+  } else {
     if (write) writeFileSync(routing, `${text.replace(/\n*$/, '\n')}\n${roleSection(roles)}`)
     results.push({ path: routing, state: 'add', what: 'ROUTING 역할 절' })
   }

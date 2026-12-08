@@ -31,14 +31,15 @@ def pre_tool_use(hermes, agent):
 
 
 def item_workspace(hermes, agent):
-    """역할 에이전트(팩 roles)만 — 아이템 맥락 문서를 쓰면 자기 임시 칸 new-item-<무작위 6자> 를 아이템 이름으로(item-workspace.py · PostToolUse 항목 목록). 설정을 못 읽으면 없음"""
+    """역할 에이전트(팩 roles)만 — 아이템 맥락 문서를 쓰면 자기 임시 칸 new-item-<무작위 6자> 를 아이템 이름으로(item-workspace.py) · 넘김 파일이면 다른 역할에게(role-send.py) · PostToolUse 항목 목록. 설정을 못 읽으면 없음"""
     try:
         roles = athena_config.load(str(hermes)).get("roles") or []
     except (SystemExit, ValueError, OSError):
         return []
     if agent not in roles:
         return []
-    hooks = [hook(hermes, "scripts/hooks/item-workspace.py")]
+    # 넘김 파일(docs/knowledge/items/<아이템>/send/<받는 역할>.md)을 쓰면 다른 역할 pane 에 글을 넘긴다(role-send.py — 역할은 Bash 가 없다)
+    hooks = [hook(hermes, "scripts/hooks/item-workspace.py"), hook(hermes, "scripts/hooks/role-send.py")]
     if agent == "pm":  # pm 만 — 시안 전 흐름 원본(sketches/*.flow.json)을 archify 로 그림(item-sketch.py · pm 에 Bash 를 주지 않으려고)
         hooks.append(hook(hermes, "scripts/hooks/item-sketch.py"))
     return [{"matcher": "Write|Edit|MultiEdit", "hooks": hooks}]
