@@ -71,5 +71,21 @@ check "실패한 시험은 기록 안 됨" '! "$HELPER" check "$TMP/fake" test/b
 rm -rf "$XDG_CACHE_HOME"; env -u ATHENA_TEST_FILTERED -u ATHENA_TEST_VERBOSE ATHENA_TEST_NO_RECORD=1 bash "$FAKESRC/test/ok-test.sh" >/dev/null
 check "ATHENA_TEST_NO_RECORD=1 이면 기록 안 함" '! "$HELPER" check "$TMP/fake" test/ok-test.sh >/dev/null'
 
+echo; echo "집계는 종료 코드로 — 로그의 ✖ 글자로 세지 않는다(run_steps_parallel · test/_lib.sh 요약)"
+# 일부러 틀린 파일을 넣어 보는 시험은 도구의 ✖ 오류 줄(들여쓰기 없음)이 로그에 남아도 통과다(2026-12-08 diagram-theme 오해) ·
+# 진짜 실패(✖ 시험 줄 · ✖ 없이 끝 코드만 1)는 여전히 ❌ 와 "실패 1" 로 센다
+printf '#!/usr/bin/env bash\n. "$(dirname "$0")/_lib.sh"\necho "✖ a.html: 테마 없음" >&2\necho "  ✔ 틀린 파일을 잡음"\nexit 0\n' > "$FAKESRC/test/noisy-test.sh"
+printf '#!/usr/bin/env bash\n. "$(dirname "$0")/_lib.sh"\necho "끊김"\nexit 1\n' > "$FAKESRC/test/silent-test.sh"
+# 로그 폴더는 새로 — run_steps_parallel 은 폴더의 .parallel/<번호>.done 으로 끝을 알아 같은 폴더로 두 번 부르면 앞 호출의 표시를 읽는다
+STEP_NAMES=(); STEP_RESULTS=(); STEP_SECS=(); STEP_LOGS=(); VERIFY_FAILED=0; VERIFY_LOG_DIR="$TMP/logs-exit"; mkdir -p "$VERIFY_LOG_DIR"
+fake_runner() { env -u ATHENA_TEST_FILTERED -u ATHENA_TEST_VERBOSE ATHENA_TEST_NO_RECORD=1 bash "$FAKESRC/test/$1"; }
+fake_namer() { echo "코어 test/$1"; }
+run_steps_parallel 3 fake_runner fake_namer noisy-test.sh bad-test.sh silent-test.sh
+log_of() { local idx; for idx in "${!STEP_NAMES[@]}"; do [ "${STEP_NAMES[$idx]}" = "$1" ] && { echo "${STEP_LOGS[$idx]}"; return; }; done; }
+check "도구 ✖ 줄이 찍혀도 끝 코드 0 이면 ✅ 통과 · 요약 실패 0" '[ "$(result_of "코어 test/noisy-test.sh")" = "✅ 통과" ] && grep -q "^✖ a.html" "$(log_of "코어 test/noisy-test.sh")" && tail -1 "$(log_of "코어 test/noisy-test.sh")" | grep -q "^통과 1 · 실패 0"'
+check "✖ 시험 줄 + 끝 코드 1 → ❌ 실패 (exit 1) · 요약 실패 1" '[ "$(result_of "코어 test/bad-test.sh")" = "❌ 실패 (exit 1)" ] && tail -1 "$(log_of "코어 test/bad-test.sh")" | grep -q "^통과 0 · 실패 1"'
+check "✖ 줄 없이 끝 코드 1 → ❌ 실패 (exit 1) · 요약 실패 1" '[ "$(result_of "코어 test/silent-test.sh")" = "❌ 실패 (exit 1)" ] && tail -1 "$(log_of "코어 test/silent-test.sh")" | grep -q "^통과 0 · 실패 1"'
+check "하나라도 실패면 VERIFY_FAILED=1" '[ "$VERIFY_FAILED" = 1 ]'
+
 [ "$FAIL" = 0 ] && echo "✅ 통과"
 exit "$FAIL"
