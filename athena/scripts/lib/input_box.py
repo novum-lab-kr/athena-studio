@@ -44,6 +44,6 @@ def input_of(agent: str, text: str):
         return None
     body = '\n'.join([first, *rest[:ends[0]]]).strip()
     # Claude 가 일하는 중 받은 글을 큐로 옮기고 빈 입력칸에 그리는 안내 — 초안이 아니다(pane-submit.mts 와 같다)
-    if body == BOX['claudeQueued'] and any(line.strip() == BOX['claudeQueuedHint'] for line in lines):
+    if body == BOX['claudeQueued'] and any(re.search(BOX['claudeQueuedHint'], line.strip()) for line in lines):
         return ''
     return body
