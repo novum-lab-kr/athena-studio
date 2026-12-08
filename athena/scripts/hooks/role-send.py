@@ -10,14 +10,17 @@
     보내기 직전 다시 확인(셸로 돌아간 pane 에 글 + Enter 를 넣지 않는다) · 입력칸에 사용자 초안이 있으면 기다렸다 그래도 있으면 넣지 않고 ⚠️ 로 남긴다,
     없으면 받는 역할의 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 계획서 그대로)를 만들어 같은 칸에 띄운다(delegate.sh --item)
   - 넘긴 일은 보낸 쪽 · 받는 쪽 계획서 Progress 에 `[<보낸> → <받는>] 무엇` 한 줄씩 · 사건 기록 role-send(아테나 · 현황판이 본다)
-  - 보낸 글 파일은 같은 폴더 sent/<시각>-<보낸>-<받는>.md 로 옮겨 남긴다(받는 쪽이 원문을 읽는 자리)
+  - 보낸 글 파일은 같은 폴더 sent/<시각>-<보낸>-<받는>-<넘김 ID>.md 로 옮겨 남긴다(받는 쪽이 원문을 읽는 자리 · 같은 초에 두 번 넘겨도 덮어쓰지 않는다)
+  - 아이템 · 받는 역할마다 잠금(sent/.<받는>.lock) — 받는 pane 찾기부터 새로 띄운 pane 이 목록에 잡힐 때까지 한 일꾼만(동시에 넘겨도 두 번 띄우지 않는다)
 배달(pane 찾기 · 띄우기)은 몇십 초 걸릴 수 있어 떼어 낸 일꾼(--deliver)이 하고, 훅은 접수만 알린다. 항상 exit 0.
 """
 import datetime
+import fcntl
 import json
 import os
 import pathlib
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -36,6 +39,7 @@ TOPIC_MAX = 40       # 새 계획서 제목의 주제 길이
 DELIVER_TIMEOUT = 180
 DRAFT_WAIT = 60       # 받는 pane 입력칸에 초안이 있으면 이만큼(초) 비기를 기다린다 — 넘으면 넣지 않고 실패로 남긴다
 DRAFT_POLL = 3
+LAUNCH_WAIT = 60      # 새로 띄운 pane 이 받는 역할 pane 으로 목록에 잡힐 때까지(초) 잠금을 쥐고 기다린다 — 다음 일꾼이 그 pane 을 찾게
 TEMP_LABEL = re.compile(r'^new-item(?:-[0-9a-f]{6})?$')  # delegate.sh 의 임시 칸 이름(item-workspace.py TEMP_LABEL 과 같다)
 
 
@@ -150,11 +154,30 @@ def receiver_pane(backend, workspace: str, receiver: str) -> str:
     return ''
 
 
-def draft_wait() -> float:
+def env_seconds(name: str, default: float) -> float:
     try:
-        return float(os.environ.get('ATHENA_ROLE_SEND_DRAFT_WAIT') or DRAFT_WAIT)
+        return float(os.environ.get(name) or default)
     except ValueError:
-        return DRAFT_WAIT
+        return default
+
+
+def draft_wait() -> float:
+    return env_seconds('ATHENA_ROLE_SEND_DRAFT_WAIT', DRAFT_WAIT)
+
+
+def wait_registered(backend, pane: str, receiver: str) -> None:
+    """새로 띄운 pane 이 받는 역할 pane 으로 목록에 잡힐 때까지(에이전트가 켜지고 기록이 생길 때까지) 기다린다 — 잠금 안에서 부른다. 넘으면 그냥 끝낸다"""
+    deadline = time.time() + env_seconds('ATHENA_ROLE_SEND_LAUNCH_WAIT', LAUNCH_WAIT)
+    while True:
+        try:
+            info = backend.get_pane(pane)
+            if isinstance(info, dict) and role_pane(info, info.get('workspace_id'), receiver):
+                return
+        except Exception:
+            pass
+        if time.time() >= deadline:
+            return
+        time.sleep(DRAFT_POLL)
 
 
 def ready_pane(backend, pane: str, workspace: str, receiver: str) -> str:
@@ -261,36 +284,46 @@ def deliver(job: dict) -> None:
     """떼어 낸 일꾼 — 받는 pane 에 넣거나 띄우고 양쪽 계획서 · 사건 기록에 남긴다"""
     head = f"[{job['from']} → {job['to']}]"
     what = summary_of(job['message'])
+    lock = pathlib.Path(job['sent']).parent / f".{job['to']}.lock"
     try:
-        backend = screen.get_backend()
-        space, beside = item_space(backend, job)
-        pane = receiver_pane(backend, space, job['to']) if space else ''
-        state = ready_pane(backend, pane, space, job['to']) if pane else 'gone'
-        if state == 'draft':
-            raise RuntimeError(f'pane {pane} 입력칸에 보내지 않은 글이 있어(또는 입력칸을 읽지 못해) 넣지 않았다 — 원문 {job["sent"]}')
-        if state == 'ok':
-            line = ' '.join(job['message'].split())
-            if len(line) > LINE_MAX:
-                line = line[:LINE_MAX - 1].rstrip() + '…'
-            text = f"{head} {line} (원문 {job['sent']} · {RULE} · 답은 넘김 파일 docs/knowledge/items/{job['item']}/send/{job['from']}.md 로)"
-            done = subprocess.run([str(ATHENA_DIR / 'scripts' / 'screen'), 'pane', 'send-text', pane, text, '--enter', '--wait-start'],
-                                  capture_output=True, text=True, timeout=DELIVER_TIMEOUT)
-            if done.returncode != 0:
-                raise RuntimeError(f'pane {pane} 에 넣지 못했다: {(done.stderr or done.stdout).strip()[-200:]}')
-            receiver_plan, how = pane_plan(pane), f"pane {pane} 에 넣음({done.stdout.strip()[-40:] or '확인 못 함'})"
-        else:
-            pane, receiver_plan = launch(job, beside)
-            how = f'pane {pane} 새로 띄움 · 계획서 {receiver_plan}'
+        with open(lock, 'a', encoding='utf-8') as held:
+            fcntl.flock(held, fcntl.LOCK_EX)  # 아이템 · 받는 역할마다 한 일꾼 — 닫으면 풀린다
+            pane, receiver_plan, how = place(job, head)
     except Exception as error:
         add_progress(job['plan'], f"- [ ] {head} {what} — ⚠️ 넘기지 못함: {str(error)[:200]}")
         tell_sender(job, f"[role-send] ⚠️ {job['to']} 에게 넘기지 못했다 — {' '.join(str(error).split())[:300]} · 원문 {job['sent']} · 답을 기다리지 말고 다시 넘기거나 사용자에게 알린다")
-        note('role-send', **{'from': job['from'], 'to': job['to'], 'item': job['item'], 'plan': job['plan'], 'result': 'failed', 'reason': error})
+        note('role-send', **{'id': job.get('id', ''), 'from': job['from'], 'to': job['to'], 'item': job['item'], 'plan': job['plan'], 'result': 'failed', 'reason': error})
         return
     add_progress(job['plan'], f"- [x] {head} {what} — {how}")
     if receiver_plan and receiver_plan != job['plan']:
         add_progress(receiver_plan, f"- [ ] {head} {what} — 받음(원문 {job['sent']})")
-    note('role-send', **{'from': job['from'], 'to': job['to'], 'item': job['item'], 'plan': job['plan'], 'pane': pane,
+    note('role-send', **{'id': job.get('id', ''), 'from': job['from'], 'to': job['to'], 'item': job['item'], 'plan': job['plan'], 'pane': pane,
                          'toPlan': receiver_plan, 'result': 'sent'})
+
+
+def place(job: dict, head: str) -> tuple:
+    """잠금 안 — 받는 pane 을 (다시) 찾아 넣거나 띄운다. (pane, 받는 계획서, 한 일)"""
+    backend = screen.get_backend()
+    space, beside = item_space(backend, job)
+    pane = receiver_pane(backend, space, job['to']) if space else ''
+    state = ready_pane(backend, pane, space, job['to']) if pane else 'gone'
+    if state == 'draft':
+        raise RuntimeError(f'pane {pane} 입력칸에 보내지 않은 글이 있어(또는 입력칸을 읽지 못해) 넣지 않았다 — 원문 {job["sent"]}')
+    if state == 'ok':
+        line = ' '.join(job['message'].split())
+        if len(line) > LINE_MAX:
+            line = line[:LINE_MAX - 1].rstrip() + '…'
+        text = f"{head} {line} (원문 {job['sent']} · {RULE} · 답은 넘김 파일 docs/knowledge/items/{job['item']}/send/{job['from']}.md 로)"
+        done = subprocess.run([str(ATHENA_DIR / 'scripts' / 'screen'), 'pane', 'send-text', pane, text, '--enter', '--wait-start'],
+                              capture_output=True, text=True, timeout=DELIVER_TIMEOUT)
+        if done.returncode != 0:
+            raise RuntimeError(f'pane {pane} 에 넣지 못했다: {(done.stderr or done.stdout).strip()[-200:]}')
+        receiver_plan, how = pane_plan(pane), f"pane {pane} 에 넣음({done.stdout.strip()[-40:] or '확인 못 함'})"
+    else:
+        pane, receiver_plan = launch(job, beside)
+        how = f'pane {pane} 새로 띄움 · 계획서 {receiver_plan}'
+        wait_registered(backend, pane, job['to'])
+    return pane, receiver_plan, how
 
 
 def pane_plan(pane: str) -> str:
@@ -339,9 +372,16 @@ def main() -> None:
         answer('넘기지 않았다 — 글이 비어 있다.')
         return
     stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
-    sent = written.parent / 'sent' / f'{stamp}-{sender}-{receiver}.md'
-    sent.parent.mkdir(parents=True, exist_ok=True)
-    written.replace(sent)
+    (written.parent / 'sent').mkdir(parents=True, exist_ok=True)
+    while True:  # 넘김마다 ID — 같은 초 · 같은 역할 쌍이어도 원문을 덮어쓰지 않는다(link 는 이미 있으면 실패)
+        send_id = secrets.token_hex(4)
+        sent = written.parent / 'sent' / f'{stamp}-{sender}-{receiver}-{send_id}.md'
+        try:
+            os.link(written, sent)
+            break
+        except FileExistsError:
+            continue
+    written.unlink()
     if len(message) > TEXT_MAX:
         message = message[:TEXT_MAX].rstrip() + f'\n…(잘림 — 원문 {sent})'
     pane = workspace = ''
@@ -353,7 +393,7 @@ def main() -> None:
     plan = os.environ.get('ATHENA_PLAN') or ''
     if pane:
         plan = pane_plan(pane) or plan
-    job = {'from': sender, 'to': receiver, 'item': item, 'message': message, 'topic': summary_of(message), 'sent': str(sent),
+    job = {'id': send_id, 'from': sender, 'to': receiver, 'item': item, 'message': message, 'topic': summary_of(message), 'sent': str(sent),
            'pane': pane, 'workspace': workspace, 'plan': plan}
     with tempfile.NamedTemporaryFile('w', suffix='.json', prefix='role-send-', delete=False, encoding='utf-8') as handle:
         json.dump(job, handle, ensure_ascii=False)
