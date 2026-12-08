@@ -277,7 +277,7 @@ PYEOF
 [ -n "$REPO_DIR" ] && REPO_DIR="$ATHENA_DIR/repos/$REPO_DIR"
 [ -n "$REPO_DIR" ] && [ ! -d "$REPO_DIR" ] && REPO_DIR=""
 
-# 서버 에이전트(pack.json servers[].agents) · 역할 에이전트(pack.json roles — pm · strategy · growth · legal)는 담당 레포가 없다 — 폴더는 본체 루트.
+# 서버 에이전트(pack.json servers[].agents) · 역할 에이전트(pack.json roles — pm · strategy · growth · legal · tech)는 담당 레포가 없다 — 폴더는 본체 루트.
 # 작업 공간은 서버 에이전트면 에이전트 이름, 역할 에이전트면 **아이템 이름**(같은 아이템의 역할들이 한 칸에 — 왼쪽 칸은 아테나 · 레포 · 서버 · 아이템만):
 # --item → 맥락 문서가 있는 아이템 폴더(docs/knowledge/items/<아이템>/context.md)가 하나뿐이면 그것(역할도 그 아이템으로 일한다 — role-common.md 1번) → 임시 이름 new-item-<무작위 6자>(띄울 때마다 따로)
 # 임시 칸 new-item-… 은 역할이 아이템 맥락 문서를 처음 쓸 때 훅이 아이템 이름으로 바꾼다(scripts/hooks/item-workspace.py) · 아이템 이름 = 레포 이름이면 그 레포 칸(아래 배치)

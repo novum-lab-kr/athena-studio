@@ -328,5 +328,7 @@
   "Fix PRs left out of auto review — plan Status written as in-progress": "PR 이 자동 리뷰에서 빠지던 것 수정 — 계획서 Status 가 in-progress 일 때",
   "Fix unreadable board popups in terminal light mode — white background behind light text": "터미널 라이트 모드에서 현황판 팝업 글자가 안 보이던 것 수정 — 흰 바탕에 밝은 글자",
   "Fix hidden toasts and unreadable buttons in the board terminal theme — white text on yellow": "현황판 터미널 모드 알림 가림 · 버튼 글자 안 보임 수정 — 노란 바탕 흰 글자",
-  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "현황판 터미널 모드 팝업 개선 — 터미널 칸 안에 뜨는 DOS 식 대화상자"
+  "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "현황판 터미널 모드 팝업 개선 — 터미널 칸 안에 뜨는 DOS 식 대화상자",
+  "Add direct handoffs between role agents — a missing receiver opens in the same item workspace": "역할 에이전트끼리 직접 넘기기 추가 — 받는 역할이 없으면 같은 아이템 칸에 띄움",
+  "Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups": "기술 리드 역할 에이전트(tech) 추가 — 시안 전에 가능 범위 · 외부 API · 비용 · 기간 확인"
 }

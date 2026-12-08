@@ -1,4 +1,20 @@
 {
+  "0.85": [
+    {
+      "tag": "new",
+      "en": "Add direct handoffs between role agents — a missing receiver opens in the same item workspace",
+      "ko": "역할 에이전트끼리 직접 넘기기 추가 — 받는 역할이 없으면 같은 아이템 칸에 띄움",
+      "ja": "ロールエージェント同士の直接の引き継ぎを追加 — 受け手のロールがいなければ同じアイテムのワークスペースで起動",
+      "zh": "新增角色代理之间的直接交接 — 接收角色不存在时在同一条目工作区中启动"
+    },
+    {
+      "tag": "new",
+      "en": "Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups",
+      "ko": "기술 리드 역할 에이전트(tech) 추가 — 시안 전에 가능 범위 · 외부 API · 비용 · 기간 확인",
+      "ja": "技術リードのロールエージェント(tech)を追加 — モック前に実現範囲・外部 API・費用・期間を確認",
+      "zh": "新增技术负责人角色代理(tech) — 在原型之前确认可行范围、外部 API、成本和工期"
+    }
+  ],
   "0.84": [
     {
       "tag": "new",

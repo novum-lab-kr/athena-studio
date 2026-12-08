@@ -76,6 +76,8 @@ json.dump({"repos": [{"name": "app", "agents": ["fe"]}], "roles": ["pm"]}, open(
 for mode in ("inline", "context"):
     check(f"역할 pm — {mode} 에 item-workspace 훅", "item-workspace.py" in commands(settings(mode, "pm")["hooks"].get("PostToolUse", [])), settings(mode, "pm")["hooks"].get("PostToolUse"))
     check(f"레포 에이전트 fe — {mode} 에 item-workspace 훅 없음", "item-workspace.py" not in commands(settings(mode, "fe")["hooks"].get("PostToolUse", [])))
+    check(f"역할 pm — {mode} 에 role-send 훅(넘김 파일)", "role-send.py" in commands(settings(mode, "pm")["hooks"].get("PostToolUse", [])))
+    check(f"레포 에이전트 fe — {mode} 에 role-send 훅 없음", "role-send.py" not in commands(settings(mode, "fe")["hooks"].get("PostToolUse", [])))
 # 맥락 문서 판정 — 여러 팩 본체는 docs/knowledge/items 가 팩 폴더 링크라 역할이 링크를 푼 실제 경로로 쓸 수 있다(item_of)
 import importlib.util
 spec = importlib.util.spec_from_file_location("item_ws", f"{src}/scripts/hooks/item-workspace.py"); item_ws = importlib.util.module_from_spec(spec); spec.loader.exec_module(item_ws)

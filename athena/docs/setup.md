@@ -31,7 +31,7 @@
 `bin/athena init --scan [--root <폴더>] [--depth <n>]` — 표를 그대로 보여 준다. 레포 폴더 아래 3단계(팀·회사 폴더로 묶여 있어도)까지 찾고, 같은 레포의 워크트리는 하나로 친다. 이름이 겹치면 위 폴더 이름을 붙인다(`teamA-web`). 추정(종류 single·monorepo·packages · 층 fe·be · 기준 브랜치 · 작업 base · 앱별 브랜치 · GitHub 조직)이다. 바로 아래가 아닌 레포의 위치는 3단계가 이 컴퓨터 설정(`athena.config.json` `repoPaths`)에 적는다.
 
 ## 2. 사용자 확인
-- **레포가 없어도 된다** — 찾은 레포가 없거나 사용자가 하나도 고르지 않으면(아직 사업 아이템 단계) 3단계를 `--repos none` 으로 돌고 4단계 뒤 5~7단계는 건너뛴다. 역할 에이전트(pm · strategy · growth · legal)는 레포와 상관없이 늘 만든다 — 레포는 나중에 "레포 하나 더하기"
+- **레포가 없어도 된다** — 찾은 레포가 없거나 사용자가 하나도 고르지 않으면(아직 사업 아이템 단계) 3단계를 `--repos none` 으로 돌고 4단계 뒤 5~7단계는 건너뛴다. 역할 에이전트(pm · strategy · growth · legal · tech)는 레포와 상관없이 늘 만든다 — 레포는 나중에 "레포 하나 더하기"
 - **넣을 레포** — 찾은 레포를 **전부, 찾은 순서 그대로** 보여 주고 사용자가 고른다. 아테나가 미리 빼거나(아테나 복사본·연구용 등) 추천하지 않는다 — 맨 위 "전체" 로 모두 고를 수 있다(사용자 결정 2026-10-17: 질문 창 4칸에 맞춰 아테나가 갈라 보여 주던 것을 없앴다)
   - `node scripts/setup-pick.mjs [--root <폴더>] [--depth <n>]` — 고르기 콘솔(`plans/setup/<날짜>-첫-실행-레포-고르기.md` + html, 체크박스 · 맨 위 "전체 (N개)")을 만든다 → `scripts/board.sh open <md>` 로 연다. 대화에는 "레포 N개를 콘솔에 띄웠다" 한 줄만
   - 사용자가 고르고 [이대로 진행] 을 누르면 이 pane 에 `1. 넣을 레포: a, b, …` 가 들어온다("전체 (N개)" 가 있으면 전부). 현황판이 안 떠 있으면 콘솔이 [프롬프트로 복사] 로 바뀐다 — 사용자가 붙여 넣는다
@@ -46,7 +46,7 @@
 `bin/athena init --pack <회사> --repos <a,b,…|none> [--names <x,y>] [--org <조직>] [--agent …]` → `packs/<회사>/pack.json`·`ROUTING.md`·`athena.config.json`·링크(여러 팩 구조면 지금 팩 자리 `pack/`·`<팩 데이터>/local.json` — pack.json 에 `formatVersion`·`id` · 역할 에이전트 `roles` 도 쓴다). 추정을 고쳤으면 `packs/<회사>/pack.json` 해당 레포를 직접 고친다(형식 `docs/pack.md`). 2단계에서 자동 머지를 켜기로 고른 레포에는 `"autoMerge": true` 를 넣는다(안 고른 레포에는 넣지 않는다 — 없으면 꺼짐 · 리뷰 · 머지를 나눠 고르는 키는 `docs/pr-auto.md` "켜기"). 그다음 `scripts/setup.sh`(repos/ 링크).
 
 ## 4. 뼈대
-`bin/athena scaffold` — 레포마다 `agents/<에이전트>.md`(층 fe · be · app 마다 "코드 기준" · BE 는 보고 "계약 변경" 줄) · `knowledge/<레포>/{rules,structure,gotchas,judgment}.md`(`rules.md` 에 "언어 · 타입 상태" 칸 · `judgment.md` 는 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚 네 절) · `verify/<레포>.sh`(코어 `_generic.sh` 호출), 팩 하나에 `docs/services.md`(서비스 소개 · 스택 표 자리), 역할마다 `agents/<역할>.md`(pm · strategy · growth · legal — 템플릿 `docs/templates/pack/role-<역할>.md`) · 아이템 맥락 문서 자리 `knowledge/items/README.md`(아이템마다 `knowledge/items/<아이템>/context.md` 는 처음 쓰는 역할이 `docs/templates/pack/item-context.md` 로 만든다). 있는 파일은 건드리지 않는다(판단 재료 전에 만든 팩은 아래 "판단 재료 채우기 — 이미 쓰던 팩").
+`bin/athena scaffold` — 레포마다 `agents/<에이전트>.md`(층 fe · be · app 마다 "코드 기준" · BE 는 보고 "계약 변경" 줄) · `knowledge/<레포>/{rules,structure,gotchas,judgment}.md`(`rules.md` 에 "언어 · 타입 상태" 칸 · `judgment.md` 는 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚 네 절) · `verify/<레포>.sh`(코어 `_generic.sh` 호출), 팩 하나에 `docs/services.md`(서비스 소개 · 스택 표 자리), 역할마다 `agents/<역할>.md`(pm · strategy · growth · legal · tech — 템플릿 `docs/templates/pack/role-<역할>.md`) · 아이템 맥락 문서 자리 `knowledge/items/README.md`(아이템마다 `knowledge/items/<아이템>/context.md` 는 처음 쓰는 역할이 `docs/templates/pack/item-context.md` 로 만든다). 있는 파일은 건드리지 않는다(판단 재료 전에 만든 팩은 아래 "판단 재료 채우기 — 이미 쓰던 팩").
 
 ## 5. 뼈대 채우기 (레포마다 작업자 하나 — 위 표)
 작업자 지시(레포마다 같은 틀):
@@ -101,7 +101,7 @@ Athena Studio 의 spaces `+` 로 git 레포 폴더를 고르면 앱이 1단계�
    - 보고: 레포마다 채운 줄 수(결정 · 위험 · 중요한 것 · 빚) · 남은 "확인 필요"
 
 ## 역할 에이전트 더하기 — 이미 쓰던 팩
-역할 에이전트(pm · strategy · growth · legal)가 생기기 전에 만든 팩은 코어를 올려도 생기지 않는다. 새 팩은 3 · 4단계가 이미 만든다.
+역할 에이전트(pm · strategy · growth · legal · tech)가 생기기 전에 만든 팩은 코어를 올려도 생기지 않는다. 새 팩은 3 · 4단계가 이미 만든다.
 1. `bin/athena roles backfill`(미리보기 · 아무것도 안 쓴다) → 사용자에게 더할 곳을 한 줄로 보이고 `bin/athena roles backfill --yes` — `pack.json` 에 `roles` 가 없으면 넷을 넣고, 역할 프로필 · `knowledge/items/README.md` · `ROUTING.md` "역할 에이전트" 절이 없으면 더한 뒤 링크를 건다. 이미 있으면 그대로(두 번 돌려도 같다) — 단 있는 역할 프로필의 옛 질문 줄("한 번에 하나씩")은 줄 전체가 템플릿 옛 글과 같을 때만 새 줄(모아서 한 번에 · 결정 콘솔)로 바꾼다(`~` 표시 · `scripts/lib/init.mjs` `ROLE_LINE_UPDATES`)
 2. 쓰기 — 사용자가 그 역할 pane 을 띄워(`/call pm` 등) 직접 논의한다. 아테나는 띄우고 조율만 한다(`docs/team-lead.md` "역할 에이전트")
 
