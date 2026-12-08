@@ -381,14 +381,23 @@ R="$(cd "$MAIN" && ATHENA_UPDATE_WAIT_MS=1500 node scripts/athena.mjs update --f
 check "본체 밖 폴더의 scripts/ship.sh 는 세지 않음 → 올림 · B 는 C3G" '[ "$(echo "$R" | field bodies.globex.status)" = updated ] && [ "$(git -C "$BODY_B" rev-parse HEAD)" = "$C3G" ]' "$R"
 kill "$FS" 2>/dev/null; wait "$FS" 2>/dev/null
 # 공백이 든 상대 경로 — bash "../my body/scripts/commit.sh"(본체로 가는 링크 이름에 공백 · 자동 리뷰 2차). 끝날 때까지 기다린 뒤 올린다
+#   시계에 기대지 않는다 — 가짜 커밋은 저절로 끝나지 않고(600초), update 가 globex 팩 잠금을 쥐고 기다리는 것을 본 뒤에 시험이 끈다.
+#   (2026-12-08 — 8초 뒤 저절로 끝나게 두었더니 전체 검증 동시 부하에서 update 앞부분이 8초를 넘겨, 첫 update 가 busy 대신 올려 버려 두 시험이 같이 실패)
 C3G2="$(newcommit "test: 업데이트 3g2")"
 ln -s "$BODY_B" "$WORK/my body"
-FS="$(fake_script "$WORK/elsewhere" 8 "../my body/scripts/commit.sh")"; wait_args "$FS" "../my body/scripts/commit.sh"
-START=$(date +%s)
+FS="$(fake_script "$WORK/elsewhere" 600 "../my body/scripts/commit.sh")"; wait_args "$FS" "../my body/scripts/commit.sh"
 R="$(cd "$MAIN" && ATHENA_UPDATE_WAIT_MS=1500 node scripts/athena.mjs update --from "$(bundle)" --json --contract 4 2>/dev/null | tail -1)"
 check "공백 든 상대 경로의 commit.sh 도 찾음 → 상한(1.5초) 안 끝나면 skipped(busy · commit) · B 그대로" '[ "$(echo "$R" | field bodies.globex.reason)" = busy ] && echo "$R" | grep -q "commit.sh 실행 중" && [ "$(git -C "$BODY_B" rev-parse HEAD)" = "$C3G" ]' "$R"
-R="$(cd "$MAIN" && ATHENA_UPDATE_WAIT_MS=15000 node scripts/athena.mjs update --from "$(bundle)" --json --contract 4 2>/dev/null | tail -1)"
-check "그 실행이 끝날 때까지 기다린 뒤 올림 · B 는 C3G2" '[ "$(echo "$R" | field bodies.globex.status)" = updated ] && [ "$(git -C "$BODY_B" rev-parse HEAD)" = "$C3G2" ] && ! kill -0 "$FS" 2>/dev/null && [ $(( $(date +%s) - START )) -ge 2 ]' "$R"
+# 상한은 넉넉히(부하에서도 안 넘게) — update 가 globex 팩 잠금(moveBody 가 기다리기 전에 쥔다)을 쥔 채 아직 안 올렸을 때 커밋을 끝낸다
+(cd "$MAIN" && ATHENA_UPDATE_WAIT_MS=300000 node scripts/athena.mjs update --from "$(bundle)" --json --contract 4 2>/dev/null | tail -1) > "$WORK/update-wait.json" & UW=$!
+WAITED=no
+for _ in $(seq 1 1200); do
+  if grep -qs '^update ' "$ATHENA_DATA_DIR/locks/globex.lock/what" && kill -0 "$UW" 2>/dev/null && [ "$(git -C "$BODY_B" rev-parse HEAD)" = "$C3G" ]; then WAITED=yes; break; fi
+  kill -0 "$UW" 2>/dev/null || break; sleep 0.1
+done
+sleep 1.2   # 기다리는 고리가 한 번 이상 다시 본 뒤에(1초마다) — 끊어도 판정은 WAITED 와 아래 결과로 한다
+kill "$FS" 2>/dev/null; wait "$UW" 2>/dev/null; R="$(cat "$WORK/update-wait.json")"
+check "그 실행이 끝날 때까지 기다린 뒤 올림 · B 는 C3G2" '[ "$WAITED" = yes ] && [ "$(echo "$R" | field bodies.globex.status)" = updated ] && [ "$(git -C "$BODY_B" rev-parse HEAD)" = "$C3G2" ] && ! kill -0 "$FS" 2>/dev/null' "기다림 확인: $WAITED · $R"
 wait "$FS" 2>/dev/null; rm -f "$WORK/my body"
 C3H="$(newcommit "test: 업데이트 3h")"
 mkdir -p "$ATHENA_HEAVY_LOCK"; sleep 60 & H=$!; echo "$H" > "$ATHENA_HEAVY_LOCK/pid"; echo "$BODY_B" > "$ATHENA_HEAVY_LOCK/root"; wait_args "$H" "sleep 60"
