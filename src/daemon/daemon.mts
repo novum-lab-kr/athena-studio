@@ -408,6 +408,14 @@ export class Daemon {
         return { workspace: this.flatWorkspace(this.workspaceIn(scope, args.workspace)) }
       case 'workspace create':
         return this.createWorkspace(scope, args)
+      // 작업 공간 이름 바꾸기 — 코어가 역할 에이전트의 임시 칸(new-item)을 아이템 이름으로 바꿀 때. 빈 이름은 받지 않는다(작업 공간 이름은 늘 있다)
+      case 'workspace rename': {
+        const label = typeof args.label === 'string' ? args.label.trim() : ''
+        if (!label) throw failure('usage', 'workspace rename <w> <이름> — 이름이 비었다')
+        this.workspaceIn(scope, args.workspace).label = label
+        this.broadcastState()
+        return undefined
+      }
       case 'tab list':
         return { tabs: this.tabs.filter((tab) => (!args.workspace || tab.workspaceId === args.workspace) && this.sees(scope, this.workspaceBody(tab.workspaceId))).map(flatTab) }
       case 'tab get':

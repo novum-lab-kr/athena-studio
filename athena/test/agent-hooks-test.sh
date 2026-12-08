@@ -70,6 +70,12 @@ json.dump({"repos": [{"name": "app", "agents": ["fe"], "permissionsAllow": [rule
 for mode in ("inline", "context"):
     check(f"permissionsAllow 있음 — {mode} 담당 에이전트에 allow", settings(mode, "fe").get("permissions") == {"allow": [rule]}, settings(mode, "fe").get("permissions"))
     check(f"permissionsAllow 있음 — {mode} reviewer 에는 없음", "permissions" not in settings(mode, "reviewer"))
+# 역할 에이전트(팩 roles)만 — 아이템 맥락 문서를 쓰면 임시 칸 이름을 바꾸는 훅(PostToolUse · item-workspace.py)
+pathlib.Path(f"{body}/.claude/agents/pm.md").write_text("---\nname: pm\ndescription: x\n---\nbody\n")
+json.dump({"repos": [{"name": "app", "agents": ["fe"]}], "roles": ["pm"]}, open(f"{body}/testpack/pack.json", "w"))
+for mode in ("inline", "context"):
+    check(f"역할 pm — {mode} 에 item-workspace 훅", "item-workspace.py" in commands(settings(mode, "pm")["hooks"].get("PostToolUse", [])), settings(mode, "pm")["hooks"].get("PostToolUse"))
+    check(f"레포 에이전트 fe — {mode} 에 item-workspace 훅 없음", "item-workspace.py" not in commands(settings(mode, "fe")["hooks"].get("PostToolUse", [])))
 # Codex는 exec_command도 Bash · tool_input.command로 전달한다(공식 Hooks 문서).
 # 실제 설정의 명령을 공백 든 경로·하위 폴더에서 실행해 git 루트 경로 해석도 확인한다.
 codex_body = pathlib.Path(tmp) / "codex body"

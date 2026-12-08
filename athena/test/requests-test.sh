@@ -385,6 +385,80 @@ check "에이전트 세션에서는 lead 설정이 건너뛴다(두 설정이 �
 ATHENA_AGENT=athena-studio-fe python3 scripts/hooks/ask-to-request.py <<< '{"tool_input":{"questions":[]}}' > "$WORK/ask-empty.out"
 check "질문이 없으면 건드리지 않는다" '[ ! -s "$WORK/ask-empty.out" ]'
 
+section "역할 에이전트 고르기 질문 → 결정 콘솔 한 장(ask-to-request.py · agent-done-notify.py)"
+PACK_JSON="$(python3 -c 'import sys; sys.path.insert(0, "scripts/lib"); from athena_config import load; print(load(".")["packDir"])')/pack.json"
+cp "$PACK_JSON" "$WORK/pack.json.bak"
+python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); p["roles"]=["pm"]; json.dump(p, open(sys.argv[1], "w"), ensure_ascii=False)' "$PACK_JSON"
+printf '# 역할 일\n\n## Checkpoint\n- Status: in_progress\n' > plans/task/20261021-role.md
+printf '{"plan":"plans/task/20261021-role.md"}\n' > .pack-data/state/pane-sessions/pr1.json
+# 현황판 띄우기는 가짜로 — 인자만 적는다(시험이 서버를 남기지 않게)
+mv scripts/board.sh scripts/board.sh.real; printf '#!/bin/sh\necho "$@" >> "%s"\n' "$WORK/board-open.log" > scripts/board.sh; chmod +x scripts/board.sh
+role_ask() { # $1=에이전트 — 부른 pane 은 pr1
+  python3 - "$1" <<'PYROLE'
+import sys, io, os, importlib.util
+os.environ['ATHENA_AGENT'] = sys.argv[1]
+sys.argv = ['ask-to-request.py']
+spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/ask-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.caller_pane = lambda: 'pr1'
+sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
+m.main()
+PYROLE
+}
+BEFORE_ROLE="$(ls "$DIR" | wc -l)"
+role_ask pm > "$WORK/ask-role.out"
+check "역할 에이전트 — 질문 2개가 요청 하나(결정 콘솔)로 · 도구는 막는다" '[ "$(( $(ls "$DIR" | wc -l) - BEFORE_ROLE ))" = 1 ] && grep -q "결정 콘솔 한 장" "$WORK/ask-role.out" && grep -q "\"permissionDecision\": \"deny\"" "$WORK/ask-role.out"' "$(cat "$WORK/ask-role.out")"
+RQ="$(python3 -c 'import json,sys,re; print(re.findall(r"r-\d{8}-\d{6}-\w{4}", json.load(open(sys.argv[1]))["hookSpecificOutput"]["permissionDecisionReason"])[0])' "$WORK/ask-role.out")"
+check "요청은 그 계획서의 결정 요청(plan:<계획서> · pane pr1 · decision · open)" 'A request show "$RQ" | python3 -c "import json,sys; r=json.load(sys.stdin)[\"request\"]; sys.exit(0 if r[\"kind\"]==\"decision\" and r[\"state\"]==\"open\" and r[\"dedupeKey\"]==\"plan:plans/task/20261021-role.md\" and r[\"pane\"]==\"pr1\" else 1)"' "$(A request show "$RQ")"
+role_plan() { python3 -c 'import json,sys,re; h=open("plans/task/20261021-role.html").read(); print(json.dumps(json.loads(re.search(r"<script id=\"plan-data\">\nconst PLAN = ([\s\S]*?)\n</script>", h[h.find("-->")+3:]).group(1)), ensure_ascii=False))'; }
+check "콘솔 html — 결정 2개(질문 · 머리말 · 여러 개 고르기 · 추천 · 미리보기 · 직접 입력) · 요약 · 보낼 pane pr1" 'role_plan | python3 -c "import json,sys; p=json.load(sys.stdin); d=p[\"decisions\"]; o=d[0][\"options\"]; sys.exit(0 if [x[\"id\"] for x in d]==[\"r1\",\"r2\"] and d[0][\"title\"]==\"어느 방식으로 할까요?\" and d[0][\"desc\"]==\"방식\" and d[0][\"type\"]==\"multi\" and d[1][\"type\"]==\"single\" and o[0][\"label\"]==\"A 안\" and o[0].get(\"recommended\") and \"diff A\" in o[0][\"desc\"] and o[-1].get(\"custom\") and \"[이대로 진행]\" in p[\"summary\"] and p[\"leadPane\"]==\"pr1\" else 1)"' "$(role_plan)"
+check "현황판으로 그 콘솔을 연다(board.sh open <계획서>)" 'for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$WORK/board-open.log" ] && break; sleep 0.2; done; grep -q "^open plans/task/20261021-role.md$" "$WORK/board-open.log"' "$(cat "$WORK/board-open.log" 2>/dev/null)"
+BEFORE_ROLE="$(ls "$DIR" | wc -l)"
+role_ask pm > "$WORK/ask-role2.out"
+check "또 물으면 같은 콘솔에 덧붙는다(요청 그대로 하나 · 결정 r3 · r4)" '[ "$(ls "$DIR" | wc -l)" = "$BEFORE_ROLE" ] && grep -q "$RQ" "$WORK/ask-role2.out" && [ "$(role_plan | python3 -c "import json,sys; print(\",\".join(x[\"id\"] for x in json.load(sys.stdin)[\"decisions\"]))")" = r1,r2,r3,r4 ]' "$(cat "$WORK/ask-role2.out")"
+# 콘솔 [이대로 진행] 의 지시(docs/plan-template.html buildPrompt 모양) — 현황판 consoleAnswer 처럼 답을 적고 요청 번호를 앞에 붙여 pane 에 넣는다
+CONSOLE_TEXT="$(printf '[작업계획서 결정사항 확정] 역할 일\n\n아래 결정사항으로 plans/task/20261021-role.md 계획서를 확정하고 진행해주세요.\n\n1. 어느 방식으로 할까요?: A 안, B 안\n2. 브랜치는?: dev\n3. 어느 방식으로 할까요?: 내가 적은 길\n4. 브랜치는?: (미결정)\n\n추가 메모: (없음)')"
+A request answer "$RQ" --by board --choice '결정 콘솔' --text "$CONSOLE_TEXT" > /dev/null
+role_prompt() { # $1=에이전트 $2=pane — 입력 훅의 받음 처리만 부른다 · 현황판 sendToPane 처럼 줄바꿈을 공백으로 합친 한 줄로 넣는다(server.mjs)
+  CONSOLE_PROMPT="[요청 $RQ] $CONSOLE_TEXT" python3 - "$1" "$2" <<'PYPROMPT'
+import sys, os, re, pathlib, importlib.util
+os.environ['ATHENA_AGENT'] = sys.argv[1]
+spec = importlib.util.spec_from_file_location('notify', 'scripts/hooks/agent-done-notify.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.ack_answers(re.sub(r'\s*\n\s*', ' ', os.environ['CONSOLE_PROMPT']).strip(), sys.argv[2], pathlib.Path('.pack-data/state'))
+PYPROMPT
+}
+role_prompt athena-studio-fe pr1
+check "레포 담당 에이전트의 결정 답은 그대로 둔다(확정 · 받음 안 함 — pr-auto 머지 문)" '[ "$(A request show "$RQ" | field request.state)" = answered ] && [ -z "$(role_plan | python3 -c "import json,sys; print(json.load(sys.stdin)[\"decisions\"][0].get(\"decided\") or \"\")")" ]'
+role_prompt pm pother
+check "다른 pane 의 답이면 건드리지 않는다" '[ "$(A request show "$RQ" | field request.state)" = answered ]'
+role_prompt pm pr1
+check "역할 에이전트 — 답이 들어오면 콘솔에 확정 기록(여러 개 · 직접 입력 그대로 · 미결정은 빈 칸)" 'role_plan | python3 -c "import json,sys; d=json.load(sys.stdin)[\"decisions\"]; sys.exit(0 if [x.get(\"decided\") for x in d]==[\"A 안, B 안\",\"dev\",\"내가 적은 길\",None] else 1)"' "$(role_plan)"
+check "안 정한 결정이 남으면 같은 요청이 그 결정만 담아 다시 열린다(open)" '[ "$(A request show "$RQ" | field request.state)" = open ] && [ "$(A request show "$RQ" | field request.body)" = "- 브랜치는? — 브랜치" ]' "$(A request show "$RQ")"
+CONSOLE_TEXT="$(printf '[작업계획서 결정사항 확정] 역할 일\n\n1. 어느 방식으로 할까요?: B 안\n2. 브랜치는?: main\n3. 어느 방식으로 할까요?: 다른 길\n4. 브랜치는?: main')"
+A request answer "$RQ" --by board --choice '결정 콘솔' --text "$CONSOLE_TEXT" > /dev/null
+role_prompt pm pr1
+check "다 정해지면 요청이 delivered 로 닫힌다 · 이미 확정한 결정은 바꾸지 않는다" '[ "$(A request show "$RQ" | field request.state)" = delivered ] && role_plan | python3 -c "import json,sys; d=json.load(sys.stdin)[\"decisions\"]; sys.exit(0 if [x.get(\"decided\") for x in d]==[\"A 안, B 안\",\"dev\",\"내가 적은 길\",\"main\"] else 1)"' "$(A request show "$RQ"; role_plan)"
+# 다른 작업(아테나 pr9)의 안 정한 결정이 있는 계획서면 합치지 않는다 — 합치면 그 결정까지 훅이 대신 확정한다(보안 검토 2026-12-08)
+printf '{"decisions":[{"id":"r1","title":"머지할까요?","type":"single","options":[{"label":"예"}]}]}' > "$WORK/other-dec.json"
+node scripts/plan-html.mjs plans/task/20261021-role.md --add "$WORK/other-dec.json" --pane pr9 > /dev/null
+BEFORE_ROLE="$(ls "$DIR" | wc -l)"
+role_ask pm > "$WORK/ask-role3.out"
+check "다른 pane 의 안 정한 결정이 있으면 콘솔에 합치지 않고 질문마다 요청" '! grep -q "결정 콘솔 한 장" "$WORK/ask-role3.out" && [ "$(( $(ls "$DIR" | wc -l) - BEFORE_ROLE ))" = 2 ] && [ "$(role_plan | python3 -c "import json,sys; print(sum(1 for x in json.load(sys.stdin)[\"decisions\"] if x.get(\"decided\") is None))")" = 1 ]' "$(cat "$WORK/ask-role3.out"; role_plan)"
+for WID in $(A request list | python3 -c "import json,sys; print(' '.join(r['id'] for r in json.load(sys.stdin)['requests'] if r['pane'] in ('pr1','pr9') and r['state'] in ('open','answered')))"); do A request cancel "$WID" > /dev/null; done
+rm -f .pack-data/state/pane-sessions/pr2.json
+BEFORE_ROLE="$(ls "$DIR" | wc -l)"
+python3 - <<'PYNOPLAN' > "$WORK/ask-role-noplan.out"
+import sys, io, os, importlib.util
+os.environ['ATHENA_AGENT'] = 'pm'; os.environ.pop('ATHENA_PLAN', None)
+spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/ask-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.caller_pane = lambda: 'pr2'
+sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
+m.main()
+PYNOPLAN
+check "계획서가 묶이지 않은 역할 pane 은 질문마다 요청(지금 그대로)" '[ "$(( $(ls "$DIR" | wc -l) - BEFORE_ROLE ))" = 2 ] && ! grep -q "결정 콘솔" "$WORK/ask-role-noplan.out"' "$(cat "$WORK/ask-role-noplan.out")"
+for WID in $(A request list | python3 -c "import json,sys; print(' '.join(r['id'] for r in json.load(sys.stdin)['requests'] if r['pane']=='pr2'))"); do A request cancel "$WID" > /dev/null; done
+mv scripts/board.sh.real scripts/board.sh
+cp "$WORK/pack.json.bak" "$PACK_JSON"
+
 section "Codex 질문(request_user_input) — Claude와 같은 요청·답 경로"
 CODEX_ASK_EVENT='{"hook_event_name":"PreToolUse","tool_name":"request_user_input","tool_input":{"questions":[{"id":"choice","header":"선택","question":"Codex 질문 시험","options":[{"label":"Alpha (Recommended)","description":"첫 번째"},{"label":"Beta","description":"두 번째"}]}]}}'
 ATHENA_AGENT=athena-studio-fe ATHENA_PLAN=plans/task/20261021-x.md python3 scripts/hooks/ask-to-request.py <<< "$CODEX_ASK_EVENT" > "$WORK/ask-codex.out"

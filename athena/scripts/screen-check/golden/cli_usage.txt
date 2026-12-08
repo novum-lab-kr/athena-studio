@@ -19,7 +19,7 @@ $ scripts/screen
   pane wait-start <pane> [--timeout MS]        방금 띄운 에이전트 pane 이 첫 차례를 시작했는지 기다려 started · idle · 선택 창 한 줄
   pane send-keys <pane> <키>… (Enter · C-c) · pane rename <pane> <이름> · pane close <pane>
   tab list [--workspace W] · tab get <tab> · tab rename <tab> <이름> · tab close <tab>
-  workspace list · workspace get <w> · workspace create --label L --cwd D [--focus|--no-focus]
+  workspace list · workspace get <w> · workspace create --label L --cwd D [--focus|--no-focus] · workspace rename <w> <이름>
   open-url <주소>                              studio 면 그 본체 창의 옆 브라우저(localhost) · 못 하면(none · 옛 데몬) 기본 브라우저(open)
   공통: --format json(기본) | id(첫 대상의 id 한 줄) | ids(한 줄에 하나)
   백엔드: ATHENA_SCREEN=studio|none → pane 안 표시(ATHENA_STUDIO=1 → studio)

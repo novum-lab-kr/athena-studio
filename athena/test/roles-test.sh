@@ -93,7 +93,7 @@ check('roles backfill 미리보기 — 아무것도 안 씀 · 더할 곳(pack.j
   const before = snapshot()
   const preview = run()
   assert.equal(snapshot(), before)
-  assert.match(preview, /미리보기 — 더할 곳 6개/)
+  assert.match(preview, /미리보기 — 더하거나 고칠 곳 6개/)
   assert.match(preview, /\+ \(예정\) pack\.json — roles: pm, strategy, growth, legal/)
   assert.match(preview, /= 그대로 agents\/pm\.md/)
   assert.match(preview, /\+ \(예정\) ROUTING\.md — ROUTING 역할 절/)
@@ -114,8 +114,22 @@ check('roles backfill --yes — 쓰고 링크 · 있던 것(레포 · 서버 · 
 })
 check('roles backfill 두 번 — 아무것도 안 바뀜 · 더할 곳 0개', () => {
   const before = snapshot()
-  assert.match(run('--yes'), /더할 곳 0개 \(모두 이미 있다\)/)
+  assert.match(run('--yes'), /더하거나 고칠 곳 0개 \(모두 이미 있다\)/)
   assert.equal(snapshot(), before)
+})
+const { ROLE_LINE_UPDATES } = await import(join(root, 'scripts/lib/init.mjs'))
+check('roles backfill — 옛 질문 줄(한 번에 하나씩)만 새 줄(모아서 한 번에 · 결정 콘솔)로 · 손으로 쓴 줄은 그대로 · 두 번 돌려도 같다', () => {
+  const old = `# 손으로 쓴 legal\n${ROLE_LINE_UPDATES[0][0]}\n- ${ROLE_LINE_UPDATES[1][0]}\n`
+  writeFileSync(join(pack, 'agents/legal.md'), old)
+  assert.match(run(), /~ \(예정\) agents\/legal\.md — 역할 프로필 legal — 질문 줄을/)
+  assert.equal(readFileSync(join(pack, 'agents/legal.md'), 'utf8'), old)
+  run('--yes')
+  assert.equal(readFileSync(join(pack, 'agents/legal.md'), 'utf8'), `# 손으로 쓴 legal\n${ROLE_LINE_UPDATES[0][1]}\n- ${ROLE_LINE_UPDATES[1][0]}\n`)
+  assert.match(run(), /= 그대로 agents\/legal\.md/)
+  for (const [, line] of ROLE_LINE_UPDATES) {
+    const templates = ['role-common.md', 'role-pm.md'].map((name) => readFileSync(join(root, 'docs/templates/pack', name), 'utf8')).join('\n')
+    assert.ok(templates.split('\n').includes(line), `템플릿에 새 줄이 있어야 한다: ${line}`)
+  }
 })
 check('roles backfill — pack.json roles 를 사용자가 줄였으면 그 목록만', () => {
   const json = JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8'))

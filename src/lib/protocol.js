@@ -20,6 +20,8 @@
 // 올리면 이 기능을 받으려는 모든 사용자가 pane 을 닫아야 한다(옛 데몬은 안내만 하고 그대로 쓴다)
 // 6 — 'pane move'(앱에서 pane 머리줄을 끌어 옮기기). DAEMON_CODE 도 같이 올려서 코드 판이 있는 데몬은 pane 을 끄지 않고 바꿔 끼운다
 // 7 — pane 의 foreground_status · background_shells(쉬는 표시와 뒤 셸 분리, agent_status 는 유지)
+// 'workspace rename'(CLI 가 부르는 동작 · 2026-12-08)은 번호를 올리지 않았다 — 앱은 부르지 않고 코어 화면 계층만 부른다.
+// 옛 데몬은 '모르는 동작'(usage)으로 답해 코어가 칸 이름만 그대로 두고 넘어간다. 올리면 모든 사용자의 pane 이 한 번 닫힌다 — 대신 DAEMON_CODE 20 으로 바꿔 끼운다
 const PROTOCOL = 7
 
 // 데몬 코드 판 — 데몬 동작(src/daemon · 데몬이 쓰는 src/lib)을 고치면 올린다. 앱 버전 · PROTOCOL 과 별개
@@ -40,7 +42,8 @@ const PROTOCOL = 7
 // 17 — scrollback 되돌림 5000줄(16 의 10000 은 Claude Code 전체 화면 모드에서 쓸모가 없었다 · 이미 16 인 데몬도 5000 으로 교체)
 // 18 — 다시 붙을 때 스냅숏에 OSC 8 링크를 싣는다(src/daemon/pane.mts serializeWithLinks — 폰 · 맥 화면에서 링크가 죽던 것)
 // 19 — 앱이 그리지 않는 숨은 탭도 분할 · 종료 때 트리대로 크기를 맞추고 탭 크기를 같은 본체 탭에 같이 둔다(숨은 탭에 덧붙인 pane 이 폭 2칸으로 잘리던 것)
-const DAEMON_CODE = 19
+// 20 — 'workspace rename'(역할 에이전트의 임시 칸을 아이템 이름으로 · PROTOCOL 은 그대로)
+const DAEMON_CODE = 20
 
 const ERROR_CODES = ['usage', 'not_found', 'timeout', 'unavailable', 'internal']
 
@@ -132,12 +135,12 @@ const USAGE = `athena-studio-cli — Athena Studio 데몬 (아테나 화면 계�
   pane read <id> [--lines N] [--source visible|recent]
   pane wait-output <id> (--match T | --regex R) [--lines N] [--timeout MS]
   pane is-shell <id> · pane close <id>
-  workspace list · workspace get <w> · workspace create --label L --cwd D [--focus|--no-focus]
+  workspace list · workspace get <w> · workspace create --label L --cwd D [--focus|--no-focus] · workspace rename <w> <이름>
   tab list [--workspace W] · tab get <t> · tab rename <t> <이름> · tab close <t>
   open-url <주소>  부른 pane(·ATHENA_STUDIO_BODY)의 본체에 붙은 앱 창이 연다(localhost 는 옆 브라우저) → {ok, target}`
 
 // 뒤를 손대지 않고 그대로 넘기는 동작 — 낱말이 - 로 시작해도(screen.py raw_ops 와 같다)
-const RAW_OPS = ['pane run', 'pane send-text', 'pane send-keys', 'pane rename', 'tab rename']
+const RAW_OPS = ['pane run', 'pane send-text', 'pane send-keys', 'pane rename', 'tab rename', 'workspace rename']
 const VALUE_FLAGS = ['--target', '--direction', '--ratio', '--cwd', '--env', '--lines', '--source', '--match', '--regex', '--timeout', '--label', '--workspace']
 const BOOL_FLAGS = ['--focus', '--no-focus']
 
@@ -220,12 +223,13 @@ function parseCli(argv) {
   if (RAW_OPS.includes(op)) {
     if (rest.length < 2) throw new UsageError(op === 'pane send-keys' ? 'pane 과 키 가 없다' : 'pane 과 글 가 없다')
     // send-text · rename 은 글 하나(공백이 있으면 부르는 쪽이 따옴표로 묶는다) · run · send-keys 는 여러 낱말
-    if (['pane send-text', 'pane rename', 'tab rename'].includes(op) && rest.length > 2) throw new UsageError(`남는 인자: ${rest.slice(2).join(' ')}`)
+    if (['pane send-text', 'pane rename', 'tab rename', 'workspace rename'].includes(op) && rest.length > 2) throw new UsageError(`남는 인자: ${rest.slice(2).join(' ')}`)
     const [pane, ...words] = rest
     if (op === 'pane run') return { op, args: { pane, text: words.join(' ') } }
     if (op === 'pane send-text') return { op, args: { pane, text: words[0] } }
     if (op === 'pane send-keys') return { op, args: { pane, keys: words } }
     if (op === 'tab rename') return { op, args: { tab: pane, label: words[0] } }
+    if (op === 'workspace rename') return { op, args: { workspace: pane, label: words[0] } }
     return { op, args: { pane, label: words[0] } }
   }
 

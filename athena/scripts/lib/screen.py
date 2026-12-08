@@ -87,7 +87,7 @@ class Backend:
         return None
 
     pane_current = list_panes = get_pane = is_shell = read = wait_output = _no
-    list_tabs = get_tab = rename_tab = close_tab = list_workspaces = get_workspace = create_workspace = _no
+    list_tabs = get_tab = rename_tab = close_tab = list_workspaces = get_workspace = create_workspace = rename_workspace = _no
     split = run = send_text = send_keys = rename = close = _no
 
 
@@ -260,6 +260,10 @@ class StudioBackend(Backend):
     def get_workspace(self, workspace):
         return self._call(['workspace', 'get', workspace])['workspace']
 
+    def rename_workspace(self, workspace, label):
+        # 옛 데몬(DAEMON_CODE 20 전)은 모르는 동작(usage)으로 실패한다 — 부르는 쪽이 실패를 견딘다
+        self._call(['workspace', 'rename', workspace, label], parse=False)
+
     def create_workspace(self, label, cwd, focus=None):
         # 데몬은 빈 셸 탭 하나와 함께 만든다(root_pane) — 계약은 workspace 만 돌려준다
         args = ['workspace', 'create', '--label', label, '--cwd', cwd]
@@ -418,7 +422,7 @@ USAGE = """사용: scripts/screen <동작> …   (결과는 납작한 JSON · �
   pane wait-start <pane> [--timeout MS]        방금 띄운 에이전트 pane 이 첫 차례를 시작했는지 기다려 started · idle · 선택 창 한 줄
   pane send-keys <pane> <키>… (Enter · C-c) · pane rename <pane> <이름> · pane close <pane>
   tab list [--workspace W] · tab get <tab> · tab rename <tab> <이름> · tab close <tab>
-  workspace list · workspace get <w> · workspace create --label L --cwd D [--focus|--no-focus]
+  workspace list · workspace get <w> · workspace create --label L --cwd D [--focus|--no-focus] · workspace rename <w> <이름>
   open-url <주소>                              studio 면 그 본체 창의 옆 브라우저(localhost) · 못 하면(none · 옛 데몬) 기본 브라우저(open)
   공통: --format json(기본) | id(첫 대상의 id 한 줄) | ids(한 줄에 하나)
   백엔드: ATHENA_SCREEN=studio|none → pane 안 표시(ATHENA_STUDIO=1 → studio)
@@ -629,6 +633,10 @@ def _dispatch(screen, words, flags, positional, raw_rest):
         return {'workspaces': screen.list_workspaces()}, 0
     if op == 'workspace get':
         return {'workspace': screen.get_workspace(_need(positional, 1, 'workspace')[0])}, 0
+    if op == 'workspace rename':
+        _need(raw_rest, 2, 'workspace 와 이름')
+        screen.rename_workspace(raw_rest[0], raw_rest[1])
+        return None, 0
     if op == 'workspace create':
         if '--label' not in flags or '--cwd' not in flags:
             raise ScreenError('usage', 'workspace create --label L --cwd D')
@@ -675,7 +683,7 @@ def main(argv):
     # 동작 이름(한두 단어) — pane run · send-text · rename 뒤는 손대지 않고 그대로 넘긴다(단어가 - 로 시작해도)
     count = 1 if argv[0] in ('self', 'inside', 'name', 'capabilities', 'open-url') else 2
     words, rest = argv[:count], argv[count:]
-    raw_ops = ('pane run', 'pane send-text', 'pane send-keys', 'pane rename', 'tab rename')
+    raw_ops = ('pane run', 'pane send-text', 'pane send-keys', 'pane rename', 'tab rename', 'workspace rename')
     fmt = 'json'
     try:
         if ' '.join(words) in raw_ops:

@@ -1423,7 +1423,8 @@ const sendToPane = async (paneId, text) => {
   const target = panes.find((pane) => pane.id === paneId && pane.role !== 'other') ?? (paneId === 'hermes' || paneId.startsWith('hermes:') ? panes.find((pane) => pane.role === 'hermes') : null)
   if (!target) return say('srv.err.noPane')
   const oneLine = text.replace(/\s*\n\s*/g, ' ').trim()
-  if (!oneLine || oneLine.length > 2000) return say('srv.err.badPrompt')
+  // 결정 콘솔 답은 질문 전문 · 지난 확정분이 쌓여 길다(역할 에이전트 콘솔 — 2026-12-08 리뷰) — 2000 이면 못 보냈다
+  if (!oneLine || oneLine.length > 8000) return say('srv.err.badPrompt')
   // 질문 · 고르기 창이 떠 있으면 바로 넣지 않고 닫힌 뒤에(GitHub #100 — pane-delivery.mjs)
   const result = await delivery.submit(target.id, oneLine)
   if (result === 'sent') return null

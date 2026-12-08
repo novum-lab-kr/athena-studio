@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""역할 에이전트의 임시 칸(new-item)을 아이템 이름으로 바꾸는 훅 (PostToolUse · Write · Edit — 역할 에이전트에만 건다 · scripts/lib/agent_hooks.py).
+
+왜: delegate.sh 는 아이템 이름을 모를 때 역할 pane 을 임시 작업 공간 new-item 에 띄운다. 아이템 이름은 역할이 맥락 문서
+  docs/knowledge/items/<아이템>/context.md 를 쓸 때 정해진다(role-common.md) — 그때 왼쪽 칸 이름도 그 이름으로 바꾼다(2026-12-08 사용자 요청).
+무엇을: 쓴 파일이 그 맥락 문서이고, 부른 pane 의 작업 공간 이름이 new-item 일 때만 작업 공간 · 그 안의 new-item 탭 이름을 아이템 이름으로.
+  - 이미 그 이름의 칸이 있으면(같은 아이템 칸 · 같은 이름 레포 칸) 바꾸지 않는다 — 데몬은 pane 을 다른 작업 공간으로 옮기지 못해 같은 이름 칸이 둘 생긴다
+  - 옛 데몬(DAEMON_CODE 20 전)은 workspace rename 을 몰라 실패한다 — 칸 이름만 그대로 두고 넘어간다(흔적은 events.jsonl item-workspace-skipped)
+pane 이름표도: 사이드바는 '🤖 <에이전트> · <브랜치>' 를 [왼쪽 브랜치 · 오른쪽 역할] 로 나눈다(앱 src/lib/space-names.mts).
+  역할 pane 은 브랜치가 없어 왼쪽에 논의 주제를 둔다 — '🤖 <역할> · <주제>'(주제 = 계획서 제목 · /call 의 빈 제목이면 아이템 이름 · 2026-12-08 사용자 요청).
+  delegate.sh 가 띄울 때 `--title` 로 만들고, 계획서 제목이 채워지거나 칸 이름이 바뀌면(이 훅) 다시 만든다.
+항상 exit 0 · 아무것도 출력하지 않는다(에이전트 일을 막지 않는다).
+"""
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
+import screen  # noqa: E402 — 화면 계층 — pane · 작업 공간을 다루는 곳은 scripts/lib/screen.py 하나
+
+TEMP_LABEL = 'new-item'  # delegate.sh 의 임시 이름과 같다
+CONTEXT = re.compile(r'(?:^|/)docs/knowledge/items/([a-z0-9][a-z0-9-]*)/context\.md$')
+TOPIC_MAX = 24  # 사이드바 한 줄 — 넘치면 … (전체는 계획서에)
+
+
+def topic_of(agent: str, plan: str, item: str) -> str:
+    """역할 pane 왼쪽 글 — 계획서 '# 제목'. /call 의 빈 제목('<에이전트> 작업 (pane 에서 지시)')이거나 없으면 아이템 이름"""
+    title = ''
+    try:
+        first = pathlib.Path(plan).read_text(encoding='utf-8').split('\n', 1)[0] if plan else ''
+        title = first[2:].strip() if first.startswith('# ') else ''
+    except OSError:
+        pass
+    if not title or title == f'{agent} 작업 (pane 에서 지시)':
+        title = item
+    title = ' '.join(title.replace('/', '-').split())  # '/' 앞은 앱이 브랜치 접두어로 보고 뗀다
+    return title if len(title) <= TOPIC_MAX else title[:TOPIC_MAX - 1].rstrip() + '…'
+
+
+def pane_title(agent: str, plan: str, item: str) -> str:
+    topic = topic_of(agent, plan, item)
+    return f'🤖 {agent} · {topic}' if topic else f'🤖 {agent}'
+
+
+def note(reason: str) -> None:
+    """바꾸지 못한 이유 한 줄 — 사건 기록(scripts/lib/events.mjs). 기록 실패는 무시"""
+    try:
+        subprocess.run(['node', str(ATHENA_DIR / 'scripts' / 'lib' / 'events.mjs'), 'item-workspace-skipped',
+                        f"agent={os.environ.get('ATHENA_AGENT') or ''}", f'reason={reason[:300]}'],
+                       capture_output=True, text=True, timeout=10)
+    except Exception:
+        pass
+
+
+def item_of(event: dict) -> str:
+    path = str((event.get('tool_input') or {}).get('file_path') or '')
+    found = CONTEXT.search(path.replace(os.sep, '/'))
+    return found.group(1) if found else ''
+
+
+def plan_path() -> str:
+    plan = os.environ.get('ATHENA_PLAN') or ''
+    return str(ATHENA_DIR / plan) if plan else ''
+
+
+def is_plan(event: dict) -> bool:
+    written, plan = str((event.get('tool_input') or {}).get('file_path') or ''), plan_path()
+    if not written or not plan:
+        return False
+    try:
+        return pathlib.Path(written).resolve() == pathlib.Path(plan).resolve()
+    except OSError:
+        return False
+
+
+def rename(item: str) -> str:
+    """new-item 칸이면 아이템 이름으로 — 지금 칸 이름을 돌려준다(이름표의 아이템 자리)"""
+    backend = screen.get_backend()
+    workspace_id = str(backend.self_info().get('workspace_id') or '')
+    if not workspace_id:
+        return ''
+    workspaces = backend.list_workspaces()
+    mine = next((space for space in workspaces if space.get('id') == workspace_id), None)
+    label = str((mine or {}).get('label') or '')
+    if not item or label != TEMP_LABEL:
+        return label  # 이미 이름이 있는 칸(아이템 · 레포)은 그대로
+    if any(space.get('label') == item for space in workspaces):
+        note(f'같은 이름 칸이 이미 있다: {item}')
+        return label
+    backend.rename_workspace(workspace_id, item)
+    for tab in backend.list_tabs(workspace_id):
+        if tab.get('label') == TEMP_LABEL:
+            backend.rename_tab(tab['id'], item)
+    return item
+
+
+def retitle(item: str) -> None:
+    """자기 pane 이름표를 '🤖 <역할> · <주제>' 로 다시"""
+    backend = screen.get_backend()
+    pane = str(backend.self_info().get('pane_id') or '')
+    agent = os.environ.get('ATHENA_AGENT') or ''
+    if pane and agent:
+        backend.rename(pane, pane_title(agent, plan_path(), item))
+
+
+def main() -> None:
+    # delegate.sh 가 띄울 때 이름표 글만 — item-workspace.py --title <역할> <계획서 경로> <아이템>
+    if sys.argv[1:2] == ['--title'] and len(sys.argv) == 5:
+        print(pane_title(*sys.argv[2:5]))
+        return
+    if not os.environ.get('ATHENA_AGENT'):
+        return
+    try:
+        event = json.load(sys.stdin)
+    except Exception:
+        return
+    item = item_of(event)
+    if item == TEMP_LABEL or (not item and not is_plan(event)):
+        return
+    try:
+        retitle(rename(item))
+    except Exception as error:  # 옛 데몬(모르는 동작) · 화면 없음 — 칸 · 이름표만 그대로
+        note(str(error))
+
+
+if __name__ == '__main__':
+    main()

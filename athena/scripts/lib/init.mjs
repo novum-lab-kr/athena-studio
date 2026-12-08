@@ -467,12 +467,22 @@ const scaffoldRoles = ({ athenaRoot, packDir, roles, made }) => {
 
 // ── 이미 쓰던 팩에 역할 에이전트 더하기(athena roles backfill) ─────────────
 // pack.json roles(없으면 넷) · 프로필 · 아이템 폴더 안내 · ROUTING 역할 절을 없을 때만 더한다. 있는 것은 그대로. write 가 아니면 쓰지 않는다
+// 이미 만든 역할 프로필의 옛 줄 → 지금 템플릿 줄(줄 전체가 같을 때만 바꾼다 — 손으로 고친 줄은 그대로).
+// 질문을 하나씩 묻던 줄 → 모아서 결정 콘솔 한 장(2026-12-08 사용자 선택 · scripts/hooks/ask-to-request.py)
+export const ROLE_LINE_UPDATES = [
+  ['3. 맥락 문서에 이미 있는 것은 다시 묻지 않는다 — 이번 판단에 필요한데 빈 칸만, **한 번에 하나씩** 묻는다(고를 것은 AskUserQuestion)',
+    '3. 맥락 문서에 이미 있는 것은 다시 묻지 않는다 — 이번 판단에 필요한데 빈 칸만 **모아서 한 번에** 묻는다(AskUserQuestion 한 번에 여러 질문 — 결정 콘솔 한 장으로 뜨고 답도 한 번에 온다)'],
+  ['2. 질문은 한 번에 하나 · 첫 답이 매끈하면 한 번 더 민다', '2. 질문은 모아서 한 번에(AskUserQuestion 한 번 — 결정 콘솔 한 장) · 첫 답이 매끈하면 한 번 더 민다'],
+]
+/** @param {string} text */
+const updateRoleLines = (text) => text.split('\n').map((line) => ROLE_LINE_UPDATES.find(([old]) => old === line)?.[1] ?? line).join('\n')
+
 /**
  * @param {{ athenaRoot: string, packDir: string, write?: boolean }} options
- * @returns {{ path: string, state: 'add' | 'kept', what: string }[]}
+ * @returns {{ path: string, state: 'add' | 'update' | 'kept', what: string }[]}
  */
 export const backfillRoles = ({ athenaRoot, packDir, write = false }) => {
-  /** @type {{ path: string, state: 'add' | 'kept', what: string }[]} */
+  /** @type {{ path: string, state: 'add' | 'update' | 'kept', what: string }[]} */
   const results = []
   const packJson = join(packDir, 'pack.json')
   const pack = readJson(packJson)
@@ -490,7 +500,14 @@ export const backfillRoles = ({ athenaRoot, packDir, write = false }) => {
     { path: join(packDir, 'knowledge', 'items', 'README.md'), what: '아이템 폴더 안내', text: () => ITEMS_README },
   ]
   for (const file of files) {
-    if (existsSync(file.path)) { results.push({ path: file.path, state: 'kept', what: file.what }); continue }
+    if (existsSync(file.path)) {
+      const before = readFileSync(file.path, 'utf8')
+      const after = updateRoleLines(before)
+      if (after === before) { results.push({ path: file.path, state: 'kept', what: file.what }); continue }
+      if (write) writeFileSync(file.path, after)
+      results.push({ path: file.path, state: 'update', what: `${file.what} — 질문 줄을 모아서 한 번에(결정 콘솔)로` })
+      continue
+    }
     if (write) writeIfMissing(file.path, file.text(), [])
     results.push({ path: file.path, state: 'add', what: file.what })
   }

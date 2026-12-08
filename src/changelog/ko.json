@@ -1,4 +1,6 @@
 {
+  "Add item workspaces for role agents — roles for the same item share one workspace": "역할 에이전트를 아이템 이름 작업 공간에 띄우기 추가 — 같은 아이템의 역할은 한 칸에",
+  "Add one decision console for role agent questions — all answers return to the pane at once": "역할 에이전트 질문을 결정 콘솔 한 장으로 추가 — 답은 그 pane 에 한 번에",
   "Fix role agents leaving answered questions unreceived — automatic receipt when the answer arrives": "역할 에이전트가 답을 받음 표시 못 하던 것 수정 — 답이 들어오면 저절로 받음",
   "Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc": "레포 없이 일하는 시니어 역할 에이전트 추가 — PM · 전략 · 성장 · 법무 · 아이템 맥락 문서",
   "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "기존 팩 판단 재료 채우기 명령 추가 — 먼저 말하기 절 · judgment.md 뼈대",
