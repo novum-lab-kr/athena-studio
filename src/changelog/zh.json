@@ -331,6 +331,7 @@
   "Improve board terminal popups — DOS-style dialog boxes inside the terminal area": "改进看板终端模式弹窗 — 在终端区域内打开的 DOS 风格对话框",
   "Add direct handoffs between role agents — a missing receiver opens in the same item workspace": "新增角色代理之间的直接交接 — 接收角色不存在时在同一条目工作区中启动",
   "Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups": "新增技术负责人角色代理(tech) — 在原型之前确认可行范围、外部 API、成本和工期",
+  "Add pre-repo screen specs for the PM role — screen list, flow and details in one Artifact link": "为 PM 角色添加建仓库前的界面设计说明 — 界面列表 · 流程图 · 详情以 Artifact 链接提供",
   "Fix false send failures for a busy agent pane — text queued during a tool run counts as delivered": "修复发往忙碌窗格的误报发送失败 — 进入队列即视为已送达",
   "Fix role handoffs landing in a finished pane — replies go to the asking pane first": "修复角色交接发到已结束窗格的问题 — 回复优先发往提问的窗格",
   "Fix long titles overlapping the send button in the decision console bar": "修复决定控制台底栏长标题与发送按钮重叠 — 两行 · 悬停显示全文",
