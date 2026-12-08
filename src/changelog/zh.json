@@ -1,4 +1,6 @@
 {
+  "Add item workspaces for role agents — roles for the same item share one workspace": "新增在条目名称工作区中打开角色代理 — 同一条目的角色共用一个工作区",
+  "Add one decision console for role agent questions — all answers return to the pane at once": "新增将角色代理问题汇总到一个决策控制台 — 答案一次性送回该 pane",
   "Fix role agents leaving answered questions unreceived — automatic receipt when the answer arrives": "修复角色代理无法将回答标记为已接收 — 回答到达时自动接收",
   "Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc": "新增无需仓库的资深角色代理 — PM · 战略 · 增长 · 法务 · 共用项目背景文档",
   "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "新增为现有包补充判断资料的命令 — 先行说明一节 · judgment.md 骨架",

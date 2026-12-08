@@ -30,6 +30,17 @@ def pre_tool_use(hermes, agent):
     return entries
 
 
+def item_workspace(hermes, agent):
+    """역할 에이전트(팩 roles)만 — 아이템 맥락 문서를 쓰면 자기 임시 칸 new-item-<무작위 6자> 를 아이템 이름으로(item-workspace.py · PostToolUse 항목 목록). 설정을 못 읽으면 없음"""
+    try:
+        roles = athena_config.load(str(hermes)).get("roles") or []
+    except (SystemExit, ValueError, OSError):
+        return []
+    if agent not in roles:
+        return []
+    return [{"matcher": "Write|Edit|MultiEdit", "hooks": [hook(hermes, "scripts/hooks/item-workspace.py")]}]
+
+
 def permission_request(hermes):
     """권한 확인 창 → [작업] 알림(permission-to-request.py) — reviewer 포함 모든 에이전트. 허용 · 거부는 하지 않고 창을 알리기만 한다"""
     return [{"hooks": [hook(hermes, "scripts/hooks/permission-to-request.py")]}]
@@ -105,6 +116,9 @@ def inline_settings(hermes, agent):
     }
     if notify_stop:
         hooks["Stop"] = notify_stop
+    item = item_workspace(hermes, agent)
+    if item:
+        hooks["PostToolUse"] = item
     settings = {"hooks": hooks}
     window = auto_compact_window(hermes, agent)
     if window:

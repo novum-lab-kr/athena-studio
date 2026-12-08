@@ -17,6 +17,7 @@
 #
 #   --engine claude|codex       # 엔진만 선택(생략하면 본체 주 도구 · 쓸 수 있는 도구)
 #   --role agent|reviewer        # 작업자·읽기 전용 리뷰 역할(기본: reviewer · security-reviewer 프로필은 reviewer, 그 밖은 agent)
+#   --item <아이템>              # 역할 에이전트(pm 등)를 띄울 아이템 작업 공간(영문 소문자 · -) — 없으면 아이템 폴더가 하나일 때 그 이름 · 아니면 임시 이름 new-item-<무작위 6자>(띄울 때마다 따로)
 # 배치 규칙 — workspace = 레포 / 그 안의 한 탭에 pane 을 나란히
 #   워크트리마다 탭을 가르지 않는다. 한 화면에서 동시 작업 상황이 다 보이는 쪽이 낫다.
 #   각 pane 은 "🤖 <에이전트> · <워크트리>" 로 이름이 붙고, 하단 상태바가
@@ -33,13 +34,14 @@ SCREEN="$ATHENA_DIR/scripts/screen"   # 화면 계층 — workspace·탭·pane �
 . "$ATHENA_DIR/scripts/lib/shell-line.sh"   # shell_line — pane run 에 넘길 셸 한 줄(띄어쓰기·한글 안전)
 
 NOTIFY_BOOTSTRAP=0
-AGENT=""; PROMPT=""; DIR="right"; DIR_GIVEN=0; WORKDIR=""; HERE=0; BESIDE=""; PLAN=""; PLAN_NEW=""; REUSE_PANE=""; NEW_BRANCH=""; MODEL_OVERRIDE=""; MODEL_GIVEN=0; ENGINE=""; ROLE=""
+AGENT=""; PROMPT=""; DIR="right"; DIR_GIVEN=0; WORKDIR=""; HERE=0; BESIDE=""; PLAN=""; PLAN_NEW=""; REUSE_PANE=""; NEW_BRANCH=""; MODEL_OVERRIDE=""; MODEL_GIVEN=0; ENGINE=""; ROLE=""; ITEM=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --plan)
       if [ "${2:-}" = new ]; then [ $# -ge 3 ] || { echo "--plan new 에 요약이 없다" >&2; exit 2; }; PLAN_NEW="$3"; shift 3; else [ $# -ge 2 ] || { echo "--plan 에 경로가 없다" >&2; exit 2; }; PLAN="$2"; shift 2; fi ;;
     --engine) [ $# -ge 2 ] || { echo "--engine 값이 없다" >&2; exit 2; }; ENGINE="$2"; shift 2 ;;
     --role) [ $# -ge 2 ] || { echo "--role 값이 없다" >&2; exit 2; }; ROLE="$2"; shift 2 ;;
+    --item) [ $# -ge 2 ] || { echo "--item 값이 없다" >&2; exit 2; }; ITEM="$2"; shift 2 ;;
     --down) DIR="down"; DIR_GIVEN=1; shift ;;
     --here) HERE=1; shift ;;
     --beside) [ $# -ge 2 ] || { echo "--beside 에 pane id 가 없다" >&2; exit 2; }; BESIDE="$2"; HERE=1; shift 2 ;;   # 그 pane 옆에 쪼갠다(pane 밖에서 부를 때)
@@ -54,6 +56,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "$ENGINE" in ''|claude|codex) ;; *) echo "--engine 은 claude · codex 만 쓴다" >&2; exit 2 ;; esac
+# 아이템 이름은 폴더 이름(docs/knowledge/items/<아이템>/)이자 작업 공간 이름 — 맥락 문서 규칙대로 영문 소문자 · 숫자 · - 만
+[ -z "$ITEM" ] || [[ "$ITEM" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "--item 은 영문 소문자 · 숫자 · - 만 쓴다: $ITEM" >&2; exit 2; }
 [ -n "$ROLE" ] || { case "$AGENT" in reviewer|security-reviewer) ROLE=reviewer ;; *) ROLE=agent ;; esac; }
 case "$ROLE" in agent|reviewer) ;; *) echo "--role 은 agent · reviewer 만 쓴다(리드 실행은 아테나 시작 경로)" >&2; exit 2 ;; esac
 [ "$AGENT" != reviewer ] || [ "$ROLE" = reviewer ] || { echo "reviewer 프로필은 reviewer 역할로만 띄운다" >&2; exit 2; }
@@ -273,20 +277,29 @@ PYEOF
 [ -n "$REPO_DIR" ] && REPO_DIR="$ATHENA_DIR/repos/$REPO_DIR"
 [ -n "$REPO_DIR" ] && [ ! -d "$REPO_DIR" ] && REPO_DIR=""
 
-# 서버 에이전트(pack.json servers[].agents) · 역할 에이전트(pack.json roles — pm · strategy · growth · legal)는 담당 레포가 없다 — 작업 공간을 에이전트 이름으로 · 폴더는 본체 루트
+# 서버 에이전트(pack.json servers[].agents) · 역할 에이전트(pack.json roles — pm · strategy · growth · legal)는 담당 레포가 없다 — 폴더는 본체 루트.
+# 작업 공간은 서버 에이전트면 에이전트 이름, 역할 에이전트면 **아이템 이름**(같은 아이템의 역할들이 한 칸에 — 왼쪽 칸은 아테나 · 레포 · 서버 · 아이템만):
+# --item → 맥락 문서가 있는 아이템 폴더(docs/knowledge/items/<아이템>/context.md)가 하나뿐이면 그것(역할도 그 아이템으로 일한다 — role-common.md 1번) → 임시 이름 new-item-<무작위 6자>(띄울 때마다 따로)
+# 임시 칸 new-item-… 은 역할이 아이템 맥락 문서를 처음 쓸 때 훅이 아이템 이름으로 바꾼다(scripts/hooks/item-workspace.py) · 아이템 이름 = 레포 이름이면 그 레포 칸(아래 배치)
 # (서버 에이전트는 본체의 scripts/ssh-run.sh 로 일한다 · 앱 사이드바가 이 이름의 작업 공간을 그 서버 줄 밑에 보인다)
 SERVER_AGENT=""
 if [ -z "$REPO_DIR" ]; then
-  SERVER_AGENT="$(python3 - "$ATHENA_DIR" "$AGENT" <<'PYEOF'
-import sys
+  SERVER_AGENT="$(python3 - "$ATHENA_DIR" "$AGENT" "$ITEM" <<'PYEOF'
+import os, re, secrets, sys
 sys.path.insert(0, sys.argv[1] + '/scripts/lib'); from athena_config import load
-cfg = load(sys.argv[1]); agent = sys.argv[2]
+cfg = load(sys.argv[1]); agent = sys.argv[2]; item = sys.argv[3]
 for server in cfg.get('servers') or []:
     if isinstance(server, dict) and agent in (server.get('agents') or []):
         print(agent); break
 else:
     if agent in (cfg.get('roles') or []):
-        print(agent)
+        if not item:
+            root = os.path.join(sys.argv[1], 'docs', 'knowledge', 'items')
+            names = sorted(name for name in (os.listdir(root) if os.path.isdir(root) else [])
+                           if re.fullmatch(r'[a-z0-9][a-z0-9-]*', name) and os.path.isfile(os.path.join(root, name, 'context.md')))
+            # 임시 칸은 띄울 때마다 따로(new-item-<무작위 6자>) — 같은 계획서라도 다른 아이템을 논의할 역할들이 한 칸에 섞여 한쪽 맥락 문서가 칸 이름을 바꾸지 않게(PR #416 자동 리뷰 1 · 2라운드)
+            item = names[0] if len(names) == 1 else 'new-item-' + secrets.token_hex(3)
+        print(item)
 PYEOF
 )"
 fi
@@ -373,6 +386,9 @@ PLACEMENT=""
 PANE=""
 if [ "$HERE" = 0 ] && { [ -n "$REPO_DIR" ] || [ -n "$SERVER_AGENT" ]; }; then
   if [ -n "$REPO_DIR" ]; then REPO_NAME="$(basename "$REPO_DIR")"; WS_HOME="$REPO_DIR"; else REPO_NAME="$SERVER_AGENT"; WS_HOME="$ATHENA_DIR"; fi
+  # 역할 에이전트의 아이템 이름이 팩 레포 이름과 같으면(예: lesson-app) 그 레포 칸 하나로 합친다(사용자 결정 2026-12-08 "합쳐줘") —
+  # 레포 칸 이름은 레포 이름이라 위 이름 찾기가 그 칸을 잡고, 아직 없으면 칸 폴더를 레포로 만들어 뒤에 뜨는 레포 에이전트도 같은 칸을 쓴다
+  if [ -z "$REPO_DIR" ] && [ "$SERVER_AGENT" != "$AGENT" ] && [ -d "$ATHENA_DIR/repos/$SERVER_AGENT" ]; then WS_HOME="$ATHENA_DIR/repos/$SERVER_AGENT"; fi
 
   WS="$("$SCREEN" workspace list 2>/dev/null | python3 -c "
 import sys, json
@@ -662,6 +678,10 @@ PANE_TITLE="🤖 $AGENT"
 [ "$ROLE" = reviewer ] && PANE_TITLE="🤖 reviewer"
 [ "$AGENT" = security-reviewer ] && PANE_TITLE="🤖 security-reviewer"
 [ -n "$BRANCH_NAME" ] && [ "$BRANCH_NAME" != "HEAD" ] && PANE_TITLE="$PANE_TITLE · $BRANCH_NAME"
+# 역할 에이전트(아이템 칸에 뜬다 — 위 SERVER_AGENT 가 아이템 이름)는 브랜치 대신 논의 주제(계획서 제목 · 없으면 아이템 이름) — 사이드바 왼쪽 글 · 오른쪽은 역할
+if [ -z "$REPO_DIR" ] && [ -n "$SERVER_AGENT" ] && [ "$SERVER_AGENT" != "$AGENT" ]; then
+  PANE_TITLE="$(python3 "$ATHENA_DIR/scripts/hooks/item-workspace.py" --title "$AGENT" "$ATHENA_DIR/$PLAN" "$SERVER_AGENT" 2>/dev/null || echo "$PANE_TITLE")"
+fi
 "$SCREEN" pane rename "$PANE" "$PANE_TITLE" >/dev/null 2>&1 || true
 
 # 계획서 Work ref 에 어디서 누가 도는지 적는다 — 현황판이 이 pane 을 카드에 붙인다

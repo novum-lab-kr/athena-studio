@@ -70,6 +70,26 @@ json.dump({"repos": [{"name": "app", "agents": ["fe"], "permissionsAllow": [rule
 for mode in ("inline", "context"):
     check(f"permissionsAllow 있음 — {mode} 담당 에이전트에 allow", settings(mode, "fe").get("permissions") == {"allow": [rule]}, settings(mode, "fe").get("permissions"))
     check(f"permissionsAllow 있음 — {mode} reviewer 에는 없음", "permissions" not in settings(mode, "reviewer"))
+# 역할 에이전트(팩 roles)만 — 아이템 맥락 문서를 쓰면 임시 칸 이름을 바꾸는 훅(PostToolUse · item-workspace.py)
+pathlib.Path(f"{body}/.claude/agents/pm.md").write_text("---\nname: pm\ndescription: x\n---\nbody\n")
+json.dump({"repos": [{"name": "app", "agents": ["fe"]}], "roles": ["pm"]}, open(f"{body}/testpack/pack.json", "w"))
+for mode in ("inline", "context"):
+    check(f"역할 pm — {mode} 에 item-workspace 훅", "item-workspace.py" in commands(settings(mode, "pm")["hooks"].get("PostToolUse", [])), settings(mode, "pm")["hooks"].get("PostToolUse"))
+    check(f"레포 에이전트 fe — {mode} 에 item-workspace 훅 없음", "item-workspace.py" not in commands(settings(mode, "fe")["hooks"].get("PostToolUse", [])))
+# 맥락 문서 판정 — 여러 팩 본체는 docs/knowledge/items 가 팩 폴더 링크라 역할이 링크를 푼 실제 경로로 쓸 수 있다(item_of)
+import importlib.util
+spec = importlib.util.spec_from_file_location("item_ws", f"{src}/scripts/hooks/item-workspace.py"); item_ws = importlib.util.module_from_spec(spec); spec.loader.exec_module(item_ws)
+item_body = pathlib.Path(tmp) / "item-body"
+(item_body / "data/pack/knowledge/items/tea-box").mkdir(parents=True)
+(item_body / "core/docs/knowledge").mkdir(parents=True)
+(item_body / "core/docs/knowledge/items").symlink_to("../../../data/pack/knowledge/items")
+item_ws.ATHENA_DIR = item_body / "core"
+def item_for(path): return item_ws.item_of({"tool_input": {"file_path": str(path)}})
+check("맥락 문서 — 본체 경로", item_for(item_body / "core/docs/knowledge/items/tea-box/context.md") == "tea-box")
+check("맥락 문서 — 링크를 푼 팩 경로", item_for(item_body / "data/pack/knowledge/items/tea-box/context.md") == "tea-box")
+check("맥락 문서 아님 — 같은 폴더 다른 파일", item_for(item_body / "data/pack/knowledge/items/tea-box/notes.md") == "")
+check("맥락 문서 아님 — 다른 곳의 items", item_for(pathlib.Path(tmp) / "elsewhere/knowledge/items/tea-box/context.md") == "")
+check("맥락 문서 아님 — 이름 규칙 밖", item_for(item_body / "data/pack/knowledge/items/Bad_Name/context.md") == "")
 # Codex는 exec_command도 Bash · tool_input.command로 전달한다(공식 Hooks 문서).
 # 실제 설정의 명령을 공백 든 경로·하위 폴더에서 실행해 git 루트 경로 해석도 확인한다.
 codex_body = pathlib.Path(tmp) / "codex body"

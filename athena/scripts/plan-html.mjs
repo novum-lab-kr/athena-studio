@@ -4,7 +4,7 @@
  *
  *   node scripts/plan-html.mjs <plans/…md> --data <PLAN.json>   # 처음 만들 때 (docs/plan-template.html 복사)
  *   node scripts/plan-html.mjs <plans/…md> [--data <PLAN.json>] # 이미 있으면 틀을 지금 템플릿으로 · plan-md 를 md 로 다시 맞추고, --data 가 있으면 PLAN 도 바꾼다
- *   node scripts/plan-html.mjs <plans/…md> --add <결정.json>    # 리뷰 뒤 결정을 덧붙인다 — 기존 결정(확정분은 잠긴 채)은 두고 새 결정만 연다.
+ *   node scripts/plan-html.mjs <plans/…md> --add <결정.json>    # 리뷰 뒤 결정을 덧붙인다 — json 객체의 summary 는 html 을 새로 만들 때 요약 · 기존 결정(확정분은 잠긴 채)은 두고 새 결정만 연다.
  *                                                               html 이 없으면(경량 계획서) 템플릿으로 새로 만든다. 결정.json 은 decisions[] 배열(또는 { decisions: [] })
  *   node scripts/plan-html.mjs <plans/…md> --decide r1='<label>' [r2='<label>' …]  # 확정을 기록한다 — 그 id 에만 decided 를 채우고 나머지는 그대로
  *                                                               (--data 로 PLAN 전체를 바꾸면 기존 결정이 지워진다 — 확정에는 이걸 쓴다)
@@ -179,13 +179,15 @@ if (dataPath) {
     console.error(`⚠️  ${error.message}`)
     process.exit(1)
   }
-} else {
-  // 경량 계획서에 처음 결정 콘솔을 붙일 때 — 제목은 md 의 첫 제목
-  const title = readFileSync(mdPath, 'utf8').match(/^#\s+(.+)$/m)?.[1] ?? mdFile
-  plan = { title, type: 'task', scope: '-', summary: '리뷰 뒤 다시 결정할 사항', decisions: [] }
 }
-if (addPath) {
-  const added = JSON.parse(readFileSync(addPath, 'utf8'))
+const added = addPath ? JSON.parse(readFileSync(addPath, 'utf8')) : null
+if (!plan) {
+  // 경량 계획서에 처음 결정 콘솔을 붙일 때 — 제목은 md 의 첫 제목 · 요약은 --add json 의 summary(역할 에이전트 질문 훅이 준다) 또는 리뷰 뒤 결정
+  const title = readFileSync(mdPath, 'utf8').match(/^#\s+(.+)$/m)?.[1] ?? mdFile
+  const summary = typeof added?.summary === 'string' && added.summary.trim() ? added.summary.trim() : '리뷰 뒤 다시 결정할 사항'
+  plan = { title, type: 'task', scope: '-', summary, decisions: [] }
+}
+if (added) {
   const list = Array.isArray(added) ? added : added.decisions ?? []
   // 콘솔은 id·title·options[].label 로 동작한다 — 빠지면 바로 거부
   const broken = list.find((decision) => !decision?.id || !decision.title || !Array.isArray(decision.options) || !decision.options.length || decision.options.some((item) => !item?.label))

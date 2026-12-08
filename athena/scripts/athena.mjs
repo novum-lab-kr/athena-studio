@@ -267,9 +267,11 @@ const runRolesBackfill = () => {
   const pack = packDir()
   const write = args.includes('--yes')
   const results = backfillRoles({ athenaRoot: ROOT, packDir: pack, write })
-  const adds = results.filter((item) => item.state === 'add')
-  console.log(`🧑‍💼 역할 에이전트 ${write ? '더하기' : '미리보기'} — 더할 곳 ${adds.length}개${adds.length ? '' : ' (모두 이미 있다)'}`)
-  for (const item of results) console.log(`   ${item.state === 'add' ? (write ? '+' : '+ (예정)') : '= 그대로'} ${relative(pack, item.path)} — ${item.what}`)
+  const adds = results.filter((item) => item.state !== 'kept')
+  console.log(`🧑‍💼 역할 에이전트 ${write ? '더하기' : '미리보기'} — 더하거나 고칠 곳 ${adds.length}개${adds.length ? '' : ' (모두 이미 있다)'}`)
+  /** @param {string} state */
+  const mark = (state) => ({ add: '+', update: '~' })[state] ?? ''
+  for (const item of results) console.log(`   ${item.state === 'kept' ? '= 그대로' : `${mark(item.state)}${write ? '' : ' (예정)'}`} ${relative(pack, item.path)} — ${item.what}`)
   if (!write) {
     if (adds.length) console.log('   쓰려면: bin/athena roles backfill --yes')
     return

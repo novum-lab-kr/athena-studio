@@ -1,4 +1,6 @@
 {
+  "Add item workspaces for role agents — roles for the same item share one workspace": "ロールエージェントをアイテム名のワークスペースで開く機能を追加 — 同じアイテムのロールは1つのワークスペースに",
+  "Add one decision console for role agent questions — all answers return to the pane at once": "ロールエージェントの質問を決定コンソール1枚にまとめる機能を追加 — 回答はその pane にまとめて届く",
   "Fix role agents leaving answered questions unreceived — automatic receipt when the answer arrives": "ロールエージェントが回答を受信済みにできない問題を修正 — 回答到着で自動受信",
   "Add senior role agents without a repo — PM, strategy, growth and legal sharing one item context doc": "リポジトリなしで働くシニア役割エージェントを追加 — PM · 戦略 · グロース · 法務",
   "Add judgment backfill command for existing packs — speak-first section and judgment.md skeleton": "既存パックの判断材料補充コマンドを追加 — 先に伝える節 · judgment.md の骨組み",

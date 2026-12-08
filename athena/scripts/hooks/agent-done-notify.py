@@ -69,14 +69,82 @@ ANSWER_LINE = re.compile(r'^\[요청 (r-\d{8}-\d{6}-[0-9a-f]{4})\]', re.M)
 ACK_TIMEOUT = 10   # 초
 
 
+ONE_LINE = re.compile(r'\s*\n\s*')  # 현황판 sendToPane 과 같은 규칙 — 답은 pane 에 한 줄로 들어온다
+PLAN_DATA = re.compile(r'<script id="plan-data">\nconst PLAN = ([\s\S]*?)\n</script>')
+UNDECIDED = '(미결정)'
+
+
+def is_role(agent: str) -> bool:
+    """역할 에이전트(팩 pack.json roles — pm · strategy · growth · legal)인가. 설정을 못 읽으면 거짓"""
+    try:
+        from athena_config import load
+        return bool(agent) and agent in (load(str(ATHENA_DIR)).get('roles') or [])
+    except (Exception, SystemExit):  # 팩이 없으면 load 가 SystemExit
+        return False
+
+
+def console_picks(prompt: str, decisions: list) -> list:
+    """결정 콘솔 지시(docs/plan-template.html buildPrompt — `N. <결정 제목>: <값>` 이 PLAN.decisions 순서 · 끝에 `추가 메모:`)에서 안 정한 결정의 고른 값 → ['r1=값', …].
+    현황판이 줄바꿈을 공백으로 합쳐 한 줄로 넣으니(server.mjs sendToPane) 줄이 아니라 표식으로 읽는다 — 값은 그 표식 뒤부터 다음 결정 표식 · ' 추가 메모:' 앞까지.
+    표식(번호 + 제목)이 html 의 결정과 같은 것만 · (미결정) · 이미 확정된 결정은 건드리지 않는다"""
+    text = ONE_LINE.sub(' ', prompt)
+    marks = []  # (결정 위치, 표식 시작, 값 시작) — 결정 순서대로 앞에서부터 찾는다
+    start = 0
+    for index, decision in enumerate(decisions):
+        if not isinstance(decision, dict):
+            continue
+        mark = f"{index + 1}. {ONE_LINE.sub(' ', str(decision.get('title') or '')).strip()}: "
+        found = text.find(mark, start)
+        if found >= 0:
+            marks.append((index, found, found + len(mark)))
+            start = found + len(mark)
+    picks = []
+    for order, (index, _, value_start) in enumerate(marks):
+        end = marks[order + 1][1] if order + 1 < len(marks) else len(text)
+        memo = text.find(' 추가 메모:', value_start, end)
+        value = text[value_start:memo if memo >= 0 else end].strip()
+        decision = decisions[index]
+        if decision.get('id') and decision.get('decided') is None and value and value != UNDECIDED:
+            picks.append(f"{decision['id']}={value}")
+    return picks
+
+
+def decide_console(prompt: str, request: dict, pane: str) -> None:
+    """역할 에이전트(pm 등)가 결정 콘솔로 물은 답이 오면 확정 기록(plan-html.mjs --decide)을 대신 한다 — 결정이 다 정해지면 syncPlanRequest 가 요청을 delivered 로 닫는다.
+    역할 에이전트는 Bash 가 없어 --decide 를 못 돌린다(ask-to-request.py 가 질문을 콘솔 한 장으로 올린다 · 2026-12-08). 레포 담당 에이전트의 결정은 지금처럼
+    에이전트가 직접 확정한다(pr-auto 머지 문이 그 확정을 기다린다 — 보안 검토 2026-12-07). 실패는 흔적만"""
+    plan = str((request.get('links') or {}).get('plan') or '')
+    if not is_role(os.environ.get('ATHENA_AGENT') or '') or request.get('dedupeKey') != f'plan:{plan}' or not plan.startswith('plans/') or '..' in plan.split('/'):
+        return
+    try:
+        html = (ATHENA_DIR / plan).with_suffix('.html').read_text(encoding='utf-8')
+        block = PLAN_DATA.search(html[html.find('-->') + 3:])
+        decisions = json.loads(block.group(1)).get('decisions') if block else None
+        picks = console_picks(prompt, decisions if isinstance(decisions, list) else [])
+        if not picks:
+            return
+        done = subprocess.run(['node', str(ATHENA_DIR / 'scripts' / 'plan-html.mjs'), str(ATHENA_DIR / plan), '--decide', *picks],
+                              capture_output=True, text=True, timeout=ACK_TIMEOUT * 3, cwd=str(ATHENA_DIR))
+        if done.returncode != 0:
+            log_event('request.auto-decide-failed', id=request.get('id'), pane=pane, error=(done.stderr or done.stdout).strip()[-300:])
+    except Exception as error:
+        log_event('request.auto-decide-failed', id=request.get('id'), pane=pane, error=str(error))
+
+
 def ack_answers(prompt: str, pane: str, base: pathlib.Path) -> None:
     """입력에 든 답 줄의 요청 중 이 pane 이 물은 answered 요청을 받음(delivered)으로 — 입력으로 들어왔으면 에이전트가 받은 것이다.
     역할 에이전트(pm 등)는 Bash 가 없어 `bin/athena request ack` 를 못 돌려 answered 에 머물렀다(2026-12-07 r-20261207-155211-5689 — 아테나가 대신 ack).
     요청 파일을 먼저 읽어 다른 pane 의 요청 · 답 전(open) · 이미 닫힌 요청은 건드리지 않는다. 실패는 흔적만 — 입력을 막지 않는다.
-    question 만 — decision(계획서 결정 콘솔)은 pr-auto 머지 문이 기다리니 plan-html --decide 가 닫게 둔다(보안 검토 2026-12-07)"""
+    question 만 ack — decision(계획서 결정 콘솔)은 pr-auto 머지 문이 기다리니 plan-html --decide 가 닫게 둔다(보안 검토 2026-12-07).
+    역할 에이전트의 decision 은 그 --decide 를 이 훅이 대신 한다(decide_console)"""
     for request_id in dict.fromkeys(ANSWER_LINE.findall(prompt)):
         request = load_json(base / 'requests' / f'{request_id}.json')
-        if request.get('pane') != pane or request.get('state') != 'answered' or request.get('kind') != 'question':
+        if request.get('pane') != pane or request.get('state') != 'answered':
+            continue
+        if request.get('kind') == 'decision':
+            decide_console(prompt, request, pane)
+            continue
+        if request.get('kind') != 'question':
             continue
         try:
             done = subprocess.run([str(ATHENA_DIR / 'bin' / 'athena'), 'request', 'ack', request_id, '--json'],
