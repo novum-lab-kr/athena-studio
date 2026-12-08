@@ -36,6 +36,7 @@ TOPIC_MAX = 40       # 새 계획서 제목의 주제 길이
 DELIVER_TIMEOUT = 180
 DRAFT_WAIT = 60       # 받는 pane 입력칸에 초안이 있으면 이만큼(초) 비기를 기다린다 — 넘으면 넣지 않고 실패로 남긴다
 DRAFT_POLL = 3
+TEMP_LABEL = re.compile(r'^new-item(?:-[0-9a-f]{6})?$')  # delegate.sh 의 임시 칸 이름(item-workspace.py TEMP_LABEL 과 같다)
 
 
 def load_roles() -> list:
@@ -214,16 +215,25 @@ def new_plan(job: dict) -> str:
     return plan
 
 
-def launch(job: dict, backend) -> tuple:
-    """받는 역할을 같은 아이템 칸에 띄운다 — 칸 이름이 아이템이면 그 칸(delegate.sh 가 이름으로 찾는다), 아직 임시 칸이면 보낸 pane 옆. (pane, 계획서)"""
+def item_space(backend, job: dict) -> tuple:
+    """아이템 칸 — (받는 역할을 찾을 작업 공간, 띄울 때 옆에 붙일 pane). 이름이 아이템인 칸이 있으면 그 칸(보낸 pane 이 임시 칸에 남았어도 — 같은 역할을 하나 더 띄우지 않게),
+    없으면 보낸 칸이 아직 임시(new-item-…)일 때만 보낸 칸 · 보낸 pane 옆. 보낸 칸이 아이템과 상관없는 칸이면 찾지 않고 delegate.sh --item 이 아이템 칸을 만든다"""
+    spaces = backend.list_workspaces()
+    named = next((str(space.get('id')) for space in spaces if str(space.get('label') or '') == job['item']), '')
+    if named:
+        return named, ''
+    own = next((str(space.get('label') or '') for space in spaces if space.get('id') == job['workspace']), '')
+    if job['workspace'] and TEMP_LABEL.match(own):
+        return job['workspace'], job['pane']
+    return '', ''
+
+
+def launch(job: dict, beside: str) -> tuple:
+    """받는 역할을 같은 아이템 칸에 띄운다 — 이름이 아이템인 칸(delegate.sh 가 이름으로 찾거나 만든다), 아직 임시 칸이면 보낸 pane 옆(beside). (pane, 계획서)"""
     plan = new_plan(job)
-    label = ''
-    for space in backend.list_workspaces():
-        if space.get('id') == job['workspace']:
-            label = str(space.get('label') or '')
     command = [str(ATHENA_DIR / 'scripts' / 'delegate.sh'), job['to'], '--plan', plan, '--item', job['item']]
-    if label != job['item'] and job['pane']:
-        command += ['--beside', job['pane']]
+    if beside:
+        command += ['--beside', beside]
     command.append(framed(job))
     env = {key: value for key, value in os.environ.items() if key not in ('ATHENA_PLAN',)}
     env['ATHENA_NO_WAIT_START'] = '1'
@@ -235,14 +245,27 @@ def launch(job: dict, backend) -> tuple:
     return found.group(1), plan
 
 
+def tell_sender(job: dict, text: str) -> None:
+    """넘기기 실패를 보낸 pane 에 한 줄 — 보낸 역할은 답을 기다리고 있다. 그 pane 이 지금도 보낸 역할의 에이전트 pane 이고 입력칸이 비었을 때만(셸 · 초안에 넣지 않는다 · 못 넣으면 계획서 줄로 끝)"""
+    try:
+        backend = screen.get_backend()
+        if not job['pane'] or ready_pane(backend, job['pane'], job['workspace'], job['from']) != 'ok':
+            return
+        subprocess.run([str(ATHENA_DIR / 'scripts' / 'screen'), 'pane', 'send-text', job['pane'], text, '--enter', '--wait-start'],
+                       capture_output=True, text=True, timeout=DELIVER_TIMEOUT)
+    except Exception:
+        pass
+
+
 def deliver(job: dict) -> None:
     """떼어 낸 일꾼 — 받는 pane 에 넣거나 띄우고 양쪽 계획서 · 사건 기록에 남긴다"""
     head = f"[{job['from']} → {job['to']}]"
     what = summary_of(job['message'])
     try:
         backend = screen.get_backend()
-        pane = receiver_pane(backend, job['workspace'], job['to'])
-        state = ready_pane(backend, pane, job['workspace'], job['to']) if pane else 'gone'
+        space, beside = item_space(backend, job)
+        pane = receiver_pane(backend, space, job['to']) if space else ''
+        state = ready_pane(backend, pane, space, job['to']) if pane else 'gone'
         if state == 'draft':
             raise RuntimeError(f'pane {pane} 입력칸에 보내지 않은 글이 있어(또는 입력칸을 읽지 못해) 넣지 않았다 — 원문 {job["sent"]}')
         if state == 'ok':
@@ -256,10 +279,11 @@ def deliver(job: dict) -> None:
                 raise RuntimeError(f'pane {pane} 에 넣지 못했다: {(done.stderr or done.stdout).strip()[-200:]}')
             receiver_plan, how = pane_plan(pane), f"pane {pane} 에 넣음({done.stdout.strip()[-40:] or '확인 못 함'})"
         else:
-            pane, receiver_plan = launch(job, backend)
+            pane, receiver_plan = launch(job, beside)
             how = f'pane {pane} 새로 띄움 · 계획서 {receiver_plan}'
     except Exception as error:
         add_progress(job['plan'], f"- [ ] {head} {what} — ⚠️ 넘기지 못함: {str(error)[:200]}")
+        tell_sender(job, f"[role-send] ⚠️ {job['to']} 에게 넘기지 못했다 — {' '.join(str(error).split())[:300]} · 원문 {job['sent']} · 답을 기다리지 말고 다시 넘기거나 사용자에게 알린다")
         note('role-send', **{'from': job['from'], 'to': job['to'], 'item': job['item'], 'plan': job['plan'], 'result': 'failed', 'reason': error})
         return
     add_progress(job['plan'], f"- [x] {head} {what} — {how}")

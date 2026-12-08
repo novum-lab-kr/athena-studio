@@ -89,6 +89,7 @@ rm -f "$SEND"/*.md
 echo "▶ 받는 역할 pane 이 같은 칸에 있으면 그 pane 에"
 LEGAL_PANES='[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p7","workspace_id":"w2","agent":"claude","label":"🤖 legal · other"},{"id":"p2","workspace_id":"w1","agent":"claude","label":"🤖 legal · tea-box · 법"}]'
 printf '%s' "$LEGAL_PANES" > "$WORK/panes"
+printf '[{"id":"w1","label":"tea-box"},{"id":"w2","label":"other"}]' > "$WORK/workspaces"
 session p7 legal ""            # 다른 작업 공간의 legal — 고르지 않는다
 session p2 legal "plans/task/20261208-legal-tea.md"
 printf -- '# tea-box · 법\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 시작\n\n### Next\n1. x\n' > "$BODY/plans/task/20261208-legal-tea.md"
@@ -168,13 +169,40 @@ write tech '두 번째 질문'
 hook pm "$SEND/tech.md" > /dev/null
 has "임시 칸 — --beside p1" "$WORK/delegate" "$(printf -- '--beside\np1')"
 
-echo "▶ 띄우기 실패 — 보낸 쪽 Progress 에 ⚠️ · 사건 기록 failed"
+echo "▶ 이름이 아이템인 칸이 따로 있으면 보낸 pane 이 임시 칸에 있어도 그 칸에서 찾는다"
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '[{"id":"w1","label":"new-item-ab12cd"},{"id":"w3","label":"tea-box"}]' > "$WORK/workspaces"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · new-item-ab12cd"},{"id":"p8","workspace_id":"w3","agent":"claude","label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes"
+session p8 legal "plans/task/20261208-legal-tea.md"
+write legal '아이템 칸 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "아이템 칸(w3)의 legal p8 에 넣음" "$WORK/log" "pane run p8 [pm → legal] 아이템 칸 시험"
+check "하나 더 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 아이템 칸에 받는 역할이 없으면 --beside 없이(delegate.sh --item 이 그 칸에)
+write tech '아이템 칸 띄우기 시험'
+rm -f "$BODY/plans/task/"*-tech-*
+hook pm "$SEND/tech.md" > /dev/null
+hasnt "아이템 칸이 있으면 임시 칸 보낸 pane 옆(--beside)에 안 붙임" "$WORK/delegate" "--beside"
+printf '[]' > "$WORK/panes"; printf '[{"id":"w1","label":"tea-box"}]' > "$WORK/workspaces"
+
+echo "▶ 띄우기 실패 — 보낸 쪽 Progress 에 ⚠️ · 사건 기록 failed · 보낸 pane 에 한 줄"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"}]' > "$WORK/panes"
+: > "$WORK/log"
 touch "$WORK/delegate-fail"
 rm -f "$BODY/plans/task/"*-tech-*
 write tech '세 번째 질문'
 hook pm "$SEND/tech.md" > /dev/null
 has "⚠️ 넘기지 못함" <(progress "$PM_PLAN") "[pm → tech] 세 번째 질문 — ⚠️ 넘기지 못함"
 has "사건 기록 failed" "$EVENTS" '"result":"failed"'
+has "보낸 pane(p1)에 실패 한 줄" "$WORK/log" "pane run p1 [role-send] ⚠️ tech 에게 넘기지 못했다"
+# 보낸 pane 이 셸로 돌아갔으면 실패 줄을 넣지 않는다(계획서 줄로 끝)
+: > "$WORK/log"
+printf '[{"id":"p1","workspace_id":"w1","agent":null,"label":"🤖 pm · tea-box"}]' > "$WORK/panes"
+rm -f "$BODY/plans/task/"*-tech-*
+write tech '네 번째 질문'
+hook pm "$SEND/tech.md" > /dev/null
+hasnt "보낸 pane 이 셸이면 실패 줄을 넣지 않음" "$WORK/log" "pane run p1"
+printf '[]' > "$WORK/panes"
 rm -f "$WORK/delegate-fail"
 
 echo "▶ 역할이 아닌 세션 · 환경 없음은 조용히"
