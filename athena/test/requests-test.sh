@@ -288,6 +288,18 @@ check "mobile 이 아닌 by 는 board 로 적는다" '[ "$(mby n)" = board ]' "$
 env ATHENA_SCREEN=studio ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p9 ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/bin/athena-studio-cli" node scripts/plan-html.mjs plans/feature/20261021-z.md --decide D1='가' D2='다' > /dev/null 2>&1
 check "확정하면 delivered(콘솔 답은 그대로)" 'A request list --all | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)[\"requests\"] if x[\"dedupeKey\"]==\"plan:plans/feature/20261021-z.md\"]; sys.exit(0 if r and r[-1][\"state\"]==\"delivered\" and r[-1][\"answer\"][\"by\"]==\"board\" else 1)"'
 
+section "현황판 /items/ — 결정 콘솔 화면 참조 그림(아이템 폴더 그림만 읽기 전용)"
+ITEMS_DIR="$(mkdir -p docs/knowledge/items/demo && cd docs/knowledge/items && pwd -P)"
+printf 'PNG' > "$ITEMS_DIR/demo/s1.png"; printf '<svg xmlns="http://www.w3.org/2000/svg"/>' > "$ITEMS_DIR/demo/s2.svg"; printf 'x' > "$ITEMS_DIR/demo/note.md"
+printf 'SECRET' > "$WORK/outside.png"; ln -sf "$WORK/outside.png" "$ITEMS_DIR/demo/link.png"
+icode() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+check "아이템 폴더 png 는 200 · image/png · 쓰기 토큰 없이" '[ "$(icode http://127.0.0.1:47730/items/demo/s1.png)" = 200 ] && curl -sI http://127.0.0.1:47730/items/demo/s1.png | grep -qi "^content-type: image/png"'
+check "svg 는 CSP sandbox · nosniff · CORP same-origin 으로 가둔다" 'H="$(curl -sI http://127.0.0.1:47730/items/demo/s2.svg)"; echo "$H" | grep -qi "^content-type: image/svg+xml" && echo "$H" | grep -qi "^content-security-policy:.*sandbox" && echo "$H" | grep -qi "^x-content-type-options: nosniff" && echo "$H" | grep -qi "^cross-origin-resource-policy: same-origin"' "$(curl -sI http://127.0.0.1:47730/items/demo/s2.svg)"
+check "그림이 아닌 확장자(md) 는 404" '[ "$(icode http://127.0.0.1:47730/items/demo/note.md)" = 404 ]'
+check "경로 탈출(%2e%2e · 인코딩한 /) 은 404" '[ "$(icode --path-as-is "http://127.0.0.1:47730/items/%2e%2e/%2e%2e/%2e%2e/athena.config.png")" = 404 ] && [ "$(icode "http://127.0.0.1:47730/items/demo%2f..%2f..%2f..%2fx.png")" = 404 ]'
+check "아이템 폴더 밖을 가리키는 링크는 404(내용을 내보내지 않는다)" '[ "$(icode http://127.0.0.1:47730/items/demo/link.png)" = 404 ] && ! curl -s http://127.0.0.1:47730/items/demo/link.png | grep -q SECRET'
+check "쓰기(POST)는 받지 않는다" '[ "$(icode -X POST http://127.0.0.1:47730/items/demo/s1.png)" = 404 ]'
+
 section "사건 기록(docs/events.md)"
 EV="$(cd .pack-data/state && pwd -P)/events.jsonl"
 states() { python3 -c 'import json,sys
@@ -437,6 +449,18 @@ CONSOLE_TEXT="$(printf '[작업계획서 결정사항 확정] 역할 일\n\n1. �
 A request answer "$RQ" --by board --choice '결정 콘솔' --text "$CONSOLE_TEXT" > /dev/null
 role_prompt pm pr1
 check "다 정해지면 요청이 delivered 로 닫힌다 · 이미 확정한 결정은 바꾸지 않는다" '[ "$(A request show "$RQ" | field request.state)" = delivered ] && role_plan | python3 -c "import json,sys; d=json.load(sys.stdin)[\"decisions\"]; sys.exit(0 if [x.get(\"decided\") for x in d]==[\"A 안, B 안\",\"dev\",\"내가 적은 길\",\"main\"] else 1)"' "$(A request show "$RQ"; role_plan)"
+SCREEN_OUT="$(python3 - <<'PYSCREEN'
+import json, importlib.util, sys
+sys.argv = ['ask-to-request.py']
+spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/ask-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+opts = [{'label': '가'}]
+good = m.decision_of(1, {'question': '버튼을 위로 올릴까요?\n화면: 이름=홈 · ID=S-01 · 요소=3 · 링크=https://example.com/spec#S-01 · 그림=docs/knowledge/items/demo/s1.png', 'options': opts})
+bad = m.decision_of(2, {'question': '그림 경로가 틀린 질문\n화면: 이름=목록 · 그림=../../etc/x.png', 'options': opts})
+plain = m.decision_of(3, {'question': '화면 줄 없는 질문', 'options': opts})
+print(json.dumps([good.get('title'), good.get('screen'), bad.get('screen'), 'screen' in plain], ensure_ascii=False))
+PYSCREEN
+)"
+check "질문 끝 '화면:' 줄 → 결정 screen 칸(이름 · ID · 요소 · 링크 · 아이템 기준 그림) · 제목에서 뺀다 · 틀린 그림 경로는 버린다" '[ "$SCREEN_OUT" = "[\"버튼을 위로 올릴까요?\", {\"name\": \"홈\", \"id\": \"S-01\", \"element\": \"3\", \"link\": \"https://example.com/spec#S-01\", \"image\": \"demo/s1.png\"}, {\"name\": \"목록\"}, false]" ]' "$SCREEN_OUT"
 # 다른 작업(아테나 pr9)의 안 정한 결정이 있는 계획서면 합치지 않는다 — 합치면 그 결정까지 훅이 대신 확정한다(보안 검토 2026-12-08)
 printf '{"decisions":[{"id":"r1","title":"머지할까요?","type":"single","options":[{"label":"예"}]}]}' > "$WORK/other-dec.json"
 node scripts/plan-html.mjs plans/task/20261021-role.md --add "$WORK/other-dec.json" --pane pr9 > /dev/null

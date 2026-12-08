@@ -42,6 +42,11 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.86 (v0.86.0 – · Dec 9, 2026)
+
+### New
+- Add a product designer role agent — reviews screen specs and recommends the UI for each situation
+
 ## 0.85 (v0.85.0 – · Dec 8, 2026)
 
 ### New
