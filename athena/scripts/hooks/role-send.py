@@ -6,7 +6,8 @@
 무엇을: 역할이 `docs/knowledge/items/<아이템>/send/<받는 역할>.md` 를 쓰면(Write) 그 글을 받는 역할에게 넘긴다.
   - 받는 이름은 같은 팩 roles 의 다른 역할만 — 레포 담당 · reviewer · 아테나 · 팩 밖 이름은 거부하고 이유를 보낸 역할에게 돌려준다
   - 글만 넘긴다(명령 · 경로를 실행하지 않는다) — 머리 `[<보낸 역할> → <받는 역할>]` · 길면 앞부분과 원문 경로
-  - 같은 아이템 칸(보낸 pane 의 작업 공간)에 받는 역할 pane 이 있으면 그 pane 에(send-text --wait-start),
+  - 같은 아이템 칸(보낸 pane 의 작업 공간)에 받는 역할 pane 이 있으면 그 pane 에(send-text --wait-start) — 지금 목록에서 claude · codex 이고 이름표가 그 역할인 pane 만 ·
+    보내기 직전 다시 확인(셸로 돌아간 pane 에 글 + Enter 를 넣지 않는다) · 입력칸에 사용자 초안이 있으면 기다렸다 그래도 있으면 넣지 않고 ⚠️ 로 남긴다,
     없으면 받는 역할의 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 계획서 그대로)를 만들어 같은 칸에 띄운다(delegate.sh --item)
   - 넘긴 일은 보낸 쪽 · 받는 쪽 계획서 Progress 에 `[<보낸> → <받는>] 무엇` 한 줄씩 · 사건 기록 role-send(아테나 · 현황판이 본다)
   - 보낸 글 파일은 같은 폴더 sent/<시각>-<보낸>-<받는>.md 로 옮겨 남긴다(받는 쪽이 원문을 읽는 자리)
@@ -20,10 +21,12 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 import screen  # noqa: E402 — 화면 계층 — pane 을 다루는 곳은 scripts/lib/screen.py 하나
+from input_box import input_of  # noqa: E402 — 입력칸 초안 읽기(lead-fresh.py 와 같다)
 
 NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')  # 아이템 · 역할 이름(item-workspace.py ITEM_NAME 과 같다)
 SEND = re.compile(r'(?:^|/)docs/knowledge/items/([a-z0-9][a-z0-9-]*)/send/([a-z0-9][a-z0-9-]*)\.md$')
@@ -31,6 +34,8 @@ TEXT_MAX = 6000      # 넘기는 글 상한 — 넘치면 잘라 넘기고 원�
 LINE_MAX = 1500      # 떠 있는 pane 에 넣는 한 줄 상한(send-text 는 줄바꿈을 한 줄로 모은다 — lead-send.py 와 같다)
 TOPIC_MAX = 40       # 새 계획서 제목의 주제 길이
 DELIVER_TIMEOUT = 180
+DRAFT_WAIT = 60       # 받는 pane 입력칸에 초안이 있으면 이만큼(초) 비기를 기다린다 — 넘으면 넣지 않고 실패로 남긴다
+DRAFT_POLL = 3
 
 
 def load_roles() -> list:
@@ -125,12 +130,52 @@ def pane_agent(pane: str) -> str:
         return ''
 
 
+def role_pane(info, workspace: str, receiver: str) -> bool:
+    """받는 역할의 에이전트 pane 인가 — 옛 기록(pane-sessions)만 믿지 않는다. 지금 목록에서 claude · codex 가 돌고(셸이면 글 + Enter 가 명령으로 실행된다)
+    이름표가 그 역할(delegate.sh 가 붙이는 '🤖 <역할> · …' — lead-send.py caller_lead 처럼 목록으로 대조) · 같은 작업 공간 · 기록의 역할도 같을 때만"""
+    if not isinstance(info, dict):
+        return False
+    label = str(info.get('label') or info.get('name') or '')
+    return (info.get('agent') in ('claude', 'codex') and info.get('workspace_id') == workspace
+            and (label == f'🤖 {receiver}' or label.startswith(f'🤖 {receiver} ·'))
+            and pane_agent(str(info.get('id') or '')) == receiver)
+
+
 def receiver_pane(backend, workspace: str, receiver: str) -> str:
     """같은 작업 공간에 떠 있는 받는 역할 pane"""
     for pane in backend.list_panes():
-        if pane.get('workspace_id') == workspace and pane_agent(str(pane.get('id') or '')) == receiver:
+        if role_pane(pane, workspace, receiver):
             return str(pane['id'])
     return ''
+
+
+def draft_wait() -> float:
+    try:
+        return float(os.environ.get('ATHENA_ROLE_SEND_DRAFT_WAIT') or DRAFT_WAIT)
+    except ValueError:
+        return DRAFT_WAIT
+
+
+def ready_pane(backend, pane: str, workspace: str, receiver: str) -> str:
+    """보내기 직전 다시 확인 — 'ok' · 'gone'(그 역할 에이전트 pane 이 아니게 됐다 → 새로 띄운다) · 'draft'(입력칸에 보내지 않은 글이 있거나 입력칸을 못 읽었다).
+    초안이 있으면 잠깐 기다렸다 다시 본다(넣으면 사용자 글과 섞인다)"""
+    deadline = time.time() + draft_wait()
+    while True:
+        try:
+            info = backend.get_pane(pane)
+        except Exception:
+            return 'gone'
+        if not role_pane(info, workspace, receiver):
+            return 'gone'
+        try:
+            typed = input_of(str(info.get('agent')), backend.read(pane, ['--lines', '40', '--source', 'visible']))
+        except Exception:
+            typed = None
+        if typed == '':
+            return 'ok'
+        if time.time() >= deadline:
+            return 'draft'
+        time.sleep(DRAFT_POLL)
 
 
 def summary_of(text: str) -> str:
@@ -197,7 +242,10 @@ def deliver(job: dict) -> None:
     try:
         backend = screen.get_backend()
         pane = receiver_pane(backend, job['workspace'], job['to'])
-        if pane:
+        state = ready_pane(backend, pane, job['workspace'], job['to']) if pane else 'gone'
+        if state == 'draft':
+            raise RuntimeError(f'pane {pane} 입력칸에 보내지 않은 글이 있어(또는 입력칸을 읽지 못해) 넣지 않았다 — 원문 {job["sent"]}')
+        if state == 'ok':
             line = ' '.join(job['message'].split())
             if len(line) > LINE_MAX:
                 line = line[:LINE_MAX - 1].rstrip() + '…'

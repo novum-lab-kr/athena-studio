@@ -109,48 +109,8 @@ def checkpoint_fresh(text: str, now: float) -> bool:
     return now - stamp <= FRESH_MINUTES * 60 and stamp - now <= 60
 
 
-# 입력칸 끝 판정 글 — scripts/lib/input-box.json 한 곳(scripts/board/pane-close.mjs 와 같이 읽는다 · JS \w 와 같게 re.ASCII)
-BOX = json.loads((ATHENA_DIR / 'scripts' / 'lib' / 'input-box.json').read_text(encoding='utf-8'))
-CLAUDE_END = re.compile(BOX['claudeEnd'], re.ASCII)
-CODEX_SHORTCUTS = re.compile(BOX['codexShortcuts'], re.ASCII)
-CODEX_STATUS = re.compile(BOX['codexStatus'], re.ASCII)
-
-
-def input_of(agent: str, text: str):
-    """입력칸 글 — 못 찾으면 None · 비었으면 ''. 규칙은 input-box.json(pane-close.mjs inputOf 와 같다):
-    Claude 는 가로선까지, Codex 는 맨 아래 상태줄 · 단축키 줄을 떼고 남은 것 전부 — 입력칸 안의 빈 줄은 경계가 아니다(그 경계를 못 찾으면 None)"""
-    lines = [line.rstrip() for line in str(text or '').split('\n')]
-    mark = {'codex': '›', 'claude': '❯'}.get(agent)
-    if not mark:
-        return None
-    starts = [index for index, line in enumerate(lines) if line.lstrip().startswith(mark)]
-    if not starts:
-        return None
-    index = starts[-1]
-    first = lines[index].lstrip()[1:]
-    rest = lines[index + 1:]
-    if agent == 'codex':
-        while rest and not rest[-1].strip():
-            rest.pop()
-        shortcuts = bool(rest) and bool(CODEX_SHORTCUTS.match(rest[-1]))
-        if shortcuts:
-            rest.pop()
-        status = bool(rest) and bool(CODEX_STATUS.match(rest[-1]))
-        if status:
-            rest.pop()
-        if not shortcuts and not status:
-            return None
-        body = '\n'.join([first, *rest]).strip()
-        # 빈 입력칸의 자리 글 — 초안이 아니다
-        return '' if body == BOX['codexPlaceholder'] else body
-    ends = [offset for offset, line in enumerate(rest) if CLAUDE_END.match(line)]
-    if not ends:
-        return None
-    body = '\n'.join([first, *rest[:ends[0]]]).strip()
-    # Claude 가 일하는 중 받은 글을 큐로 옮기고 빈 입력칸에 그리는 안내 — 초안이 아니다(pane-submit.mts 와 같다)
-    if body == BOX['claudeQueued'] and any(line.strip() == BOX['claudeQueuedHint'] for line in lines):
-        return ''
-    return body
+# 입력칸 읽기는 scripts/lib/input_box.py 한 곳(role-send.py 와 같이 쓴다)
+from input_box import input_of  # noqa: E402
 
 
 def ready(pane: str, agent: str, role: str = 'lead'):

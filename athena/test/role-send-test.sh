@@ -5,6 +5,7 @@
 #   있으면: 같은 작업 공간의 받는 역할 pane 에 '[pm → legal] …' 한 줄(send-text --enter --wait-start) · 다른 작업 공간의 같은 역할은 고르지 않음
 #   없으면: 받는 역할 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 그대로) + delegate.sh <역할> --item <아이템>(임시 칸이면 --beside 보낸 pane)
 #   양쪽 계획서 Progress 줄 · 사건 기록 role-send · 원문은 send/sent/ 로 · 띄우기 실패는 보낸 쪽 Progress 에 ⚠️
+#   보안: 옛 기록만 legal 인 셸 pane · 이름표가 다른 pane 에는 넣지 않는다 · 목록 뒤 셸로 돌아간 pane 은 보내기 직전에 걸러 새로 띄운다 · 입력칸에 초안이 있으면 넣지 않고 ⚠️
 #
 # 사용: test/role-send-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
 . "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
@@ -40,7 +41,9 @@ printf '%s\n' "$*" >> "$FAKE_DIR/log"
 case "$1 $2" in
   'pane list') printf '{"panes":%s}\n' "$(cat "$FAKE_DIR/panes" 2>/dev/null || echo '[]')" ;;
   'workspace list') printf '{"workspaces":%s}\n' "$(cat "$FAKE_DIR/workspaces" 2>/dev/null || echo '[]')" ;;
-  'pane read') printf '❯ \n' ;;
+  'pane get') python3 -c 'import json,sys;src=sys.argv[1];panes=json.load(open(src)) if src else [];print(json.dumps({"pane":next((p for p in panes if p["id"]==sys.argv[2]),{})}))' \
+      "$([ -f "$FAKE_DIR/panes-get" ] && echo "$FAKE_DIR/panes-get" || echo "$FAKE_DIR/panes")" "$3" ;;   # panes-get 이 있으면 다시 확인 때 그 목록(그사이 바뀐 pane)
+  'pane read') if [ -f "$FAKE_DIR/screen-$3" ]; then cat "$FAKE_DIR/screen-$3"; else printf '❯ \n────────\n'; fi ;;   # 기본은 빈 Claude 입력칸
   'pane run') printf '%s\n' "$4" >> "$FAKE_DIR/sent" ;;   # send-text --enter 는 화면 계층이 pane run 으로 넣는다
 esac
 exit 0
@@ -63,7 +66,7 @@ hasnt() { if grep -qF -- "$3" "$2" 2>/dev/null; then echo "  ✖ $1 ($2 에 '$3'
 # 훅 한 번 — <보낸 역할> <쓴 파일> → 훅 출력(additionalContext)
 hook() {
   printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$2" | env ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_WORKSPACE_ID=w1 \
-    ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" ATHENA_WAIT_START_SECONDS=0.2 ATHENA_ROLE_SEND_SYNC=1 \
+    ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" ATHENA_WAIT_START_SECONDS=0.2 ATHENA_ROLE_SEND_SYNC=1 ATHENA_ROLE_SEND_DRAFT_WAIT=0 \
     ATHENA_AGENT="$1" ATHENA_PLAN="$PM_PLAN" python3 "$BODY/scripts/hooks/role-send.py"
 }
 write() { mkdir -p "$SEND"; printf '%s\n' "$2" > "$SEND/$1.md"; }
@@ -84,7 +87,8 @@ check "거부는 화면을 부르지 않음" "$(grep -c 'pane run' "$WORK/log" 2
 rm -f "$SEND"/*.md
 
 echo "▶ 받는 역할 pane 이 같은 칸에 있으면 그 pane 에"
-printf '[{"id":"p1","workspace_id":"w1"},{"id":"p7","workspace_id":"w2"},{"id":"p2","workspace_id":"w1"}]' > "$WORK/panes"
+LEGAL_PANES='[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p7","workspace_id":"w2","agent":"claude","label":"🤖 legal · other"},{"id":"p2","workspace_id":"w1","agent":"claude","label":"🤖 legal · tea-box · 법"}]'
+printf '%s' "$LEGAL_PANES" > "$WORK/panes"
 session p7 legal ""            # 다른 작업 공간의 legal — 고르지 않는다
 session p2 legal "plans/task/20261208-legal-tea.md"
 printf -- '# tea-box · 법\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 시작\n\n### Next\n1. x\n' > "$BODY/plans/task/20261208-legal-tea.md"
@@ -102,6 +106,43 @@ has "받는 쪽 Progress 줄" <(progress plans/task/20261208-legal-tea.md) "- [ 
 check "Progress 다음 절(Next)은 그대로" "$(grep -c '^### Next' "$BODY/$PM_PLAN")" 1
 has "사건 기록 role-send sent" "$EVENTS" '"result":"sent"'
 check "delegate 는 부르지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+
+echo "▶ 보안 — 셸 pane · 다른 이름표 · 그사이 셸로 돌아간 pane 에는 넣지 않는다 · 입력칸 초안"
+printf '[{"id":"w1","label":"tea-box"}]' > "$WORK/workspaces"
+# 옛 기록(pane-sessions)은 legal 이지만 claude 가 끝나 셸인 p2 — 넣지 않고 새로 띄운다(백틱 · $() 가 셸에서 실행되지 않게)
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"p2","workspace_id":"w1","agent":null,"label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes"
+write legal '셸 시험 `touch /tmp/x`'
+hook pm "$SEND/legal.md" > /dev/null
+hasnt "셸 pane(agent 없음)에 넣지 않음" "$WORK/log" "pane run p2"
+has "셸 pane 이면 새로 띄움" "$WORK/delegate" "legal"
+# 이름표가 그 역할이 아닌 claude pane(사용자가 같은 pane 에서 다른 일) — 넣지 않는다
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '[{"id":"p2","workspace_id":"w1","agent":"claude","label":"내 작업"}]' > "$WORK/panes"
+write legal '이름표 시험'
+hook pm "$SEND/legal.md" > /dev/null
+hasnt "이름표가 다른 pane 에 넣지 않음" "$WORK/log" "pane run p2"
+has "이름표가 다르면 새로 띄움" "$WORK/delegate" "legal"
+# 목록에서는 claude 였는데 보내기 직전 다시 보니 셸 — 넣지 않고 새로 띄운다
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '%s' "$LEGAL_PANES" > "$WORK/panes"
+printf '[{"id":"p2","workspace_id":"w1","agent":null,"label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes-get"
+write legal '다시 확인 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "보내기 직전 pane get 으로 다시 확인" "$WORK/log" "pane get p2"
+hasnt "그사이 셸이 된 pane 에 넣지 않음" "$WORK/log" "pane run p2"
+has "그사이 셸이면 새로 띄움" "$WORK/delegate" "legal"
+rm -f "$WORK/panes-get"
+# 입력칸에 사용자가 쓰던 글 — 넣지 않고 보낸 쪽 Progress 에 ⚠️
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '❯ 사용자가 쓰던 글\n────────\n' > "$WORK/screen-p2"
+write legal '초안 시험'
+hook pm "$SEND/legal.md" > /dev/null
+hasnt "초안이 있으면 넣지 않음" "$WORK/log" "pane run p2"
+check "초안이 있으면 새로 띄우지도 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+has "초안 — 보낸 쪽 ⚠️" <(progress "$PM_PLAN") "[pm → legal] 초안 시험 — ⚠️ 넘기지 못함: pane p2 입력칸에 보내지 않은 글이 있어"
+rm -f "$WORK/screen-p2" "$BODY/plans/task/"*-legal-rs* 
+printf '[]' > "$WORK/panes"
 
 echo "▶ 받는 역할 pane 이 없으면 같은 아이템 칸에 새 계획서로 띄우기"
 : > "$WORK/log"
