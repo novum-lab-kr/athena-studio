@@ -288,6 +288,18 @@ write tech 'p25 의 새 요청'; FROM_PANE=p25 hook pm "$SEND/tech.md" > /dev/nu
 has "왕복 뒤 새 요청은 진행 중 p27 에" "$WORK/log" "pane run p27 [pm → tech] p25 의 새 요청"
 hasnt "끝난 p26 으로 답장 오인 안 함" "$WORK/log" "pane run p26 [pm → tech] p25 의 새 요청"
 session p26 tech "$TECH_PLAN"; rm -f "$SEND/sent/".reply-*
+# 같은 tech pane 에 서로 다른 pm pane 이 차례로 물으면 기록이 덮이지 않고 — 어느 요청의 답인지 모르니 답장으로 보지 않는다(리뷰 지적 · 마지막 요청자 p24 로 오배달하던 것)
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p26","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+: > "$WORK/log"
+write tech 'p25 가 p26 에'; FROM_PANE=p25 hook pm "$SEND/tech.md" > /dev/null
+write tech 'p24 가 p26 에'; FROM_PANE=p24 hook pm "$SEND/tech.md" > /dev/null
+has "두 요청 모두 p26 에" "$WORK/log" "pane run p26 [pm → tech] p24 가 p26 에"
+printf -- '# 옛 pm\n\n## Checkpoint\n- Status: done\n\n### Progress\n- [x] 끝\n' > "$BODY/$PM_OLD"   # p24 는 끝 · p25 만 진행 중
+write pm 'p25 에게 할 답'; FROM_PANE=p26 hook tech "$SEND/pm.md" > /dev/null
+has "요청자 둘이면 진행 중 계획서 p25 로" "$WORK/log" "pane run p25 [tech → pm] p25 에게 할 답"
+hasnt "마지막 요청자 p24 로 안 감" "$WORK/log" "pane run p24 [tech → pm] p25 에게 할 답"
+hasnt "답장으로 보지 않음" <(progress "$TECH_PLAN" | grep 'p25 에게 할 답') "답장이라"
+printf -- '# 옛 pm\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 다시\n' > "$BODY/$PM_OLD"; rm -f "$SEND/sent/".reply-*
 # 답장 기록이 다른 pane 이 받은 것이면 답장으로 보지 않는다 — 둘 다 진행 중이면 앞 pane · 이유 기록
 : > "$WORK/log"
 printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p27","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
