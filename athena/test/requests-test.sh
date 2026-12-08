@@ -294,7 +294,7 @@ printf 'PNG' > "$ITEMS_DIR/demo/s1.png"; printf '<svg xmlns="http://www.w3.org/2
 printf 'SECRET' > "$WORK/outside.png"; ln -sf "$WORK/outside.png" "$ITEMS_DIR/demo/link.png"
 icode() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 check "아이템 폴더 png 는 200 · image/png · 쓰기 토큰 없이" '[ "$(icode http://127.0.0.1:47730/items/demo/s1.png)" = 200 ] && curl -sI http://127.0.0.1:47730/items/demo/s1.png | grep -qi "^content-type: image/png"'
-check "svg 는 CSP sandbox · nosniff 로 가둔다" 'H="$(curl -sI http://127.0.0.1:47730/items/demo/s2.svg)"; echo "$H" | grep -qi "^content-type: image/svg+xml" && echo "$H" | grep -qi "^content-security-policy:.*sandbox" && echo "$H" | grep -qi "^x-content-type-options: nosniff"' "$(curl -sI http://127.0.0.1:47730/items/demo/s2.svg)"
+check "svg 는 CSP sandbox · nosniff · CORP same-origin 으로 가둔다" 'H="$(curl -sI http://127.0.0.1:47730/items/demo/s2.svg)"; echo "$H" | grep -qi "^content-type: image/svg+xml" && echo "$H" | grep -qi "^content-security-policy:.*sandbox" && echo "$H" | grep -qi "^x-content-type-options: nosniff" && echo "$H" | grep -qi "^cross-origin-resource-policy: same-origin"' "$(curl -sI http://127.0.0.1:47730/items/demo/s2.svg)"
 check "그림이 아닌 확장자(md) 는 404" '[ "$(icode http://127.0.0.1:47730/items/demo/note.md)" = 404 ]'
 check "경로 탈출(%2e%2e · 인코딩한 /) 은 404" '[ "$(icode --path-as-is "http://127.0.0.1:47730/items/%2e%2e/%2e%2e/%2e%2e/athena.config.png")" = 404 ] && [ "$(icode "http://127.0.0.1:47730/items/demo%2f..%2f..%2f..%2fx.png")" = 404 ]'
 check "아이템 폴더 밖을 가리키는 링크는 404(내용을 내보내지 않는다)" '[ "$(icode http://127.0.0.1:47730/items/demo/link.png)" = 404 ] && ! curl -s http://127.0.0.1:47730/items/demo/link.png | grep -q SECRET'

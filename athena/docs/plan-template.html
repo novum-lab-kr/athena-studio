@@ -599,6 +599,9 @@ const PLAN = {
   // 글자는 textContent 로만 넣는다. 링크는 http(s) 만 걸고 그 밖(화면설계서 파일 경로)은 글자로 보인다.
   // 그림은 팩 아이템 폴더 기준 경로 — 현황판 /items/ 가 png · jpg · svg · webp 만 읽기 전용으로 내보낸다
   const SCREEN_IMAGE = /^[^/\\\u0000-\u001f]+(?:\/[^/\\\u0000-\u001f]+)*\.(?:png|jpe?g|svg|webp)$/i;
+  function decodeURIComponentSafe(value) {
+    try { return decodeURIComponent(value); } catch { return value; }
+  }
   function screenRef(screen) {
     const text = (value) => (typeof value === 'string' || typeof value === 'number') ? String(value).trim() : '';
     const box = el('div', 'screen-ref');
@@ -617,6 +620,13 @@ const PLAN = {
       anchor.textContent = t('screenOpen');
       line.appendChild(document.createTextNode(' · '));
       line.appendChild(anchor);
+      // 누르기 전에 어디로 가는지 보이게 — 호스트와 파일 이름을 글자로
+      const target = new URL(link);
+      const file = decodeURIComponentSafe(target.pathname.split('/').pop() || '');
+      const where = el('code', 'screen-path');
+      where.textContent = [target.host, file].filter(Boolean).join(' / ');
+      line.appendChild(document.createTextNode(' '));
+      line.appendChild(where);
     } else if (link) {
       const path = el('code', 'screen-path');
       path.textContent = link;

@@ -448,6 +448,9 @@ export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
 // 역할 에이전트 뼈대 — 프로필(role-<역할>.md 에 공통 조각 role-common.md 를 채운다) · 아이템 폴더 안내. 있는 파일은 그대로
 // Bash 는 주지 않는다 — 웹 글(WebFetch)과 명령 실행이 한 세션에 같이 있지 않게(맥락 문서 쓰기 · 코드 읽기는 Read · Write · Grep 으로 충분)
 const ROLE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'AskUserQuestion', 'WebSearch', 'WebFetch']
+// design 만 Artifact 를 더한다 — 그림을 claude.ai 에 비공개로 올려 링크로 보여 준다(role-design.md "그림 — 필요할 때만" · Bash 없이)
+/** @param {string} role */
+const roleTools = (role) => [...ROLE_TOOLS, ...(role === 'design' ? ['Artifact'] : [])].join(', ')
 const ITEMS_README = `# 아이템 맥락 문서
 
 역할 에이전트(pm · strategy · growth · legal · tech · design)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · \`<아이템>/context.md\` 한 장.
@@ -465,7 +468,7 @@ const scaffoldRoles = ({ athenaRoot, packDir, roles, made }) => {
   const templates = join(athenaRoot, 'docs/templates/pack')
   for (const role of roles) {
     if (!existsSync(join(templates, `role-${role}.md`))) continue   // 모르는 역할 — 템플릿이 없으면 만들지 않는다
-    writeIfMissing(join(packDir, 'agents', `${role}.md`), roleProfile(templates, role, ROLE_TOOLS.join(', ')), made)
+    writeIfMissing(join(packDir, 'agents', `${role}.md`), roleProfile(templates, role, roleTools(role)), made)
   }
   writeIfMissing(join(packDir, 'knowledge', 'items', 'README.md'), ITEMS_README, made)
 }
@@ -551,7 +554,7 @@ export const backfillRoles = ({ athenaRoot, packDir, write = false }) => {
   }
   const templates = join(athenaRoot, 'docs/templates/pack')
   const files = [
-    ...roles.filter((role) => existsSync(join(templates, `role-${role}.md`))).map((role) => ({ path: join(packDir, 'agents', `${role}.md`), what: `역할 프로필 ${role}`, text: () => roleProfile(templates, role, ROLE_TOOLS.join(', ')) })),
+    ...roles.filter((role) => existsSync(join(templates, `role-${role}.md`))).map((role) => ({ path: join(packDir, 'agents', `${role}.md`), what: `역할 프로필 ${role}`, text: () => roleProfile(templates, role, roleTools(role)) })),
     { path: join(packDir, 'knowledge', 'items', 'README.md'), what: '아이템 폴더 안내', text: () => ITEMS_README },
   ]
   for (const file of files) {

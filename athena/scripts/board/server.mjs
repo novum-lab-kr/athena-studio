@@ -2006,7 +2006,7 @@ const handleRequest = async (request, response) => {
     const path = kind ? safeDecodedPath('/docs/knowledge' + url.pathname) : ''
     if (path && insideDir(path, 'docs/knowledge/items') && statSync(path).isFile()) {
       response.writeHead(200, {
-        'Content-Type': kind, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Type': kind, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin',
         'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
       })
       response.end(request.method === 'HEAD' ? undefined : readFileSync(path))
