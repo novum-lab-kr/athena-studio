@@ -20,6 +20,25 @@ try {
 // 소켓 경로 104바이트 제한 — os.tmpdir() 는 길 수 있어 /tmp 아래 짧게
 const workDir = () => fs.mkdtempSync('/tmp/asd-test-')
 
+// 띄운 데몬 — 시험이 끊기면(러너가 SIGTERM · 시간 초과 뒤 종료) finally 가 돌지 않아 떼어 띄운 데몬과 그 셸이
+// launchd 아래 남아 쌓였다(2026-12-08). 끝날 때 아직 사는 것을 모두 끈다 — 끝난 데몬은 목록에서 빼 다른 프로세스가 받은 pid 를 건드리지 않는다
+const running = new Set()
+function stopRunning() {
+  for (const pid of running) {
+    try {
+      process.kill(pid, 'SIGTERM')
+    } catch {}
+  }
+  running.clear()
+}
+process.on('exit', stopRunning)
+for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]]) {
+  process.once(signal, () => {
+    stopRunning()
+    process.exit(code)
+  })
+}
+
 function startDaemon(dir) {
   const socket = path.join(dir, 'd.sock')
   const endpoint = path.join(dir, 'endpoint.json')
@@ -29,6 +48,8 @@ function startDaemon(dir) {
     stdio: ['ignore', log, log],
   })
   child.unref()
+  running.add(child.pid)
+  child.once('exit', () => running.delete(child.pid))
   fs.closeSync(log)
   return { socket, endpoint, pid: child.pid }
 }
@@ -489,6 +510,7 @@ test('떼어 띄운 데몬은 띄운 쪽이 끝나도 셸과 함께 산다', { s
     child.unref()
     console.log(child.pid)`
   const daemonPid = await new Promise((resolve, reject) => execFile(process.execPath, ['-e', launcher], (error, stdout) => (error ? reject(error) : resolve(Number(stdout.trim())))))
+  running.add(daemonPid) // 내 자식이 아니라 끝남을 못 듣는다 — finally 에서 뺀다
   try {
     await waitForSocket(path.join(dir, 'd.sock'), '데몬 소켓')
     const app = await connect(path.join(dir, 'd.sock'))
@@ -499,6 +521,7 @@ test('떼어 띄운 데몬은 띄운 쪽이 끝나도 셸과 함께 산다', { s
     await waitFor(async () => (await cli(path.join(dir, 'd.sock'), ['pane', 'is-shell', 'p1'])).code === 0, '셸 프롬프트')
   } finally {
     process.kill(daemonPid, 'SIGTERM')
+    running.delete(daemonPid)
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })

@@ -7,7 +7,40 @@
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/athena-heavy-test.XXXXXX")"
-trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$TMP"' EXIT
+
+# 인자로 받은 pid 들과 그 자손 — 신호를 보내기 전에 모아 둔다(heavy.sh 가 먼저 죽으면 자손은 launchd 아래로 옮겨 가 못 찾는다)
+tree_of() {
+  ps -axo pid=,ppid= | awk -v roots=" $* " '{parent[$1]=$2} END{for (pid in parent) {node=pid; while ((node in parent) && node > 1) {if (index(roots, " " node " ")) {print pid; break} node=parent[node]}}}'
+}
+# 띄운 일을 자손까지 끄고 끝날 때까지 기다린다(2026-11-09 — 고정 sleep 1 대신 wait <pid>). 서브셸은 heavy.sh 를 exec 해 그 pid 가 곧 heavy.sh 다.
+# 명령을 돌리는 중인 heavy.sh 는 TERM 을 받아도 앞쪽 감시 sleep 5 가 끝나야 trap 이 돈다 — 그래서 heavy.sh 만 끄고 1초 뒤 KILL 하면
+# 자식(가짜 개발 서버 node)이 정리되지 않고 포트를 연 채 남아 쌓였다(2026-12-08 · 600개 넘게). 자손을 먼저 모아 같이 끈다 — 최대 1초 기다려 남으면 KILL 하고 거둔다
+stop_bg() {
+  local jobs_now pids pid alive _; jobs_now="$(jobs -p)"; [ -n "$jobs_now" ] || return 0
+  pids="$(tree_of $jobs_now)"
+  kill $pids 2>/dev/null
+  for _ in $(seq 1 20); do
+    alive=""; for pid in $pids; do kill -0 "$pid" 2>/dev/null && alive=1; done
+    [ -n "$alive" ] || break; sleep 0.05
+  done
+  [ -z "$alive" ] || kill -9 $pids 2>/dev/null
+  wait $jobs_now 2>/dev/null; return 0
+}
+# $TMP 의 파일(로그 · 작업 폴더)을 쥔 프로세스 끄기 — 띄운 것은 모두 출력을 $TMP 로 받으니 이 시험이 띄운 것만 걸린다
+sweep_tmp() {
+  local left
+  command -v lsof >/dev/null 2>&1 || return 0
+  left="$(lsof -t +D "$TMP" 2>/dev/null | grep -vx "$$")"
+  [ -z "$left" ] || kill -9 $left 2>/dev/null
+}
+# 끝날 때(성공 · 실패 · 중단) — 남은 일을 자손까지 끄고, 그래도 남은 것을 끈다
+finish() { stop_bg; sweep_tmp; rm -rf "$TMP"; }
+trap finish EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP   # 신호로 끊겨도 EXIT 정리가 돈다
+# 시험 셸이 SIGKILL 로 끝나면 EXIT 정리가 돌지 않는다 — 지킴이가 셸이 사라진 것을 보고 대신 끈다(_lib.sh athena_test_guard 와 같은 방식).
+# jobs 에서 빼 둔다(disown) — stop_bg 가 지킴이를 끄지 않게
+( while kill -0 $$ 2>/dev/null; do sleep 1; done; sweep_tmp; rm -rf "$TMP" ) </dev/null >/dev/null 2>&1 &
+disown $!
 FAIL=0
 check() { if eval "$2"; then echo "  ✔ $1"; else echo "  ✖ $1"; FAIL=1; fi; }
 
@@ -36,18 +69,6 @@ echo 80 > "$TMP/free"
 new_lock() { export ATHENA_HEAVY_LOCK="$TMP/lock.$1"; }
 run_bg() { ( "$SRC/scripts/heavy.sh" sleep "$1" > "$2" 2>&1 ) & }   # <초> <로그>
 waitfor() { local i; for i in $(seq 1 40); do eval "$1" && return 0; sleep 0.25; done; return 1; }
-# 띄운 일을 끄고 끝날 때까지 기다린다(2026-11-09 — 고정 sleep 1 대신 wait <pid>). 서브셸은 heavy.sh 를 exec 해 그 pid 가 곧 heavy.sh 다.
-# 명령을 돌리는 중인 heavy.sh 는 TERM 을 받아도 앞쪽 감시 sleep 5 가 끝나야 trap 이 돌고 자식 정리에 3초를 더 써 7초쯤 걸린다 — 최대 1초 기다려 남으면 KILL 하고 거둔다
-stop_bg() {
-  local pids pid alive _; pids="$(jobs -p)"; [ -n "$pids" ] || return 0
-  kill $pids 2>/dev/null
-  for _ in $(seq 1 20); do
-    alive=""; for pid in $pids; do kill -0 "$pid" 2>/dev/null && alive=1; done
-    [ -n "$alive" ] || break; sleep 0.05
-  done
-  [ -z "$alive" ] || kill -9 $pids 2>/dev/null
-  wait $pids 2>/dev/null; return 0
-}
 
 echo "자리 2개 (여유 80%)"
 new_lock a; export ATHENA_HEAVY_SLOTS=2
