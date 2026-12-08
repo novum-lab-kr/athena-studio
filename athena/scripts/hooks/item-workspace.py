@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""역할 에이전트의 임시 칸(new-item-<계획서 해시>)을 아이템 이름으로 바꾸는 훅 (PostToolUse · Write · Edit — 역할 에이전트에만 건다 · scripts/lib/agent_hooks.py).
+"""역할 에이전트의 임시 칸(new-item-<무작위 6자>)을 아이템 이름으로 바꾸는 훅 (PostToolUse · Write · Edit — 역할 에이전트에만 건다 · scripts/lib/agent_hooks.py).
 
-왜: delegate.sh 는 아이템 이름을 모를 때 역할 pane 을 계획서마다 따로인 임시 작업 공간 new-item-<계획서 해시> 에 띄운다. 아이템 이름은 역할이 맥락 문서
+왜: delegate.sh 는 아이템 이름을 모를 때 역할 pane 을 띄울 때마다 따로인 임시 작업 공간 new-item-<무작위 6자> 에 띄운다. 아이템 이름은 역할이 맥락 문서
   docs/knowledge/items/<아이템>/context.md 를 쓸 때 정해진다(role-common.md) — 그때 왼쪽 칸 이름도 그 이름으로 바꾼다(2026-12-08 사용자 요청).
 무엇을: 쓴 파일이 그 맥락 문서이고, 부른 pane 의 작업 공간이 임시 칸일 때만 그 작업 공간 · 같은 이름 탭을 아이템 이름으로.
   - 이미 그 이름의 칸이 있으면(같은 아이템 칸 · 같은 이름 레포 칸) 바꾸지 않는다 — 데몬은 pane 을 다른 작업 공간으로 옮기지 못해 같은 이름 칸이 둘 생긴다
@@ -22,7 +22,7 @@ ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 import screen  # noqa: E402 — 화면 계층 — pane · 작업 공간을 다루는 곳은 scripts/lib/screen.py 하나
 
-# delegate.sh 의 임시 이름 — new-item-<계획서 해시 6자>(계획서마다 따로 · PR #416 자동 리뷰) · 옛 delegate.sh 가 만든 new-item 도
+# delegate.sh 의 임시 이름 — new-item-<무작위 6자>(띄울 때마다 따로 · PR #416 자동 리뷰) · 옛 delegate.sh 가 만든 new-item 도
 TEMP_LABEL = re.compile(r'^new-item(?:-[0-9a-f]{6})?$')
 CONTEXT = re.compile(r'(?:^|/)docs/knowledge/items/([a-z0-9][a-z0-9-]*)/context\.md$')
 ITEM_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')  # CONTEXT 의 아이템 자리와 같다
