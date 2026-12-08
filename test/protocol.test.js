@@ -14,6 +14,21 @@ test('프레이밍: 조각 · 여러 줄 · 빈 줄 · 깨진 줄', () => {
   assert.equal(protocol.encode({ a: 1 }), '{"a":1}\n')
 })
 
+// 새 창 attach 답은 pane 마다 되살릴 화면이라 수십 MB 한 줄이 조각으로 온다 — 조각마다 처음부터 찾으면 제곱으로 느려져 앱 main 이 멈췄다(2026-12-08)
+test('프레이밍: 큰 한 줄을 작은 조각으로 받아도 한 번에 · 빨리', () => {
+  const messages = []
+  const feed = protocol.createDecoder((message) => messages.push(message))
+  const big = protocol.encode({ id: 7, result: { snapshot: 'x'.repeat(32 * 1024 * 1024) } }) + protocol.encode({ event: 'data', text: '다음' })
+  const started = performance.now()
+  for (let at = 0; at < big.length; at += 65536) feed(big.slice(at, at + 65536))
+  const took = performance.now() - started
+  assert.equal(messages.length, 2)
+  assert.equal(messages[0].result.snapshot.length, 32 * 1024 * 1024)
+  assert.deepEqual(messages[1], { event: 'data', text: '다음' })
+  // 고치기 전에는 2초 넘게 걸렸다(조각마다 앞부분을 다시 잇고 찾기) · 지금은 수십 ms
+  assert.ok(took < 1000, `32MB 한 줄 ${Math.round(took)}ms`)
+})
+
 test('오류 응답: 모르는 코드는 internal', () => {
   assert.deepEqual(protocol.errorReply(3, 'timeout', '늦음'), { id: 3, ok: false, error: { code: 'timeout', message: '늦음' } })
   assert.equal(protocol.errorReply(3, 'weird', 'x').error.code, 'internal')

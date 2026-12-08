@@ -52,6 +52,7 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 - Fix false send failures for a busy agent pane — text queued during a tool run counts as delivered
 - Fix role handoffs landing in a finished pane — replies go to the asking pane first
 - Fix long titles overlapping the send button in the decision console bar
+- Fix terminals stalling on full screen or a new window with many panes — hidden panes resize on show
 
 ## 0.84 (v0.84.0 – · Dec 8, 2026)
 

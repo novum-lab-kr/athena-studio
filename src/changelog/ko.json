@@ -333,5 +333,6 @@
   "Add a tech lead role agent — feasibility, external APIs, cost and schedule before mockups": "기술 리드 역할 에이전트(tech) 추가 — 시안 전에 가능 범위 · 외부 API · 비용 · 기간 확인",
   "Fix false send failures for a busy agent pane — text queued during a tool run counts as delivered": "일하는 pane 에 보낸 글의 거짓 전송 실패 수정 — 대기열에 들어가면 전달됨",
   "Fix role handoffs landing in a finished pane — replies go to the asking pane first": "역할 넘기기가 끝난 pane 으로 가던 것 수정 — 답장은 물어본 pane 으로 먼저",
-  "Fix long titles overlapping the send button in the decision console bar": "결정 콘솔 아래 막대의 긴 제목이 보내기 버튼과 겹치던 문제 수정 — 두 줄 · 호버로 전체"
+  "Fix long titles overlapping the send button in the decision console bar": "결정 콘솔 아래 막대의 긴 제목이 보내기 버튼과 겹치던 문제 수정 — 두 줄 · 호버로 전체",
+  "Fix terminals stalling on full screen or a new window with many panes — hidden panes resize on show": "pane 이 많을 때 전체 화면 · 새 창에서 터미널이 멈추던 것 수정 — 숨은 pane 은 보일 때 맞춤"
 }

@@ -618,13 +618,58 @@ test('숨은 탭에 delegate 고르기로 8번 덧붙여도 데몬 크기가 실
     // 앱이 그리는 탭은 건드리지 않는다(앱이 실제 칸 크기를 알린다)
     const shown = (await listed()).find((pane) => pane.id === athena.pane)
     assert.deepEqual([shown.cols, shown.rows], [181, 67])
-    // 창이 줄어 보이는 탭 크기를 알리면 숨은 탭 pane 도 바로 그 폭으로 — 목록에 옛 폭이 남으면 고르기가 실제로는 좁은 pane 을 자른다
-    await app.call('tab size', { tab: athena.tab, cols: 80, rows: 67 })
+    // 창이 줄어 보이는 탭 크기를 알리면 숨은 탭 pane 목록도 바로 그 폭으로 — 목록에 옛 폭이 남으면 고르기가 실제로는 좁은 pane 을 자른다
+    // 창 크기가 여러 번 바뀌어도(전체 화면 전환 · 2026-12-08) 숨은 탭 pty 는 그대로다 — 바꾸면 숨은 에이전트가 모두 화면을 다시 그려 데몬 · 앱이 멈췄다
+    const actual = async () => Object.fromEntries((await app.call('state')).result.panes.filter((pane) => pane.tab === tab).map((pane) => [pane.id, [pane.cols, pane.rows]]))
+    const before = await actual()
+    for (const cols of [120, 100, 90, 80]) await app.call('tab size', { tab: athena.tab, cols, rows: 67 })
     const narrow = layout.computeRects(tree, { x: 0, y: 0, width: 80, height: 67 }, 1)
+    const narrowSize = (paneId) => [Math.max(2, narrow[paneId].width), Math.max(2, narrow[paneId].height)]
     for (const pane of (await listed()).filter((entry) => entry.tab_id === tab)) {
-      assert.deepEqual([pane.cols, pane.rows], [Math.max(2, narrow[pane.id].width), Math.max(2, narrow[pane.id].height)], `${pane.id} 창이 준 뒤 크기`)
+      assert.deepEqual([pane.cols, pane.rows], narrowSize(pane.id), `${pane.id} 창이 준 뒤 크기`)
     }
+    assert.deepEqual(await actual(), before, '숨은 탭 pty 는 창 크기를 따라 바로 바뀌지 않는다')
     assert.equal(pickSplit((await listed()).filter((pane) => pane.tab_id === tab)), null, '폭 40칸 미만이 되는 자르기는 없다')
+    // 숨은 채 나누면 그 탭 pty 를 탭 크기로 한 번에 맞춘다(보이게 되면 앱이 실제 칸 크기를 알린다)
+    const extra = await cli(daemon.socket, ['pane', 'split', '--target', Object.keys(before)[0], '--direction', 'down', '--no-focus'])
+    assert.equal(extra.code, 0, extra.stderr)
+    const splitTree = (await app.call('state')).result.tabs.find((entry) => entry.id === tab).tree
+    const splitRects = layout.computeRects(splitTree, { x: 0, y: 0, width: 80, height: 67 }, 1)
+    const expected = Object.fromEntries(Object.keys(splitRects).map((paneId) => [paneId, [Math.max(2, splitRects[paneId].width), Math.max(2, splitRects[paneId].height)]]))
+    // 화면 버퍼 크기는 앞 출력을 다 읽은 뒤 따라온다(Pane.resize)
+    const same = async () => {
+      const now = await actual()
+      return Object.keys(expected).every((paneId) => JSON.stringify(now[paneId]) === JSON.stringify(expected[paneId])) && Object.keys(now).length === Object.keys(expected).length
+    }
+    await waitFor(same, '숨은 채 나눈 뒤 pty 크기')
+    app.close()
+  } finally {
+    try {
+      process.kill(daemon.pid, 'SIGTERM')
+    } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// 보이던 탭을 닫아 숨은 탭이 activate 없이 보이게 되면 pane 목록은 어림(fitPending) 대신 지금 pty 크기 — 앱이 실제 칸 크기를 알린다(2026-12-08 리뷰)
+test('보이던 탭을 닫아 보이게 된 숨은 탭은 pane 목록이 지금 pty 크기', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+  const dir = workDir()
+  const daemon = startDaemon(dir)
+  try {
+    await waitForSocket(daemon.socket, '데몬 소켓')
+    const app = await connect(daemon.socket)
+    await app.call('hello', { protocol: protocol.PROTOCOL })
+    const first = (await app.call('tab new', { cwd: dir, cols: 100, rows: 30 })).result
+    const second = (await app.call('tab new', { workspace: first.workspace, cwd: dir, cols: 100, rows: 30 })).result
+    await app.call('attach')
+    await app.call('tab size', { tab: second.tab, cols: 150, rows: 40 })
+    const listed = async () => JSON.parse((await cli(daemon.socket, ['pane', 'list'])).stdout).panes.find((pane) => pane.id === first.pane)
+    const hidden = await listed()
+    assert.deepEqual([hidden.cols, hidden.rows], [150, 40], '숨은 동안은 탭 크기로 어림')
+    await app.call('tab close', { tab: second.tab })
+    await waitFor(async () => !(await app.call('state')).result.tabs.some((tab) => tab.id === second.tab), '보이던 탭 닫힘')
+    const shown = await listed()
+    assert.deepEqual([shown.cols, shown.rows], [100, 30], '보이게 된 탭은 지금 pty 크기')
     app.close()
   } finally {
     try {
