@@ -335,5 +335,6 @@
   "Fix false send failures for a busy agent pane — text queued during a tool run counts as delivered": "作業中のペインへの誤った送信失敗を修正 — キューに入れば送信済み",
   "Fix role handoffs landing in a finished pane — replies go to the asking pane first": "ロールの引き継ぎが終わったペインに届く問題を修正 — 返信はまず尋ねたペインへ",
   "Fix long titles overlapping the send button in the decision console bar": "決定コンソール下部バーの長いタイトルが送信ボタンと重なる問題を修正 — 2行 · ホバーで全文",
-  "Fix terminals stalling on full screen or a new window with many panes — hidden panes resize on show": "pane が多いと全画面 · 新規ウィンドウでターミナルが止まる問題を修正 — 隠れた pane は表示時に調整"
+  "Fix terminals stalling on full screen or a new window with many panes — hidden panes resize on show": "pane が多いと全画面 · 新規ウィンドウでターミナルが止まる問題を修正 — 隠れた pane は表示時に調整",
+  "Add a product designer role agent — reviews screen specs and recommends the UI for each situation": "プロダクトデザイナーのロールエージェント(design)を追加 — 画面設計書のレビュー · 状況に合う UI の提案"
 }

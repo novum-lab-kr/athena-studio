@@ -75,7 +75,7 @@ UNDECIDED = '(미결정)'
 
 
 def is_role(agent: str) -> bool:
-    """역할 에이전트(팩 pack.json roles — pm · strategy · growth · legal · tech)인가. 설정을 못 읽으면 거짓"""
+    """역할 에이전트(팩 pack.json roles — pm · strategy · growth · legal · tech · design)인가. 설정을 못 읽으면 거짓"""
     try:
         from athena_config import load
         return bool(agent) and agent in (load(str(ATHENA_DIR)).get('roles') or [])

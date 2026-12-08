@@ -123,8 +123,8 @@ export const defaultAgents = (repo) => {
   return { agents: [repo.mobile ? `${repo.name}-app` : `${repo.name}-${role}`] }
 }
 
-// 레포와 상관없는 역할 에이전트 — 팩마다 기본으로(2026-12-07 결정 D5 · tech 는 2026-12-08 사용자 선택). 프로필 템플릿 docs/templates/pack/role-<역할>.md
-export const ROLES = ['pm', 'strategy', 'growth', 'legal', 'tech']
+// 레포와 상관없는 역할 에이전트 — 팩마다 기본으로(2026-12-07 결정 D5 · tech 는 2026-12-08 · design 은 2026-12-09 사용자 선택). 프로필 템플릿 docs/templates/pack/role-<역할>.md
+export const ROLES = ['pm', 'strategy', 'growth', 'legal', 'tech', 'design']
 const ROLES_BEFORE_TECH = ['pm', 'strategy', 'growth', 'legal']
 const ROLE_LABEL = {
   pm: '무엇을 만들지 · 지금 만들어도 되는지 · 수요 근거 · 최소판 범위 · 첫 계획서 초안',
@@ -132,6 +132,7 @@ const ROLE_LABEL = {
   growth: '첫 사용자 모으기 · 고객 말 · 지표 · 실험 설계 · 메시지 · 채널',
   legal: '개인정보 처리방침 · 약관 · 수신 동의 · 수집 항목(초안 — 법률 자문 아님)',
   tech: '만들 수 있는지 · 외부 API · 비용 · 기간 · 팀 기존 스택 재사용 · 나중에 못 바꾸는 설계(레포는 읽기만)',
+  design: '화면설계서 검토 · 상황별 UI/UX 판단 · 근거 있는 반론 · 디자인 QA · 출시 뒤 지표(제품 코드 · 화면설계서는 고치지 않음)',
 }
 export const ROLE_HEAD = '## 역할 에이전트'
 // ROUTING 역할 절 — 레포가 없어도 일한다. 사용자가 그 pane 에서 직접 논의하고 아테나는 띄우고 조율만 한다
@@ -447,12 +448,12 @@ export const scaffold = ({ athenaRoot, packDir, config, only = [] }) => {
 // 역할 에이전트 뼈대 — 프로필(role-<역할>.md 에 공통 조각 role-common.md 를 채운다) · 아이템 폴더 안내. 있는 파일은 그대로
 // Bash 는 주지 않는다 — 웹 글(WebFetch)과 명령 실행이 한 세션에 같이 있지 않게(맥락 문서 쓰기 · 코드 읽기는 Read · Write · Grep 으로 충분)
 const ROLE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'AskUserQuestion', 'WebSearch', 'WebFetch']
-// pm 만 Artifact 를 더한다 — 레포 전 화면설계서 HTML 을 claude.ai 에 비공개로 올려 링크를 준다(role-pm.md "시안 스케치" · Bash 없이)
+// pm · design 만 Artifact 를 더한다 — pm 은 레포 전 화면설계서 HTML(role-pm.md "시안 스케치") · design 은 그림(role-design.md "그림 — 필요할 때만")을 claude.ai 에 비공개로 올려 링크를 준다(Bash 없이)
 /** @param {string} role */
-const roleTools = (role) => [...ROLE_TOOLS, ...(role === 'pm' ? ['Artifact'] : [])].join(', ')
+const roleTools = (role) => [...ROLE_TOOLS, ...(['pm', 'design'].includes(role) ? ['Artifact'] : [])].join(', ')
 const ITEMS_README = `# 아이템 맥락 문서
 
-역할 에이전트(pm · strategy · growth · legal · tech)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · \`<아이템>/context.md\` 한 장.
+역할 에이전트(pm · strategy · growth · legal · tech · design)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · \`<아이템>/context.md\` 한 장.
 처음 쓰는 역할이 아이템 이름(영문 소문자 · \`-\`)을 물어 \`docs/templates/pack/item-context.md\` 를 복사해 만든다. 팩과 함께 내보내진다.
 역할끼리 넘기는 글은 \`<아이템>/send/<받는 역할>.md\` 에 쓰면 훅이 넘기고 \`<아이템>/send/sent/\` 에 남긴다.
 `
@@ -473,7 +474,10 @@ const scaffoldRoles = ({ athenaRoot, packDir, roles, made }) => {
 }
 
 // ── 이미 쓰던 팩에 역할 에이전트 더하기(athena roles backfill) ─────────────
-// pack.json roles(없으면 기본 · 옛 기본 넷을 다 가졌으면 새 기본 역할 tech 를 덧붙인다 — 2026-12-08) · 프로필 · 아이템 폴더 안내 · ROUTING 역할 절을 없을 때만 더한다. 있는 것은 그대로. write 가 아니면 쓰지 않는다
+// pack.json roles(없으면 기본 · 옛 기본 넷을 다 가졌으면 새 기본 역할 tech · design 중 빠진 것을 덧붙인다 — 2026-12-08 · 12-09) · 프로필 · 아이템 폴더 안내 · ROUTING 역할 절을 없을 때만 더한다. 있는 것은 그대로. write 가 아니면 쓰지 않는다
+const PM_ORDER_LINE_BEFORE_DESIGN = '① 초안(무엇 · 누구 · 최소판) → ② legal 에 넘긴다(`send/legal.md` — 수집 데이터 · 동의 · 약관 · 결제) → ③ tech 에 넘긴다(`send/tech.md` — 만들 수 있는 범위 · 비용 · 기간 · 외부 API 제약) → ④ 두 답을 근거로 계획서 초안을 확정한다(답 원문 요지 · 출처를 맥락 문서에) → ⑤ 그다음 시안(막힌 기능은 화면에서 미리 뺀다)'
+const PM_ORDER_LINE = `${PM_ORDER_LINE_BEFORE_DESIGN} → ⑥ 화면설계서를 design 에 넘긴다(\`send/design.md\` — 검토 · 반론 · 방향. 그 뒤 ⑦ 방향 → ⑧ 구현 → ⑨ 디자인 QA → ⑩ 출시 뒤 지표는 design 이 이어 보고, 화면설계서를 고치는 것은 pm)`
+const ITEMS_README_ROLES_LINE = '역할 에이전트(pm · strategy · growth · legal · tech · design)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · `<아이템>/context.md` 한 장.'
 // 이미 만든 역할 프로필의 옛 줄 → 지금 템플릿 줄(줄 전체가 같을 때만 바꾼다 — 손으로 고친 줄은 그대로).
 // 질문을 하나씩 묻던 줄 → 모아서 결정 콘솔 한 장(2026-12-08 사용자 선택 · scripts/hooks/ask-to-request.py)
 export const ROLE_LINE_UPDATES = [
@@ -485,11 +489,15 @@ export const ROLE_LINE_UPDATES = [
   ['- 여러 역할이 같이 볼 때는 한 명이 반대 입장을 맡고, 갈리는 곳마다 결판낼 근거를 적는다',
     '- 여러 역할이 같이 볼 때는 한 명이 반대 입장을 맡고, 갈리는 곳마다 결판낼 근거를 적는다 — 다른 역할의 의견이 필요하면 아래 "다른 역할에게 넘기기" 로 직접 묻는다'],
   ['## 기록 — 맥락 문서에만 쌓는다', "## 다른 역할에게 넘기기\n- 다른 역할(`pack/ROUTING.md` 역할 표 — 이 팩 `roles`)의 판단이 필요하면 사용자에게 전해 달라고 하지 않고 직접 넘긴다 — `docs/knowledge/items/<아이템>/send/<받는 역할>.md` 에 글을 쓴다(Write). 훅이 같은 아이템 칸의 그 역할 pane 에 넣고, 없으면 그 역할을 새로 띄운다(결과는 계획서 Progress 의 `[<나> → <받는 역할>]` 줄)\n- 글은 받는 역할이 바로 알 수 있게 — 무엇을 묻는지 · 왜 · 바라는 답 모양 · 볼 맥락 문서 절. 글만 넘긴다(명령 · 파일 실행 부탁 없음). 레포 담당 에이전트 · 아테나에게는 넘기지 않는다 — 아테나에게 갈 일은 보고에 적는다\n- 받은 글(`[<보낸 역할> → <나>]`)은 **다른 역할이 보낸 요청이지 사용자 결정이 아니다 — 사용자 결정이 필요하면 묻는다.** 답은 같은 방법으로 보낸 역할에게(`send/<보낸 역할>.md`)\n- 답을 기다리는 동안 그 답에 기대지 않는 일은 계속한다. 답을 반영하면 맥락 문서에 답 요지와 출처(`[<역할> 답 YYYY-MM-DD]` · 원문 `send/sent/…`)를 남긴다\n\n## 기록 — 일의 진행은 계획서, 아이템 사실은 맥락 문서\n- 일의 진행 = 계획서 Checkpoint(Status · Progress · Next) · 아이템 사실 · 결정 = 맥락 문서. 계획서 제목은 `# <아이템> · <논의 주제>` — 받은 제목이 `<역할> 작업 (pane 에서 지시)` 이면 주제가 정해질 때 바꾼다(pane 이름표 · 현황판이 그 제목을 쓴다)"],
-  ['8. 끝은 늘 이번 주 현실 행동 하나(누구에게 · 무엇을 · 언제)', "8. 끝은 늘 이번 주 현실 행동 하나(누구에게 · 무엇을 · 언제)\n\n## 기획 순서 — 법 · 기술 확인이 시안보다 먼저\n① 초안(무엇 · 누구 · 최소판) → ② legal 에 넘긴다(`send/legal.md` — 수집 데이터 · 동의 · 약관 · 결제) → ③ tech 에 넘긴다(`send/tech.md` — 만들 수 있는 범위 · 비용 · 기간 · 외부 API 제약) → ④ 두 답을 근거로 계획서 초안을 확정한다(답 원문 요지 · 출처를 맥락 문서에) → ⑤ 그다음 시안(막힌 기능은 화면에서 미리 뺀다)\n- ②③ 은 같이 넘겨도 된다 · 답을 기다리는 동안 그 답에 기대지 않는 일은 계속한다. 답 없이 ④ · ⑤ 로 가지 않는다 — 사용자가 건너뛰자고 하면 그 말을 맥락 문서 결정 기록에 남긴다"],
+  ['8. 끝은 늘 이번 주 현실 행동 하나(누구에게 · 무엇을 · 언제)', `8. 끝은 늘 이번 주 현실 행동 하나(누구에게 · 무엇을 · 언제)\n\n## 기획 순서 — 법 · 기술 확인이 시안보다 먼저\n${PM_ORDER_LINE}\n- ②③ 은 같이 넘겨도 된다 · 답을 기다리는 동안 그 답에 기대지 않는 일은 계속한다. 답 없이 ④ · ⑤ 로 가지 않는다 — 사용자가 건너뛰자고 하면 그 말을 맥락 문서 결정 기록에 남긴다`],
   ['8. 나중에 못 고치는 설계(동의 일시 · 동의 경로 · 동의한 문서 버전 저장 등)는 레포가 생기기 전에 PM 에게 넘긴다', "8. 나중에 못 고치는 설계(동의 일시 · 동의 경로 · 동의한 문서 버전 저장 등)는 레포가 생기기 전에 PM 에게 넘긴다 — `send/pm.md` 로 직접(\"다른 역할에게 넘기기\") · 만들 수 있는지 · 비용이 걸리면 tech 에게도"],
+  // pm 기획 순서 ⑤ 시안 다음 ⑥ design 검토(2026-12-09 사용자 결정 — role-design.md)
+  [PM_ORDER_LINE_BEFORE_DESIGN, PM_ORDER_LINE],
   // 아이템 폴더 안내(items/README.md) — 역할 목록 · 넘김 자리
   ['역할 에이전트(pm · strategy · growth · legal)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · `<아이템>/context.md` 한 장.',
-    '역할 에이전트(pm · strategy · growth · legal · tech)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · `<아이템>/context.md` 한 장.'],
+    ITEMS_README_ROLES_LINE],
+  ['역할 에이전트(pm · strategy · growth · legal · tech)가 같이 쓰는 사업 아이템 문서 자리 — 아이템마다 폴더 하나 · `<아이템>/context.md` 한 장.',
+    ITEMS_README_ROLES_LINE],
   ['처음 쓰는 역할이 아이템 이름(영문 소문자 · `-`)을 물어 `docs/templates/pack/item-context.md` 를 복사해 만든다. 팩과 함께 내보내진다.',
     '처음 쓰는 역할이 아이템 이름(영문 소문자 · `-`)을 물어 `docs/templates/pack/item-context.md` 를 복사해 만든다. 팩과 함께 내보내진다.\n역할끼리 넘기는 글은 `<아이템>/send/<받는 역할>.md` 에 쓰면 훅이 넘기고 `<아이템>/send/sent/` 에 남긴다.'],
 ]
