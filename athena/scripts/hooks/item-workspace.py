@@ -24,6 +24,7 @@ import screen  # noqa: E402 — 화면 계층 — pane · 작업 공간을 다�
 
 TEMP_LABEL = 'new-item'  # delegate.sh 의 임시 이름과 같다
 CONTEXT = re.compile(r'(?:^|/)docs/knowledge/items/([a-z0-9][a-z0-9-]*)/context\.md$')
+ITEM_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')  # CONTEXT 의 아이템 자리와 같다
 TOPIC_MAX = 24  # 사이드바 한 줄 — 넘치면 … (전체는 계획서에)
 
 
@@ -59,7 +60,17 @@ def note(reason: str) -> None:
 def item_of(event: dict) -> str:
     path = str((event.get('tool_input') or {}).get('file_path') or '')
     found = CONTEXT.search(path.replace(os.sep, '/'))
-    return found.group(1) if found else ''
+    if found:
+        return found.group(1)
+    # 여러 팩 본체는 docs/knowledge/items 가 팩 폴더(pack/knowledge/items)를 가리키는 링크라, 역할이 링크를 푼 실제 경로로 쓸 수 있다(2026-12-08 격리 앱 실측)
+    try:
+        written, items = pathlib.Path(path).resolve(), (ATHENA_DIR / 'docs' / 'knowledge' / 'items').resolve()
+    except (OSError, RuntimeError):
+        return ''
+    name = written.parent.name
+    if path and written.name == 'context.md' and written.parent.parent == items and ITEM_NAME.match(name):
+        return name
+    return ''
 
 
 def plan_path() -> str:
