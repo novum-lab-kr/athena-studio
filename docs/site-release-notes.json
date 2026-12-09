@@ -1,4 +1,13 @@
 {
+  "0.89": [
+    {
+      "tag": "new",
+      "en": "Add new terminal panes from the phone — opens an empty shell tab in the chosen workspace on the Mac",
+      "ko": "폰에서 새 터미널 pane 열기 추가 — 고른 작업 공간에 맥 빈 셸 탭 열기",
+      "ja": "スマホから新しいターミナル pane を開く機能を追加 — 選んだワークスペースに Mac の空のシェルタブを開く",
+      "zh": "新增从手机打开新终端 pane — 在所选工作区中打开 Mac 的空 shell 标签页"
+    }
+  ],
   "0.88": [
     {
       "tag": "new",

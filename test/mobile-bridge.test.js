@@ -9,7 +9,7 @@ const path = require('path')
 const protocol = require('../src/lib/protocol')
 const bridgeModule = require('../src/main/mobile-bridge.mts')
 
-const { createMobileBridge, createMemoryTransport, macSpaces, weekMerges, livePanes, paneSizes, readLeadPane, boardActionPoster, mobileInputAllowed, readPlanData, openDecisionPlans, decisionPrompt, repoOfCwd, paneWhere, otherPackCounts, mergeKey, parsePrView, parseShortstat, parsePrFull, parsePrFiles, PR_FILES_JQ, parseNumstat, mergeFlow, reviewersOf, createMergeDetails, mergeFeed, parseFirstParentLog, createGitMerges, GIT_LOG_FORMAT, GIT_LOG_MS, GIT_FETCH_MS, createPaneControl, isTerminalReply, isPointerHover, cellSize, imageType, decodeImage, imageFileName, saveImage, IMAGE_MAX_BYTES, IMAGE_KEEP_MS } = bridgeModule
+const { createMobileBridge, createMemoryTransport, macSpaces, spaceWorkspaceId, weekMerges, livePanes, paneSizes, readLeadPane, boardActionPoster, mobileInputAllowed, readPlanData, openDecisionPlans, decisionPrompt, repoOfCwd, paneWhere, otherPackCounts, mergeKey, parsePrView, parseShortstat, parsePrFull, parsePrFiles, PR_FILES_JQ, parseNumstat, mergeFlow, reviewersOf, createMergeDetails, mergeFeed, parseFirstParentLog, createGitMerges, GIT_LOG_FORMAT, GIT_LOG_MS, GIT_FETCH_MS, createPaneControl, isTerminalReply, isPointerHover, cellSize, imageType, decodeImage, imageFileName, saveImage, IMAGE_MAX_BYTES, IMAGE_KEEP_MS } = bridgeModule
 const { packView, bodyPacks, serverSummary, lookSource, mergeBases, createMobileServers } = require('../src/main/mobile-dev.mts')
 const { createServerPeek } = require('../src/lib/server-status.mts')
 const { createIconTokens, iconToken, ATHENA_LOGO } = require('../src/main/mobile-look.mts')
@@ -691,6 +691,93 @@ test('폰 입력 허용이 꺼지면 pane.input · request.answer(권한 요청 
   } finally {
     await env.cleanup()
   }
+})
+
+// 폰 pane.create — 맥 ＋ 와 같은 길(newTab = 앞 창 연결의 tab new)을 부르는 가짜. 부른 인자를 적고 정한 답을 돌려준다
+function fakeNewTab(reply = { pane: 'p9' }) {
+  const calls = []
+  return { calls, newTab: async (athenaDir, workspaceId) => (calls.push({ athenaDir, workspaceId }), typeof reply === 'function' ? reply() : reply) }
+}
+
+test('pane.create — 스페이스 이름(label)으로 앞 창 본체의 작업 공간 id 를 찾아 맥 ＋ 길(newTab)로 빈 셸 탭 · 답은 새 pane id · 기록 · changed panes', async () => {
+  const made = fakeNewTab()
+  const env = await setup({ athenaDir: () => '/b/acme', newTab: made.newTab })
+  try {
+    env.daemon.state.workspaces.push({ id: 'w2', label: 'web', cwd: '/b/acme/repos/web', activeTab: 't2', body: '/b/acme' })
+    const reply = await env.ask('pane.create', { workspace: 'web' })
+    assert.equal(reply.ok, true)
+    assert.deepEqual(reply.result, { pane: 'p9', workspace: 'web' })
+    assert.deepEqual(made.calls, [{ athenaDir: '/b/acme', workspaceId: 'w2' }])
+    assert.deepEqual(env.logged.filter((entry) => entry.type === 'mobile.pane-create'), [{ type: 'mobile.pane-create', fields: { by: 'mobile', workspace: 'web', pane: 'p9' } }])
+    assert.ok(env.events('changed').some((event) => event.parts.includes('panes')), '폰이 pane 목록을 다시 읽게')
+    // 아테나 작업 공간도 같은 길 · 크기 인자는 받지 않는다(맥 탭 크기로 — 폰은 pane.open 으로 가져간다)
+    assert.equal((await env.ask('pane.create', { workspace: 'athena', cols: 40, rows: 20 })).ok, true)
+    assert.deepEqual(made.calls[1], { athenaDir: '/b/acme', workspaceId: 'w1' })
+    // 브리지는 데몬에 직접 tab new · workspace create 를 보내지 않는다(범위 없는 연결이라 다른 창 화면을 건드린다)
+    assert.ok(!env.daemon.state.ops.some((entry) => entry.op === 'tab new' || entry.op === 'workspace create'))
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('pane.create 거절 — 입력 허용 꺼짐 input-off · 이름 없음 usage · 다른 본체 · 모르는 이름 not_found · 작업 공간 없는 레포 no-workspace · 만들기 실패 failed · 창 없음 no-window — 모두 만들지 않는다', async () => {
+  const made = fakeNewTab()
+  const env = await setup({
+    athenaDir: () => '/b/acme',
+    newTab: made.newTab,
+    look: async () => ({ repos: [{ name: 'api', displayName: null, iconPath: null }], servers: [], packIcons: {} }),
+  })
+  try {
+    env.daemon.state.workspaces.push({ id: 'w3', label: 'globex-api', cwd: '/b/globex', activeTab: 't3', body: '/b/globex' })
+    env.flags.input = false
+    assert.equal((await env.ask('pane.create', { workspace: 'athena' })).error.code, 'input-off')
+    env.flags.input = true
+    assert.equal((await env.ask('pane.create', {})).error.code, 'usage')
+    assert.equal((await env.ask('pane.create', { workspace: 7 })).error.code, 'usage')
+    assert.equal((await env.ask('pane.create', { workspace: 'globex-api' })).error.code, 'not_found', '다른 본체(다른 팩) 작업 공간')
+    assert.equal((await env.ask('pane.create', { workspace: 'nope' })).error.code, 'not_found')
+    assert.equal((await env.ask('pane.create', { workspace: 'api' })).error.code, 'no-workspace', 'pane 없는 레포 줄 — 작업 공간까지 만들지 않는다')
+    assert.deepEqual(made.calls, [])
+    assert.ok(!env.logged.some((entry) => entry.type === 'mobile.pane-create'))
+  } finally {
+    await env.cleanup()
+  }
+  // 맥 ＋ 길이 실패(데몬 오류 · 그사이 앞 창이 바뀜) — 원문은 폰에 넘기지 않고 failed
+  const broken = fakeNewTab({ error: '/숨길/경로 데몬 오류' })
+  const failing = await setup({ athenaDir: () => '/b/acme', newTab: broken.newTab })
+  try {
+    const reply = await failing.ask('pane.create', { workspace: 'athena' })
+    assert.equal(reply.error.code, 'failed')
+    assert.ok(!JSON.stringify(reply).includes('/숨길/경로'))
+    assert.equal(broken.calls.length, 1)
+  } finally {
+    await failing.cleanup()
+  }
+  // 앞 창이 없거나(athenaDir null) 옛 부르는 쪽(newTab 없음) — no-window
+  for (const overrides of [{ newTab: fakeNewTab().newTab }, { athenaDir: () => '/b/acme' }]) {
+    const none = await setup(overrides)
+    try {
+      assert.equal((await none.ask('pane.create', { workspace: 'athena' })).error.code, 'no-window')
+    } finally {
+      await none.cleanup()
+    }
+  }
+})
+
+test('spaceWorkspaceId — snapshot.spaces 와 같은 작업 공간(앞 창 본체 · 본체 없음)에서 label 로 · 같은 이름이면 데몬 순서 첫 것 · 없으면 null', () => {
+  const state = {
+    workspaces: [
+      { id: 'w1', label: 'web', body: '/b/globex' },
+      { id: 'w2', label: 'web', body: '/b/acme' },
+      { id: 'w3', label: 'web', body: null },
+      { id: 'w4', label: 'cli' },
+    ],
+  }
+  assert.equal(spaceWorkspaceId(state, '/b/acme', 'web'), 'w2')
+  assert.equal(spaceWorkspaceId(state, '/b/acme', 'cli'), 'w4')
+  assert.equal(spaceWorkspaceId(state, '/b/globex', 'web'), 'w1')
+  assert.equal(spaceWorkspaceId(state, '/b/acme', 'api'), null)
+  assert.equal(spaceWorkspaceId(null, '/b/acme', 'web'), null)
 })
 
 test('request.answer — 고른 것 · 글 · rev 를 넘기고, 빈 답 · rev 없음 · 실패는 오류', async () => {

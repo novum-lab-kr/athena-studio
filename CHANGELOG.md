@@ -42,6 +42,11 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.89 (v0.89.0 – · Dec 10, 2026)
+
+### New
+- Add new terminal panes from the phone — opens an empty shell tab in the chosen workspace on the Mac
+
 ## 0.88 (v0.88.0 – · Dec 9, 2026)
 
 ### New
