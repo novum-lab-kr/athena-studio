@@ -58,8 +58,8 @@ check('scaffold — 역할 프로필 여섯(자리 표시 다 채움 · 공통 �
     assert.match(text, /^끝에 한 줄 — `판단 재료:/m)
     assert.match(text, /다른 역할이 보낸 요청이지 사용자 결정이 아니다 — 사용자 결정이 필요하면 묻는다/, `${role} 받는 쪽 규칙`)
     assert.match(text, /일의 진행 = 계획서 Checkpoint/, `${role} 계획서 · 맥락 문서 줄`)
-    // tech 는 개발자 상대 6 · 비개발자 상대 8 이 더 있다(시니어 기술 리드 — 계획서 추가 지시 3) · design 은 체크리스트가 글머리표라 판단 원칙 8 · 우선순위 점검 9(10번은 두 자리라 안 셈) · 의견 카드 9 가 번호
-    const extra = { tech: 8 + 6 + 8, design: 8 + 9 + 9 }
+    // tech 는 개발자 상대 6 · 비개발자 상대 8 이 더 있다(시니어 기술 리드 — 계획서 추가 지시 3) · design 은 체크리스트가 글머리표라 판단 원칙 8 · 우선순위 점검 9(10번은 두 자리라 안 셈) · 의견 카드 9 · 그림 절의 방향 한 장 4 · 흔한 AI 느낌 6 이 번호
+    const extra = { tech: 8 + 6 + 8, design: 8 + 9 + 9 + 4 + 6 }
     assert.equal(text.match(/^\d\. /gm)?.length, 3 + (extra[role] ?? 8), `${role} 시작 전 3 + 번호 줄`)
     assert.ok(lstatSync(join(root, '.claude/agents', `${role}.md`)).isSymbolicLink(), `${role} 링크`)
   }
