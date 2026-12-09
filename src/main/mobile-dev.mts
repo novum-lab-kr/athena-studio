@@ -98,6 +98,8 @@ type FrontCtx = {
   mergeSettings(): Promise<unknown>
   setAutoMerge(repo: string, values: RepoChanges): Promise<unknown>
   packOpen(id: string): Promise<unknown>
+  // 이 창의 데몬 연결(본체 범위) — 폰 pane.create 가 맥 ＋ 와 같은 tab new 를 보낸다
+  daemonCall(op: string, args?: object): Promise<{ result?: unknown; error?: string }>
   // 맥 사이드바 이름 · 이미지(pack-repos.mts packRepos · server-status.mts serverList) — 없으면 빈 값
   packRepos?: () => Promise<{ name: string; displayName?: unknown; iconPath?: unknown }[]>
   serverList?: () => Promise<{ name: string }[]>
@@ -417,6 +419,15 @@ export function startMobileDev(deps: DevDeps) {
           const ctx = front()
           if (!ctx) return { ok: false, error: 'no-window' }
           return (await ctx.packOpen(id)) as PackResultLike
+        },
+        // 폰 pane.create — 맥 ＋ 와 같은 데몬 요청(tab new · core.newTabRequest 가 작업 공간을 알 때 보내는 모양)을 앞 창 연결로.
+        // 크기는 넘기지 않는다(같은 본체 탭 크기) · 브리지가 id 를 찾은 본체와 지금 앞 창이 다르면 만들지 않는다
+        newTab: async (athenaDir, workspaceId) => {
+          const ctx = front()
+          if (!ctx || ctx.athenaDir !== athenaDir) return { error: 'front-changed' }
+          const made = await ctx.daemonCall('tab new', { workspace: workspaceId })
+          const result = made.result && typeof made.result === 'object' ? (made.result as { pane?: unknown }) : null
+          return result ? { pane: result.pane } : { error: made.error || 'failed' }
         },
         logEvent,
         ...(deps.chatDirs ? { chatDirs: deps.chatDirs } : {}),

@@ -84,7 +84,7 @@ export type PackResultLike = { ok?: unknown; error?: unknown; switched?: unknown
 export type BridgeDeps = {
   daemonPaths: () => DaemonPaths
   transport: Transport
-  inputAllowed: () => boolean // "폰 입력 허용" — 꺼지면 pane.input · pane.image · request.answer · decision.answer · repo.set · pack.open 을 거절
+  inputAllowed: () => boolean // "폰 입력 허용" — 꺼지면 pane.input · pane.image · pane.create · request.answer · decision.answer · repo.set · pack.open 을 거절
   requests: () => unknown[] | Promise<unknown[]> // 확인 요청 목록(open · answered — 맥 [작업] 과 같은 목록)
   servers: () => unknown | Promise<unknown> // 서버 상태
   events: () => EventRow[] | Promise<EventRow[]> // 7일 머지 원천
@@ -123,6 +123,9 @@ export type BridgeDeps = {
   liveMs?: number
   chatDirs?: ChatDirs // 채팅 보기(chat.open) — Claude · Codex 대화 기록 자리. 없으면 모든 pane 이 no-chat
   chatThumb?: PhotoThumb // 채팅 보기 — 내 말에 붙인 사진 줄이기(chat.open photos: true 일 때만 쓴다). 없으면 사진을 싣지 않는다
+  // 새 pane(pane.create) — 앞 창의 맥 ＋ 와 같은 길(그 창 데몬 연결로 tab new { workspace } · 크기는 맥 탭 크기). 없으면 pane.create 는 no-window
+  // athenaDir 는 id 를 찾은 본체 — 그사이 앞 창이 다른 본체로 바뀌었으면 만들지 않는다(다른 범위의 tab new 는 홈 폴더 작업 공간을 새로 만든다)
+  newTab?: (athenaDir: string, workspaceId: string) => Promise<{ pane?: unknown; error?: unknown }>
   wheelSpreadMs?: number // 폰 휠 묶음을 나눠 넣을 간격 — 폰이 그 길에서 휠 msg 를 보내는 간격(relay WHEEL_SPREAD_MS · 직접 mobile-lan DIRECT_WHEEL_SPREAD_MS)
 }
 
@@ -310,8 +313,8 @@ export function otherPackCounts(panes: ReturnType<typeof livePanes>, packs: Pack
 // 레포 이름 · 이미지는 작업 공간 이름이 팩 레포 이름과 같을 때만(아테나 작업 공간은 같은 이름 레포가 있어도 쓰지 않는다).
 // 아테나 작업 공간 줄은 맥 사이드바처럼 이름 athena(옛 폴더 이름 label 이어도 — displayLabel) · 이미지는 아테나 로고 토큰(athenaIcon)
 type SpaceWorkspace = { id: string; label: string; cwd?: string; body: string | null }
-export function macSpaces(state: StateWorkspaces, athenaDir: string | null, repos: { name: string; displayName: string | null; icon: string | null }[], servers: string[], athenaIcon: string | null = null): MacSpace[] {
-  if (!athenaDir) return []
+// 앞 창 본체(athenaDir)가 보는 작업 공간 — 그 본체 것 · 본체가 없는 것(데몬 순서 그대로)
+function frontWorkspaces(state: StateWorkspaces, athenaDir: string): SpaceWorkspace[] {
   const body = core.realDir(athenaDir)
   const visible: SpaceWorkspace[] = []
   for (const workspace of (state && state.workspaces) || []) {
@@ -320,6 +323,19 @@ export function macSpaces(state: StateWorkspaces, athenaDir: string | null, repo
     if (owner && owner !== body) continue
     visible.push({ id: workspace.id, label: workspace.label, ...(typeof workspace.cwd === 'string' ? { cwd: workspace.cwd } : {}), body: owner })
   }
+  return visible
+}
+
+// 폰 스페이스 이름(snapshot.spaces[].workspace = 작업 공간 label) → 데몬 작업 공간 id. macSpaces 와 같은 작업 공간만 · 같은 이름이 둘이면 데몬 순서 첫 것.
+// pane 이 없는 레포 줄(작업 공간 없음)은 null
+export function spaceWorkspaceId(state: StateWorkspaces, athenaDir: string, label: string): string | null {
+  const found = frontWorkspaces(state, athenaDir).find((workspace) => workspace.label === label)
+  return found ? found.id : null
+}
+
+export function macSpaces(state: StateWorkspaces, athenaDir: string | null, repos: { name: string; displayName: string | null; icon: string | null }[], servers: string[], athenaIcon: string | null = null): MacSpace[] {
+  if (!athenaDir) return []
+  const visible = frontWorkspaces(state, athenaDir)
   const athena = core.findAthenaWorkspace(visible, athenaDir)
   const byName = new Map(repos.map((repo) => [repo.name, repo]))
   const row = (workspace: SpaceWorkspace): MacSpace => {
@@ -1574,6 +1590,34 @@ export function createMobileBridge(deps: BridgeDeps) {
     return null
   }
 
+  // 새 pane — 고른 작업 공간(snapshot.spaces[].workspace)에 빈 셸 탭 하나. 맥 ＋ 와 같은 길(deps.newTab)이라 맥 화면에도 그 탭이 앞에 선다.
+  // 크기는 받지 않는다 — 맥 탭 크기로 만들고 폰은 답의 pane 을 pane.open(cols · rows)으로 열어 가져간다.
+  // 데몬 tab new 는 없는 작업 공간 id 면 홈 폴더로 새 작업 공간을 만드니 id 를 먼저 찾는다 — pane 이 없는 레포 줄(작업 공간 없음)은 no-workspace
+  async function paneCreate(args: Record<string, unknown>) {
+    requireInput()
+    const workspace = text(args.workspace, 'workspace')
+    const athenaDir = typeof deps.athenaDir === 'function' ? deps.athenaDir() : null
+    if (!deps.newTab || !athenaDir) return fail('no-window', '맥에 열린 팩 창이 없어요')
+    const state = (await (await connectControl()).call('state')) as StateWorkspaces
+    const id = spaceWorkspaceId(state, athenaDir, workspace)
+    if (!id) {
+      const look = await readLook()
+      if (look.repos.some((repo) => repo.name === workspace)) return fail('no-workspace', `작업 공간이 아직 없는 레포예요: ${workspace}`)
+      return fail('not_found', `없는 작업 공간: ${workspace}`)
+    }
+    const made = await deps.newTab(athenaDir, id)
+    if (!made || typeof made.pane !== 'string' || !made.pane) {
+      // 데몬 · 창 오류 원문은 맥 로그에만(경로가 섞일 수 있다)
+      mobileError('[mobile-bridge] 새 pane 을 만들지 못했어요', workspace, made && made.error)
+      return fail('failed', 'pane 을 만들지 못했어요')
+    }
+    const pane = made.pane
+    // 누가 · 어느 작업 공간 · 새 pane 만
+    deps.logEvent('mobile.pane-create', { by: 'mobile', workspace, pane })
+    emit({ event: 'changed', parts: ['panes'] })
+    return { pane, workspace }
+  }
+
   // 폰 이미지 — 저장한 경로를 pane 입력에 넣는다(엔터 없음). 입력과 같이 폰 크기로 가져간다.
   // paste: true 면 붙여넣기 표시(\x1b[200~ … \x1b[201~)로 감싼다 — Claude Code 는 붙여넣은 그림 경로만 첨부([Image #N])로 바꾼다(그냥 친 글자는 경로 글자 그대로 · 2026-11-12 실측).
   // pane 프로그램이 붙여넣기 모드(DECSET 2004)를 켰는지는 폰 xterm 이 안다(데몬 스냅숏이 모드를 싣는다) — 모드가 꺼진 pane 에 감싸면 표시 글자가 그대로 들어가니 폰이 정한다. 없으면 경로 + 공백
@@ -1778,6 +1822,8 @@ export function createMobileBridge(deps: BridgeDeps) {
         return paneInput(args)
       case 'pane.image':
         return paneImage(args)
+      case 'pane.create':
+        return paneCreate(args)
       case 'request.answer':
         return requestAnswer(args)
       case 'decision.list':
