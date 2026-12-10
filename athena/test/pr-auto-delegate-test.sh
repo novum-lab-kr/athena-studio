@@ -6,8 +6,7 @@ echo; echo "끝나면 저절로 지시문 (delegate.sh)"
 ICORE="$(cd "$TMP" && pwd -P)/core-instr"; mkdir -p "$ICORE/plans/task" "$ICORE/.claude/agents" && cp -R scripts "$ICORE/scripts"
 cp "$SRC/test/fixtures/lead-screen.py" "$ICORE/scripts/lib/screen.py"   # 사용자 pane 환경 대신 격리한 발신자
 printf '#!/bin/sh\ncase "$1" in inside) exit 1 ;; name) echo 가짜화면 ;; esac\nexit 0\n' > "$ICORE/scripts/screen"; chmod +x "$ICORE/scripts/screen"
-printf '{"main":"claude"}\n' > "$ICORE/.athena-main-tool.json"
-# 위임 도구 판정(dispatch-engine.mjs)이 claude auth status 를 부른다 — 로그인된 claude 가 없는 러너(Actions)에서도 같게 가짜로
+# 가짜 claude — 로그인된 claude 가 없는 러너(Actions)에서도 같게
 IBIN="$TMP/instr-bin"; mkdir -p "$IBIN"; printf '#!/bin/sh\n[ "$1 $2" = "auth status" ] && exit 0\nexit 1\n' > "$IBIN/claude"; chmod +x "$IBIN/claude"
 printf -- '---\nname: web-fe\ndescription: 웹\n---\n본문\n' > "$ICORE/.claude/agents/web-fe.md"
 printf '# 시험\n\n## Checkpoint\n- Status: in_progress\n' > "$ICORE/plans/task/20261030-a.md"

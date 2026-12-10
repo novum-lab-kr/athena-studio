@@ -77,7 +77,7 @@ bin/athena pack check 코어 파일에 팩 names(회사 이름)가 있는지 —
 ```
 
 - **문서 ID 는 본체 기준 논리 경로**(`plans/…md` · `issues/…md` · `archive/…`) — 실제 경로로 풀지 않는다. 계획서 경로를 받는 스크립트는 `scripts/lib/plan-path.sh`(`plan_rel`)로 맞춘다. 실제 경로로 푸는 새 코드는 `scripts/path-lint.sh` 가 잡는다
-- **세션 자리**: 아테나(Claude·Codex)는 그 팩 본체에서 켠다 · 위임 에이전트는 워크트리에서(실행기 `delegate.sh` 가 규칙·훅을 넘기고 `ATHENA_PACK_ID`·`ATHENA_SWITCH_GEN` 을 export) · 데이터 폴더에서는 세션을 띄우지 않는다. 스크립트는 자기 위치로 본체를 찾는다 — 팩 링크로 걸린 스크립트(`scripts/verify/<레포>.sh` 등)는 **본체 경로로** 부른다(실제 경로 `<데이터>/packs/…` 로 부르면 본체를 못 찾는다)
+- **세션 자리**: 아테나(Claude Code)는 그 팩 본체에서 켠다 · 위임 에이전트는 워크트리에서(실행기 `delegate.sh` 가 규칙·훅을 넘기고 `ATHENA_PACK_ID`·`ATHENA_SWITCH_GEN` 을 export) · 데이터 폴더에서는 세션을 띄우지 않는다. 스크립트는 자기 위치로 본체를 찾는다 — 팩 링크로 걸린 스크립트(`scripts/verify/<레포>.sh` 등)는 **본체 경로로** 부른다(실제 경로 `<데이터>/packs/…` 로 부르면 본체를 못 찾는다)
 - **본체에서 정비하지 않는다**: 코어는 코어 정본 레포(Athena Studio 레포 `athena/`)에서 코어 담당 에이전트가 브랜치 · PR 로 고친다(2026-10-25 결정). 팩 본체는 브랜치가 없다(detached). 그 본체에서 직접 켠 claude 에는 루트 훅(secret-guard)만 걸리고 커밋 보호(commit-guard)는 위임(`delegate.sh`)이 넣는다 — 팩 본체에서 코어를 고치거나 커밋하지 않는다
 - **설정**: 본체 `athena.config.json` 은 본체 것만(`dataDir` · `boardPort` · 필요하면 `screen`) — `pack` 은 쓰지 않는다(활성 링크가 정본). 합치는 순서 `pack.json` < 본체 설정 < `local.json`
 - **현황판 포트**: 레지스트리 `packs.<id>.boardPort`(정본) → 본체 `boardPort` → `ATHENA_BOARD_PORT` → 레지스트리 `portBase` → 4700(옛 구조 본체는 env 가 먼저). 주 본체는 지금 값(없으면 `portBase` · 기본 4700), 새 본체는 `portBase`+2(기본 4702) 부터 2씩 — 데이터 폴더마다 `portBase` 로 범위를 가른다(스튜디오 4800). 백그라운드로 띄운 현황판 로그는 `/tmp/hermes-board.log`(포트 4700) · 다른 포트면 `/tmp/hermes-board-<포트>.log`. 현황판은 뜰 때의 팩·**그 팩 세대**·`bodyId`·`core`·`instance` 를 `/api/state.pack` 으로 알리고, 그 팩 세대가 바뀐 뒤의 쓰기는 `409 stale-generation`(다른 팩의 일로는 바뀌지 않는다). `POST /api/shutdown`(같은 출처 + 토큰) 으로 끈다
@@ -214,7 +214,7 @@ bin/athena pack check 코어 파일에 팩 names(회사 이름)가 있는지 —
   | `athena` | 기록만 — 아테나는 사용자가 켜는 `claude` 라 코어가 붙이지 않는다 | — |
   - 값 예(경량 · 다시 리뷰만 나누기): `"models": { "learnReview": "sonnet", "agentLight": "claude-opus-5-5", "reviewer": "sonnet", "reviewerEscalated": "opus" }` — `agent` 를 비워 두면 정식 작업은 기본 모델. 키를 지우면 그 자리는 대신 쓰는 값으로 간다(`agentLight` → `agent` → 코어 기본값 `claude-opus-5-5` · `reviewerEscalated` → `reviewer` → 기본 모델). 모델은 띄울 때 정해진다 — 이미 떠 있는 pane 은 그대로
   - 에이전트 하나만 다르게 하려면 그 프로필(`.claude/agents/<이름>.md`) frontmatter `model:` — 있으면 팩 값보다 이긴다(`inherit` 은 없는 것과 같다). delegate.sh 가 그 값을 `--model` 로 넘긴다(워크트리에서 띄울 때 다시 만드는 프로필에는 `model` 이 없어서)
-  - 엔진별 값은 `"agent": { "claude": "opus", "codex": "<Codex 모델 이름>" }` 모양이다. 기존 문자열 값은 Claude 용이며 Codex 에 넘기지 않는다. 선택한 엔진의 값이 없으면 그 엔진 기본 모델을 쓴다(경량 Claude 기본값은 그대로). 프로필의 `model:` 은 Claude, `codexModel:` 은 Codex 용이다.
+  - 엔진별 값은 `"prReview": { "claude": "opus", "codex": "<Codex 모델 이름>" }` 모양이다. 에이전트는 Claude 로만 띄우니(2026-12-10) Codex 값은 PR 자동 리뷰 · 학습 검토(`prReview` · `learnReview`)에서만 쓴다. 기존 문자열 값은 Claude 용이며 Codex 에 넘기지 않는다. 선택한 엔진의 값이 없으면 그 엔진 기본 모델을 쓴다(경량 Claude 기본값은 그대로). 프로필의 `model:` 은 Claude 용이다(옛 `codexModel:` 은 더 읽지 않는다).
   - 한 번만 다르게 하려면 `delegate.sh --model <이름>` — 팩 값 · 프로필보다 먼저고 이름 규칙은 팩 값과 같다. `--reuse-pane` 과는 같이 못 쓴다(떠 있는 pane 의 모델은 바뀌지 않는다)
 
 ## 서비스 흐름 문서

@@ -1,20 +1,17 @@
 # 새 회사 첫 실행 (정본 — 도구 무관)
 
-아테나 폴더에서 Claude Code 든 Codex 든 처음 켰는데 **팩이 없으면**(`athena.config.json` 이 없거나 `pack` 이 없거나, 팩 `pack.json` 의 `repos` 와 `roles` 가 모두 비었으면) 이 절차를 돈다. 레포 없이 역할 에이전트만 있는 팩(사업 아이템 단계)은 등록된 팩이다.
-- **Athena Studio 창의 pane 에서 아테나 본체 폴더로 `claude`·`codex` 를 켜기만 하면 된다** — 세션 시작 훅이 화면을 세팅하고(`scripts/hooks/workspace-up.py` → `athena-up.sh`), 끝나면 그 pane 에 첫 실행 지시를 대신 입력한다(Claude `/setup` · Codex "docs/setup.md 절차를 0단계부터"). 에이전트가 입력을 기다릴 때(화면이 본 `agent_status` idle)만, 새로 켠 세션에서만 보내고, 사용자가 먼저 말을 걸었으면 보내지 않는다(결과는 `$TMPDIR/hermes-up.log`)
+아테나 폴더에서 Claude Code 를 처음 켰는데 **팩이 없으면**(`athena.config.json` 이 없거나 `pack` 이 없거나, 팩 `pack.json` 의 `repos` 와 `roles` 가 모두 비었으면) 이 절차를 돈다. 레포 없이 역할 에이전트만 있는 팩(사업 아이템 단계)은 등록된 팩이다.
+- **Athena Studio 창의 pane 에서 아테나 본체 폴더로 `claude` 를 켜기만 하면 된다** — 세션 시작 훅이 화면을 세팅하고(`scripts/hooks/workspace-up.py` → `athena-up.sh`), 끝나면 그 pane 에 첫 실행 지시(`/setup`)를 대신 입력한다. 에이전트가 입력을 기다릴 때(화면이 본 `agent_status` idle)만, 새로 켠 세션에서만 보내고, 사용자가 먼저 말을 걸었으면 보내지 않는다(결과는 `$TMPDIR/hermes-up.log`)
 - Claude Code: 훅은 `.claude/settings.json`, 안내는 `scripts/hooks/setup-check.py`, `/setup` 스킬이 이 문서를 따른다
-- Codex: 훅은 `.codex/hooks.json`(시작 훅은 같은 스크립트를 `--tool codex` 로). `/hooks` 에서 한 번 믿음 표시해야 돈다(훅이 바뀌면 다시 확인). Bash 실행 전 `secret-guard` · `process-guard` 를 걸지만 `write_stdin` 후속 입력은 검사하지 않는다. 훅이 안 돌면 `AGENTS.md` 맨 앞 "첫 실행" 이 이 문서로 보낸다
-- 앱은 설치·로그인된 도구가 하나면 바로 쓰고, 둘이면 처음 한 번 주 도구를 물어 본체 `.athena-main-tool.json` 에 기억한다. 나머지는 부 도구다. 아테나 pane 에서 다른 도구를 켜면 시작 훅이 주 도구 기록을 바꾼다. 위임·가이드 실행도 이 주 도구를 따른다
+- 아테나 · 위임 에이전트는 Claude Code 로만 켠다(2026-12-10). 앱은 Claude Code 가 없으면 [Claude Code 설치] 띠를 보이고, 누르면 pane 에서 공식 설치 명령(`curl -fsSL https://claude.ai/install.sh | bash` — https://code.claude.com/docs/en/setup.md) → `claude` 로그인 → 첫 실행으로 이어진다. Codex 는 PR 자동 리뷰의 두 번째 리뷰어로만 쓴다(있으면 · 로그인돼 있으면 — `scripts/setup.sh` 가 안내만 한다)
 - Studio pane 밖(일반 터미널)이면 화면 세팅·자동 입력 없이 안내만 한다 — 아무 말이나 입력하면 시작한다
 - 바깥 도구가 띄운 창(환경 변수 `ATHENA_AGENT` 가 있음 — 예: 서버의 관리 창)에서는 돌지 않는다
 
 레포 폴더: 사용자가 준 폴더(없으면 팩 `local.json` 의 `reposRoot`, 그다음 `athena.config.json` 의 `reposRoot`, 그것도 없으면 `..`)
 
-**도구마다 다른 것**
-| | Claude Code | Codex |
-|---|---|---|
-| 사용자에게 묻기 | AskUserQuestion(한 번에 최대 4문항, 선택지) | request_user_input(사용할 수 없는 모드면 공통 요청 `bin/athena request` — `docs/requests.md`) |
-| 5단계 레포별 작업자 | Agent 도구 `general-purpose` 백그라운드, 한 번에 최대 5개 · `/monitor` 로 보이게 | `scripts/delegate.sh <담당자> --cwd <본체> --plan <setup 계획서>`로 pane에 위임. 5단계 지시와 팩 문서만 채울 범위를 명시하고 서비스 코드는 고치지 않는다 |
+**도구 쓰는 법**
+- 사용자에게 묻기 — AskUserQuestion(한 번에 최대 4문항, 선택지)
+- 5단계 레포별 작업자 — Agent 도구 `general-purpose` 백그라운드, 한 번에 최대 5개 · `/monitor` 로 보이게
 
 기계적인 일은 `bin/athena` 가, 코드를 읽고 판단하는 일은 아테나(와 작업자)가 한다. 환경 설정이라 계획서 없이 진행하고, 끝에 보고한다. **레포는 읽기만 한다**(fetch·체크아웃·설치도 사용자에게 묻고 · 예외는 5-1 흐름 문서 — 워크트리에서 쓰고 커밋 · PR 은 사용자 말로). 비밀값은 출력하지 않는다.
 
@@ -40,7 +37,7 @@
 - **회사 이름**(팩 폴더 이름, 영문 소문자) · **회사를 가리키는 말**(names — 서비스·브랜드 이름, `pack check` 가 코어에서 찾는다)
 - **추정이 틀린 레포** — 기준 브랜치(운영 반영분)·작업 base(PR 대상)·종류·층. 고칠 게 있으면 그 레포만 다시 묻는다
 - **에이전트 이름** — 기본은 `<레포>-fe|be`, 모노레포는 `<앱>-fe` + `<레포>-packages-fe`. 바꾸려면 `--agent <레포>=<이름>` · `--agent <레포>/<앱>=<이름>`
-- **PR 자동 리뷰 · 머지를 켤 레포**(`docs/pr-auto.md`) — 고른 레포 중에서 여러 개 고르기 · **기본은 아무것도 안 켠다**(고르지 않으면 지금처럼 PR 뒤는 사람이 · 나중에 Athena Studio 앱 ⚙ 설정에서도 바꿀 수 있다). 켜면 그 레포의 레포 하나짜리 PR 을 Claude · Codex 가 리뷰하고 고치고(Claude 를 못 쓰면 Codex 두 모델), 구성된 리뷰어 모두 승인 + 같은 HEAD 검증 + 충돌 없음이면 사람이 [머지] 를 한 번 눌러 squash 머지한다. 물을 때 레포마다 한 줄로 알린다: 작업 base(`prBase`)가 기준 브랜치(`branch`)와 같으면 **머지가 곧 운영 반영** · main 직접 레포(`direct`)는 PR 이 없어 고를 수 없다 · Claude 또는 Codex 가 이 컴퓨터에 설치·로그인돼 있어야 돈다. Codex 만 쓸 때 모델 목록을 못 읽거나 다른 모델을 고를 수 없으면 한 자리의 실제 결과로 판정하고 이유를 남긴다(`claude auth status` · `codex login status` 로 있는지만 본다 — 로그인 창을 띄우는 실행은 하지 않는다)
+- **PR 자동 리뷰 · 머지를 켤 레포**(`docs/pr-auto.md`) — 고른 레포 중에서 여러 개 고르기 · **기본은 아무것도 안 켠다**(고르지 않으면 지금처럼 PR 뒤는 사람이 · 나중에 Athena Studio 앱 ⚙ 설정에서도 바꿀 수 있다). 켜면 그 레포의 레포 하나짜리 PR 을 Claude · Codex 가 리뷰하고 고치고(Codex 를 못 쓰면 Claude 하나), 구성된 리뷰어 모두 승인 + 같은 HEAD 검증 + 충돌 없음이면 사람이 [머지] 를 한 번 눌러 squash 머지한다. 물을 때 레포마다 한 줄로 알린다: 작업 base(`prBase`)가 기준 브랜치(`branch`)와 같으면 **머지가 곧 운영 반영** · main 직접 레포(`direct`)는 PR 이 없어 고를 수 없다 · Claude 또는 Codex 가 이 컴퓨터에 설치·로그인돼 있어야 돈다. Codex 만 쓸 때 모델 목록을 못 읽거나 다른 모델을 고를 수 없으면 한 자리의 실제 결과로 판정하고 이유를 남긴다(`claude auth status` · `codex login status` 로 있는지만 본다 — 로그인 창을 띄우는 실행은 하지 않는다)
 
 ## 3. 팩 만들기
 `bin/athena init --pack <회사> --repos <a,b,…|none> [--names <x,y>] [--org <조직>] [--agent …]` → `packs/<회사>/pack.json`·`ROUTING.md`·`athena.config.json`·링크(여러 팩 구조면 지금 팩 자리 `pack/`·`<팩 데이터>/local.json` — pack.json 에 `formatVersion`·`id` · 역할 에이전트 `roles` 도 쓴다). 추정을 고쳤으면 `packs/<회사>/pack.json` 해당 레포를 직접 고친다(형식 `docs/pack.md`). 2단계에서 자동 머지를 켜기로 고른 레포에는 `"autoMerge": true` 를 넣는다(안 고른 레포에는 넣지 않는다 — 없으면 꺼짐 · 리뷰 · 머지를 나눠 고르는 키는 `docs/pr-auto.md` "켜기"). 그다음 `scripts/setup.sh`(repos/ 링크).

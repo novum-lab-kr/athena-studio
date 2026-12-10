@@ -9,7 +9,6 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, re
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { PackError } from './lock.mjs'
-import { codexSessionExists } from './codex-local.mjs'
 
 // 2 — 대화 도구(engine)를 보존한다. 옛 코어가 Codex를 Claude로 해석하지 못하게 한다.
 const RESTORE_VERSION = 2
@@ -355,15 +354,15 @@ export const restoreWork = (root, packData, { dryRun = false, agents = true, ack
     const cwd = resolvePlace(root, packData, item.cwd)
     if (!cwd || !existsSync(cwd)) { sessions.push({ session: item.session, agent: item.agent, status: 'skipped', reason: 'cwd-missing', message: `폴더가 없다 — ${item.cwd}` }); continue }
     const engine = item.engine || 'claude'
-    // Codex는 로컬 기록이 있을 때만 잇는다. 다른 컴퓨터로 대화를 옮기지는 않는다(D7).
-    if (engine === 'codex' && !codexSessionExists(item.session)) { sessions.push({ session: item.session, agent: item.agent, engine, status: 'skipped', reason: 'local-session-missing', message: '이 컴퓨터에 Codex 대화 기록이 없다' }); continue }
-    const transcript = engine === 'codex' ? 'present' : restoreTranscript(dir, item, cwd)
+    // Codex 대화는 잇지 않는다 — 아테나 · 위임 작업은 Claude 로만 켠다(2026-12-10 결정 · Codex 는 PR 자동 리뷰만). 기록은 지우지 않고 남긴다
+    if (engine === 'codex') { sessions.push({ session: item.session, agent: item.agent, engine, status: 'skipped', reason: 'codex-off', message: 'Codex 대화는 이어 붙이지 않는다 — 아테나 · 에이전트는 Claude 로만 켠다' }); continue }
+    const transcript = restoreTranscript(dir, item, cwd)
     if (item.agent === 'athena') { athena.push({ session: item.session, engine, cwd, transcript }); continue }
     if (!agents) { sessions.push({ session: item.session, agent: item.agent, status: 'skipped', reason: 'agents-off' }); continue }
     if (!item.plan || !existsSync(join(root, item.plan))) { sessions.push({ session: item.session, agent: item.agent, status: 'skipped', reason: 'plan-missing', message: `계획서가 없다 — ${item.plan ?? '(없음)'}` }); continue }
     report('agent', `에이전트 다시 열기 — ${item.agent}`)
     // delegate.sh 가 그 레포 작업 공간에 pane 을 놓고 claude --resume 으로 잇는다(지시문은 다시 보내지 않는다) — 인자로만 넘긴다(셸 글로 잇지 않는다)
-    const run = spawnSync('bash', [join(root, 'scripts', 'delegate.sh'), item.agent, '--engine', engine, '--plan', item.plan, '--resume', item.session, '--cwd', cwd], { cwd: root, encoding: 'utf8', timeout: 120000 })
+    const run = spawnSync('bash', [join(root, 'scripts', 'delegate.sh'), item.agent, '--plan', item.plan, '--resume', item.session, '--cwd', cwd], { cwd: root, encoding: 'utf8', timeout: 120000 })
     const result = run.status === 0 ? { status: 'done', pane: (run.stdout.match(/^(\S+)\s/m) ?? [])[1] ?? null } : { status: 'failed', reason: 'delegate', message: `${run.stdout ?? ''}${run.stderr ?? ''}`.trim().slice(-300) }
     sessions.push({ session: item.session, agent: item.agent, transcript, ...result })
     if (result.status === 'done') progress.sessions[item.session] = result

@@ -38,7 +38,6 @@ import { maskSecrets } from './lib/mask.mjs'
 import { FORMAL_PLAN, planJudgment } from './lib/judgment.mjs'
 import { modelArgs, modelOf } from './lib/models.mjs'
 import { claudeLimited, claudeTokens, codexReviewArgs, codexTokens, reviewToolState } from './lib/review-cli.mjs'
-import { readMainTool } from './lib/main-tool.mjs'
 import { decideGate, readSeen, seenIdOf, writeSeen } from './lib/learn-seen.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -423,12 +422,12 @@ const askClaude = (prompt, currentConfig) => {
   return { items: answer.structured_output?.items ?? [], cost: answer.total_cost_usd ?? 0, tool: 'claude', tokens: claudeTokens(result.stdout) }
 }
 
-// 주 도구(.athena-main-tool.json · lib main-tool)를 먼저, 없으면 Claude 먼저(검수 묶음 2 #18). 설치 · 로그인된 것만 쓴다.
+// Claude 먼저(아테나 · 에이전트가 Claude Code 로만 돈다 · 2026-12-10). 설치 · 로그인된 것만 쓴다.
 // Claude 가 사용량 한도면 로그인된 Codex 로 넘어간다(#19). 그 밖의 실패는 다른 엔진으로 다시 하지 않는다(지금처럼 그 검토 실패)
 // 설정은 검토마다 새로 읽는다 — 뒤에서 도는 검토 프로세스를 다시 띄우지 않아도 pack.json 을 고친 값이 다음 검토부터 먹는다
 export const askReviewer = (prompt) => {
   const currentConfig = loadConfig(ROOT)
-  const order = readMainTool(ROOT) === 'codex' ? ['codex', 'claude'] : ['claude', 'codex']
+  const order = ['claude', 'codex']
   const usable = order.filter((tool) => reviewToolState(tool) === 'ready')
   if (!usable.length) throw new Error('학습 검토에 쓸 로그인된 Claude 또는 Codex가 없다')
   if (usable[0] === 'codex') return askCodex(prompt, currentConfig)

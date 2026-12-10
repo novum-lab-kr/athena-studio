@@ -198,7 +198,7 @@ export async function startScreen(packsReady: Promise<unknown> = Promise.resolve
   ensureSomeTab()
 }
 
-// athena 탭에서 아테나 에이전트를 켠다(이미 있으면 그 탭으로) — 묻지 않고 claude, 없으면 깔린 것 중 첫 번째.
+// athena 탭에서 아테나 에이전트를 켠다(이미 있으면 그 탭으로) — Claude Code 로만. 없으면 { needClaude } 라 [Claude Code 설치] 띠.
 // 가져오기에서 [열고 작업 되살리기] 를 골랐으면(restoreArmed) main 이 그 사이에 백업 때 작업을 되살린다 — 진행 표시 · 결과
 export let restoreArmed = false
 export const setRestoreArmed = (next: boolean): void => {
@@ -212,8 +212,7 @@ export async function openAgent(options?: { keepView?: boolean }): Promise<OpenA
   if (restoring) hidePackProgress()
   if (result.error) showToast(result.error)
   if (result.restore) showRestoreResult(result.restore)
-  // 아테나가 codex 면 Codex 가 본체 훅을 믿는지 — 기다리지 않는다(점검에 몇 초 걸린다 · 믿음 전이면 탭 줄 아래 띠)
-  if (!result.error && !result.skipped && !result.cancelled) void StudioUi.hookTrust.check(result.started)
+  if (!result.error && !result.skipped) StudioUi.claudeInstall.update(Boolean(result.needClaude))
   return result
 }
 

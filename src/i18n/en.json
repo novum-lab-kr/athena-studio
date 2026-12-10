@@ -150,10 +150,6 @@
   "error.outsideWorkspace": "Outside the workspace",
   "error.notFile": "Not a file",
   "error.athenaWorkspaceCreate": "Could not create the athena workspace: {message}",
-  "agent.chooseTitle": "Which tool should start Athena?",
-  "agent.chooseDetail": "Claude and Codex are both signed in. Your choice is remembered. Starting another tool in the Athena workspace changes this choice.",
-  "agent.chooseCancel": "Cancel",
-  "error.agentNotInstalled": "No signed-in claude or codex found — install and sign in, then try again",
   "error.agentStart": "Could not start {agent}",
   "error.boardPortsBusy": "Worklist ports {from}–{to} are all in use",
   "error.boardNoAnswer": "The worklist (port {port}) is running but not responding",
@@ -1068,8 +1064,6 @@
   "mobile.failed.bad_reply": "Could not read the server reply",
   "mobile.failed.expired_session": "Signed out. Sign in again",
   "mobile.failed.account_deleted": "Account deleted. Signed out",
-  "hookTrust.banner": "Codex doesn't trust this body's hooks yet, so guard hooks, first-run setup and language settings are off. In the Athena pane's Codex, trust this folder and mark the hooks trusted in /hooks, then press Recheck.",
-  "hookTrust.recheck": "Recheck",
-  "hookTrust.checking": "Checking…",
-  "hookTrust.trusted": "Codex hooks are on"
+  "claudeInstall.banner": "Claude Code isn't installed, so Athena didn't start. Athena runs on Claude Code.",
+  "claudeInstall.button": "Install Claude Code"
 }

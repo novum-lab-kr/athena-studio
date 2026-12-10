@@ -6,7 +6,7 @@
 # 아테나 세션이 켜질 때 SessionStart 훅(scripts/hooks/workspace-up.py)이 뒤에서 부른다. 손으로: scripts/athena-up.sh
 # 조건은 "athena 폴더에서 켠 아테나 claude" 하나 — workspace 이름은 보지 않는다(훅이 cwd·에이전트 여부를 거른다)
 # 현황판 스크립트는 떠 있으면 새로 띄우지 않는다 — 다시 돌려도 안전.
-# ATHENA_FIRST_RUN=claude|codex(팩 없음 · 새로 켠 세션 — workspace-up 훅이 넘긴다)면 화면 세팅이 끝난 뒤 그 pane 에 첫 실행 지시를 입력한다
+# ATHENA_FIRST_RUN=claude(팩 없음 · 새로 켠 세션 — workspace-up 훅이 넘긴다)면 화면 세팅이 끝난 뒤 그 pane 에 첫 실행 지시를 입력한다
 set -uo pipefail
 ATHENA_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SCREEN="$ATHENA_DIR/scripts/screen"
@@ -21,10 +21,7 @@ ATHENA_BOARD_NO_BROWSER=1 "$ATHENA_DIR/scripts/board.sh" >/dev/null 2>&1 &
 # 화면 백엔드가 본 그 pane 의 에이전트가 입력을 기다릴 때(idle)만 보낸다. idle 을 본 뒤에 working 이 보이면(사용자가 먼저 말을 걸었다 — 아테나가 훅 안내로 첫 실행을 맡는다 · idle 전의 working 은 켜지는 중이라 무시)
 # 또는 90초 안에 idle 이 안 되면 보내지 않는다. 상태는 0.5초마다 본다(켜지자마자 보내게)
 if [ -n "${ATHENA_FIRST_RUN:-}" ] && [ -n "${SCREEN_PANE_ID:-}" ]; then
-  case "$ATHENA_FIRST_RUN" in
-    codex) FIRST_PROMPT="아테나 첫 실행 — 팩이 없다. docs/setup.md 절차를 0단계부터 그대로 해 줘" ;;
-    *) FIRST_PROMPT="/setup" ;;
-  esac
+  FIRST_PROMPT="/setup"
   pane_status() { "$SCREEN" pane get "$SCREEN_PANE_ID" 2>/dev/null | python3 -c "import sys,json;p=json.load(sys.stdin)['pane'];print(p.get('agent_status') or '')" 2>/dev/null; }
   result="안 보냄 — 90초 안에 idle 아님"
   seen_idle=0

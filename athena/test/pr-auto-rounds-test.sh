@@ -23,35 +23,30 @@ rm -f "$CODEX_CALLED4"
 EXTRA_PLAN="- Review result: 승인 @${SHA:0:7} · tree ${TREE:0:12} · 📦 web · 🌿 feat/x · 2026-10-26 10:00
 " merge_case "#4 엔진 없는 옛 승인 → 이어받지 않고 리뷰" ', "autoMergeConfirm": false' yes "머지됨 — squash → main · ${FAST_LINEUP} · 리뷰어 codex 하나 · 라운드" FAKE_CODEX_CALLED="$CODEX_CALLED4"
 [ -e "$CODEX_CALLED4" ] && ! grep -q "앞 리뷰 승인 이어받음" "$CORE/plans/task/x.md" && echo "  ✔ #4 엔진 없는 옛 승인은 이어받지 않음" || { echo "  ✖ #4 엔진 없는 옛 승인을 이어받았다"; FAIL=1; }
-# #3 처리기 한 번 — 주 도구 codex 라 리뷰어가 claude 인데 사용량 한도면 사람 손 없이 codex 하나로 이어 가 머지(고치기 전: 리뷰어 부족 → auto.stop · PR 235~240)
-printf '{"main":"codex"}\n' > "$CORE/.athena-main-tool.json"
-EXTRA_PLAN='' merge_case "#3 Claude 한도 → codex 하나로 머지 · 줄에 사용량 한도" ', "autoMergeConfirm": false' yes "머지됨 — squash → main · ${FAST_LINEUP} · 리뷰어 codex 하나 — Claude 사용량 한도" FAKE_CLAUDE=limit FAKE_CODEX=ok
-! grep -q '"type":"auto.stop"' "$CORE/.events.jsonl" && grep -q '"reviewers":"codex:approve"' "$CORE/.events.jsonl" \
-  && echo "  ✔ #3 멈춤 없음 · 사건 기록 codex:approve" || { echo "  ✖ #3 처리기 한도 전환"; grep -o '"type":"[^}]*' "$CORE/.events.jsonl" | sed 's/^/      /'; FAIL=1; }
-rm -f "$CORE/.athena-main-tool.json" "$CODEX_CALLED4"
+rm -f "$CODEX_CALLED4"
 EXTRA_PLAN="- Review result: 승인 @${SHA:0:7} · tree 0000ffff0000 · 📦 web · 🌿 feat/x · 🧠 codex · 2026-10-26 10:00
 " merge_case "tree 가 다르면 → Codex 도 다시 리뷰" ', "autoMergeConfirm": false' yes "머지됨 — squash → main · ${FAST_LINEUP} · 리뷰어 codex 하나 · 라운드" FAKE_CODEX_CALLED="$CODEX_CALLED4"
 [ -e "$CODEX_CALLED4" ] && echo "  ✔ Codex 리뷰어가 불렸다" || { echo "  ✖ tree 가 다른데 Codex 가 안 불렸다"; FAIL=1; }
-} > "$GRP"; grp_end "앞 리뷰 승인 이어받기 — 같은 tree · 같은 엔진만(다른 엔진 · 엔진 없는 옛 승인 · tree 다름은 리뷰) · #3 한도면 codex 하나로"
+} > "$GRP"; grp_end "앞 리뷰 승인 이어받기 — 같은 tree · 같은 엔진만(다른 엔진 · 엔진 없는 옛 승인 · tree 다름은 리뷰)"
 echo; echo "사람에게 넘기지 않기(결정 A · B · C)"
 {
 OLD7="0000000"
 CALLED="$TMP/codex-called"; rm -f "$CALLED"
-# C 절은 주 도구 codex — 리뷰어 claude 하나(가짜 claude 판정으로 본다 · codex 는 불리지 않는다) · B 앞에서 지운다
-printf '{"main":"codex"}\n' > "$CORE/.athena-main-tool.json"
+# C 절은 codex 로그인 안 됨 — 리뷰어 claude 하나(가짜 claude 판정으로 본다 · codex 는 불리지 않는다) · B 앞에서 되돌린다
+export FAKE_CODEX_LOGIN=out   # codex 로그인 안 됨 → 리뷰어 claude 하나(주 도구는 늘 claude · 2026-12-10) · 절 끝에서 되돌린다
 rm -f "$CLAUDE_LOG"
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS} · 2026-10-26 10:00" \
-  merge_case "C — 상한 뒤 이어받은 새 HEAD → 짧은 리뷰 승인 → 바로 머지(확인 없음 레포)" ', "autoMergeConfirm": false' yes "머지됨 — squash → main\(⚡ 빠른 길 · ${FAST_LAST} — 바뀐 부분 짧은 리뷰 후 머지\) · 짧은 리뷰 — 리뷰어 claude 하나 · 라운드 3/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED" FAKE_CLAUDE_ARGS="$CLAUDE_LOG"
+  merge_case "C — 상한 뒤 이어받은 새 HEAD → 짧은 리뷰 승인 → 바로 머지(확인 없음 레포)" ', "autoMergeConfirm": false' yes "머지됨 — squash → main\(⚡ 빠른 길 · ${FAST_LAST} — 바뀐 부분 짧은 리뷰 후 머지\) · 짧은 리뷰 — 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 3/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED" FAKE_CLAUDE_ARGS="$CLAUDE_LOG"
 [ ! -e "$CALLED" ] && [ -s "$CLAUDE_LOG" ] && grep -q "^pr review 7 .*⚡ 빠른 길 · ${FAST_LAST} · 짧은 리뷰 · 라운드 3/${FAST_REVIEWS}" "$GH_LOG" && grep -q '"type":"auto.takeover".*"review":"승인"' "$CORE/.events.jsonl" && grep '"type":"review"' "$CORE/.events.jsonl" | grep -q '"short":true' \
   && echo "  ✔ C — 리뷰어는 Claude 하나만 · PR 댓글에 짧은 리뷰 · auto.takeover(승인) · review 사건 short:true" || { echo "  ✖ C — 짧은 리뷰 리뷰어 · 댓글 · 사건"; grep -o '"type":"[^}]*' "$CORE/.events.jsonl" | sed 's/^/      /'; FAIL=1; }
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS} · 2026-10-26 10:00" \
-  merge_case "C — 짧은 리뷰에 막는 지적 → 머지 안 함 · 멈춤(다시 고치게 하지 않음)" ', "autoMergeConfirm": false' no "멈춤 — ${FAST_LAST} 짧은 리뷰에서 막는 지적 1개 · 짧은 리뷰 — 리뷰어 claude 하나 · 라운드 3/${FAST_REVIEWS}" FAKE_CLAUDE=changes FAKE_CODEX_CALLED="$CALLED"
+  merge_case "C — 짧은 리뷰에 막는 지적 → 머지 안 함 · 멈춤(다시 고치게 하지 않음)" ', "autoMergeConfirm": false' no "멈춤 — ${FAST_LAST} 짧은 리뷰에서 막는 지적 1개 · 짧은 리뷰 — 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 3/${FAST_REVIEWS}" FAKE_CLAUDE=changes FAKE_CODEX_CALLED="$CALLED"
 [ ! -e "$CALLED" ] && grep -q '"type":"auto.stop".*"reason":"short-review"' "$CORE/.events.jsonl" && grep -q '"type":"auto.takeover".*"review":"막음"' "$CORE/.events.jsonl" && ! grep -q "수정 지시를 보낼 pane" "$CORE/.requests"/*.json 2>/dev/null && grep -q "짧은 리뷰 막음" "$TMP/merge.out" "$CORE/.requests"/*.json 2>/dev/null \
   && echo "  ✔ C — 짧은 리뷰 막음: auto.stop(short-review) · 수정 지시 없음 · 아테나에 알림" || { echo "  ✖ C — 짧은 리뷰 막음 처리"; grep -o '"type":"[^}]*' "$CORE/.events.jsonl" | sed 's/^/      /'; sed 's/^/      /' "$TMP/merge.out"; FAIL=1; }
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 멈춤 — 상한 뒤 이어받음 짧은 리뷰에서 막는 지적 1개 · 라운드 4/3 · 2026-10-26 10:00" \
   merge_case "C — 짧은 리뷰 멈춤 뒤 또 커밋 → 자동 흐름이 다시 돌지 않음(사람이 이어받음)" ', "autoMergeConfirm": false' no '멈춤 — 상한 뒤 이어받음 짧은 리뷰에서 막는 지적 1개' FAKE_CODEX_CALLED="$CALLED"
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS} · 2026-10-26 10:00" \
-  merge_case "C — 짧은 리뷰어가 답하지 못함 → 머지 안 함 · 멈춤" ', "autoMergeConfirm": false' no '멈춤 — '"${FAST_LAST}"' 짧은 리뷰 실패\(리뷰어가 답하지 못함\) · 짧은 리뷰 — 리뷰어 claude 하나 · '"라운드 3/${FAST_REVIEWS}" FAKE_CLAUDE=bad FAKE_CODEX_CALLED="$CALLED"
+  merge_case "C — 짧은 리뷰어가 답하지 못함 → 머지 안 함 · 멈춤" ', "autoMergeConfirm": false' no '멈춤 — '"${FAST_LAST}"' 짧은 리뷰 실패\(리뷰어가 답하지 못함\) · 짧은 리뷰 — 리뷰어 claude 하나 — Codex 로그인 안 됨 · '"라운드 3/${FAST_REVIEWS}" FAKE_CLAUDE=bad FAKE_CODEX_CALLED="$CALLED"
 [ ! -e "$CALLED" ] && grep -q '"type":"auto.stop".*"reason":"reviewers"' "$CORE/.events.jsonl" && grep -q '"type":"auto.takeover".*"review":"실패"' "$CORE/.events.jsonl" \
   && echo "  ✔ C — 짧은 리뷰 실패: auto.stop(reviewers) · auto.takeover(실패)" || { echo "  ✖ C — 짧은 리뷰 실패 처리"; grep -o '"type":"[^}]*' "$CORE/.events.jsonl" | sed 's/^/      /'; FAIL=1; }
 # --dry-run — 짧은 리뷰도 할 일만 보여 준다(PR 댓글 · 계획서 줄 · 머지 없음)
@@ -68,7 +63,7 @@ done
 # 옛 문구로 남은 상한 줄도 이어받는다(머리만 본다)
 {
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — 상한 뒤 이어받음(다음 커밋은 리뷰 없이 검증만) · 라운드 2/2 · 2026-10-26 10:00" \
-  merge_case "C — 옛 상한 줄(리뷰 없이 검증만)도 이어받아 짧은 리뷰 → 머지" ', "autoMergeConfirm": false' yes "머지됨 — squash → main\(⚡ 빠른 길 · ${FAST_LAST} — 바뀐 부분 짧은 리뷰 후 머지\) · 짧은 리뷰 — 리뷰어 claude 하나 · 라운드 3/${FAST_REVIEWS}"
+  merge_case "C — 옛 상한 줄(리뷰 없이 검증만)도 이어받아 짧은 리뷰 → 머지" ', "autoMergeConfirm": false' yes "머지됨 — squash → main\(⚡ 빠른 길 · ${FAST_LAST} — 바뀐 부분 짧은 리뷰 후 머지\) · 짧은 리뷰 — 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 3/${FAST_REVIEWS}"
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS} · 2026-10-26 10:00" \
   merge_case "C — 이어받은 HEAD · 확인 켠 레포 → 짧은 리뷰 승인 뒤 머지 확인 요청(autoMergeConfirm 그대로)" '' no "${FAST_LAST}"'\(바뀐 부분 짧은 리뷰 후 머지\) → 머지 확인 대기'
 grep -q "\"shortReviewed\":\"$SHA\"" "$TMP/queue-confirm/confirm/web-7.json" 2>/dev/null \
@@ -76,7 +71,7 @@ grep -q "\"shortReviewed\":\"$SHA\"" "$TMP/queue-confirm/confirm/web-7.json" 2>/
 # 짧은 리뷰는 같은 tree 의 앞 리뷰 승인(- Review result:)도 이어받지 않는다 — 상한 라운드 지적을 리뷰어가 실제로 다시 본다(2026-11-03 리뷰 지적)
 rm -f "$CLAUDE_LOG"
 EXTRA_PLAN="- Review result: 승인 @${SHA:0:7} · tree ${TREE:0:12} · 📦 web · 🌿 feat/x · 🧠 claude · 2026-10-26 10:00
-" AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS} · 2026-10-26 10:00" merge_case "C — 짧은 리뷰는 같은 tree 앞 승인이 있어도 Claude 가 본다(승인 → 머지)" ', "autoMergeConfirm": false' yes "머지됨 — squash → main\(⚡ 빠른 길 · ${FAST_LAST} — 바뀐 부분 짧은 리뷰 후 머지\) · 짧은 리뷰 — 리뷰어 claude 하나 · 라운드 3/${FAST_REVIEWS} · [0-9]" FAKE_CLAUDE_ARGS="$CLAUDE_LOG"
+" AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS} · 2026-10-26 10:00" merge_case "C — 짧은 리뷰는 같은 tree 앞 승인이 있어도 Claude 가 본다(승인 → 머지)" ', "autoMergeConfirm": false' yes "머지됨 — squash → main\(⚡ 빠른 길 · ${FAST_LAST} — 바뀐 부분 짧은 리뷰 후 머지\) · 짧은 리뷰 — 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 3/${FAST_REVIEWS} · [0-9]" FAKE_CLAUDE_ARGS="$CLAUDE_LOG"
 [ -s "$CLAUDE_LOG" ] && ! grep -q "앞 리뷰 승인 이어받음" "$CORE/plans/task/x.md" && echo "  ✔ C — 짧은 리뷰에서 Claude 가 불렸다 · 이어받음 없음" || { echo "  ✖ C — 짧은 리뷰가 앞 승인을 이어받았다"; FAIL=1; }
 EXTRA_PLAN="- Review result: 승인 @${SHA:0:7} · tree ${TREE:0:12} · 📦 web · 🌿 feat/x · 🧠 claude · 2026-10-26 10:00
 " AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS} · 2026-10-26 10:00" merge_case "C — 짧은 리뷰는 같은 tree 앞 승인이 있어도 막는 지적이면 멈춤" ', "autoMergeConfirm": false' no "멈춤 — ${FAST_LAST} 짧은 리뷰에서 막는 지적 1개" FAKE_CLAUDE=changes
@@ -99,7 +94,7 @@ if ! grep -q '^pr merge' "$GH_LOG" && grep -q "^- Auto review: web#7 @$OLD7 · �
 else echo "  ✖ C — 옛 이어받음 대기 → 짧은 리뷰로"; grep -o '^- Auto review: .*' "$CORE/plans/task/x.md"; ls "$TMP/queue-confirm"; sed 's/^/      /' "$TMP/merge.out"; FAIL=1; fi
 rm -f "$CLAUDE_LOG"
 env PATH="$BIN:/usr/bin:/bin" ATHENA_DATA_DIR="$TMP/data" ATHENA_PR_AUTO_QUEUE="$TMP/queue-confirm" FAKE_SHA="$SHA" FAKE_CODEX=ok GH_LOG="$GH_LOG" FAKE_CLAUDE_ARGS="$CLAUDE_LOG" "$(command -v node)" "$CORE/scripts/pr-auto.mjs" --plan plans/task/x.md --pr web#7 > "$TMP/merge.out" 2>&1
-if grep -q "^pr merge 7 --repo acme/web --squash --match-head-commit $SHA" "$GH_LOG" && [ -s "$CLAUDE_LOG" ] && grep -q "· 짧은 리뷰 — 리뷰어 claude 하나 · 라운드 4/3" "$CORE/plans/task/x.md"; then echo "  ✔ C — 되살린 상한 줄로 다시 돌면 짧은 리뷰(Claude) 승인 뒤 머지"
+if grep -q "^pr merge 7 --repo acme/web --squash --match-head-commit $SHA" "$GH_LOG" && [ -s "$CLAUDE_LOG" ] && grep -q "· 짧은 리뷰 — 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 4/3" "$CORE/plans/task/x.md"; then echo "  ✔ C — 되살린 상한 줄로 다시 돌면 짧은 리뷰(Claude) 승인 뒤 머지"
 else echo "  ✖ C — 되살린 뒤 짧은 리뷰 · 머지"; grep -o '^- Auto review: .*' "$CORE/plans/task/x.md"; sed 's/^/      /' "$TMP/merge.out"; FAIL=1; fi
 legacy_job no
 if ! grep -q '^pr merge' "$GH_LOG" && grep -q "^- Auto review: web#7 @${SHA:0:7} · 멈춤 — 상한 뒤 이어받음 짧은 리뷰 없음" "$CORE/plans/task/x.md" && grep -q '"type":"auto.stop".*"reason":"short-review"' "$CORE/.events.jsonl" \
@@ -178,16 +173,16 @@ AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 
   merge_case "C — 이어받은 HEAD 가 검증 실패 → 머지 안 함 · 사람에게(자동 재시도 없음)" ', "autoMergeConfirm": false' no '검증 대기' FAKE_VERIFY_FAIL=1
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 리뷰어 부족(승인 1/2) · 라운드 3/${FAST_REVIEWS} · 2026-10-26 10:00" \
   merge_case "C — 상한을 넘었는데 직전이 이어받기가 아님 → 멈춤(짧은 리뷰도 안 돎)" ', "autoMergeConfirm": false' no '멈춤 — 라운드 상한'
-merge_case "C — 1차에서 수정 필요 → 이어받기 없이 수정 지시(다음은 평소 2차)" ', "autoMergeConfirm": false' no "^- Auto review: web#7 @[0-9a-f]+ · 수정 필요 · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 1/${FAST_REVIEWS}" FAKE_CLAUDE=changes
+merge_case "C — 1차에서 수정 필요 → 이어받기 없이 수정 지시(다음은 평소 2차)" ', "autoMergeConfirm": false' no "^- Auto review: web#7 @[0-9a-f]+ · 수정 필요 · ${FAST_LINEUP} · 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 1/${FAST_REVIEWS}" FAKE_CLAUDE=changes
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 1/${FAST_REVIEWS} · 2026-10-26 10:00" \
-  merge_case "C — 상한 라운드(2차)에서 수정 필요 → 멈추지 않고 수정 지시 · 줄에 ${FAST_LAST}" ', "autoMergeConfirm": false' no '^- Auto review: web#7 @[0-9a-f]+ · 수정 필요 — '"${FAST_LAST}"'\(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지\) · '"${FAST_LINEUP}"' · 리뷰어 claude 하나 · '"라운드 2/${FAST_REVIEWS}" FAKE_CLAUDE=changes
+  merge_case "C — 상한 라운드(2차)에서 수정 필요 → 멈추지 않고 수정 지시 · 줄에 ${FAST_LAST}" ', "autoMergeConfirm": false' no '^- Auto review: web#7 @[0-9a-f]+ · 수정 필요 — '"${FAST_LAST}"'\(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지\) · '"${FAST_LINEUP}"' · 리뷰어 claude 하나 — Codex 로그인 안 됨 · '"라운드 2/${FAST_REVIEWS}" FAKE_CLAUDE=changes
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 상한 뒤 이어받음(바뀐 부분 짧은 리뷰 후 머지) → 머지 확인 대기 · 라운드 4/3 · 2026-10-26 10:00" \
   merge_case "C — 이어받은 HEAD 가 머지 단계로 간 뒤 또 커밋 → 멈춤(다시 이어받지 않음)" ', "autoMergeConfirm": false' no '멈춤 — 라운드 상한' FAKE_CODEX_CALLED="$CALLED"
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 1/${FAST_REVIEWS} · 2026-10-26 10:00" \
-  merge_case "C — 상한 라운드(2차)에 리뷰어가 실패 → 리뷰어 부족 · 이어받지 않음" ', "autoMergeConfirm": false' no '· 리뷰어 부족\(승인 0/1\) · '"${FAST_LINEUP}"' · 리뷰어 claude 하나 · '"라운드 2/${FAST_REVIEWS}" FAKE_CLAUDE=bad
+  merge_case "C — 상한 라운드(2차)에 리뷰어가 실패 → 리뷰어 부족 · 이어받지 않음" ', "autoMergeConfirm": false' no '· 리뷰어 부족\(승인 0/1\) · '"${FAST_LINEUP}"' · 리뷰어 claude 하나 — Codex 로그인 안 됨 · '"라운드 2/${FAST_REVIEWS}" FAKE_CLAUDE=bad
 ! grep -q -- "— ${FAST_LAST}" "$CORE/plans/task/x.md" && echo "  ✔ C — 리뷰어 부족 상한 라운드는 이어받기를 주지 않음" || { echo "  ✖ C — 리뷰어 부족인데 이어받음"; FAIL=1; }
 } > "$GRP"; grp_end "C — 이어받기 경계: 검증 실패 · 직전 이어받기 아님 · 1차 · 2차 수정 필요 · 머지 단계 뒤 커밋 · 리뷰어 실패"
-rm -f "$CORE/.athena-main-tool.json"   # B · A · D 는 기록 없음 — 리뷰어 codex 하나(가짜 codex 결정 응답으로 본다)
+unset FAKE_CODEX_LOGIN   # B · A · D 는 리뷰어 codex 하나(가짜 codex 결정 응답으로 본다)
 {
 merge_case "B — 구현 세부 결정 + 추천 → 자동 확정 · 수정 필요(결정 콘솔 없음)" ', "autoMergeConfirm": false' no "· 수정 필요 · ${FAST_LINEUP} · 리뷰어 codex 하나 · 라운드 1/${FAST_REVIEWS}" FAKE_CODEX=impl
 grep -q '^- 추천안으로 자동 확정(자동 리뷰 · codex · web#7 @.* · 구현 세부): 아이콘 자리 → A 왼쪽$' "$CORE/plans/task/x.md" && [ ! -e "$CORE/plans/task/x.html" ] && grep -q "추천안으로 자동 확정" "$GH_LOG" \
@@ -225,19 +220,19 @@ echo; echo "⚡ 빠른 길(2026-10-31 D1 · D2 — 리뷰 켠 PR 은 모두 상�
 FAST_PLAN="- Fast path: no (옛 줄 — 읽지 않음)
 "
 rm -f "$CALLED"
-# 빠른 길 절도 주 도구 codex — 리뷰어 claude 하나 · 절 끝에서 지운다
-printf '{"main":"codex"}\n' > "$CORE/.athena-main-tool.json"
-EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 승인 → 바로 머지(리뷰어 하나 · 라운드 1/${FAST_REVIEWS})" ', "autoMergeConfirm": false' yes "머지됨 — squash → main · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 1/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED"
+# 빠른 길 절도 codex 로그인 안 됨 — 리뷰어 claude 하나 · 절 끝에서 되돌린다
+export FAKE_CODEX_LOGIN=out   # codex 로그인 안 됨 → 리뷰어 claude 하나(주 도구는 늘 claude · 2026-12-10) · 절 끝에서 되돌린다
+EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 승인 → 바로 머지(리뷰어 하나 · 라운드 1/${FAST_REVIEWS})" ', "autoMergeConfirm": false' yes "머지됨 — squash → main · ${FAST_LINEUP} · 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 1/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED"
 [ ! -e "$CALLED" ] && grep -q '"type":"auto.merge".*"fast":true' "$CORE/.events.jsonl" && grep -q "⚡ 빠른 길 · 라운드 1/${FAST_REVIEWS}" "$GH_LOG" \
   && echo "  ✔ 빠른 길 — Codex 는 안 부름 · auto.merge 사건 fast:true · PR 댓글 ⚡" || { echo "  ✖ 빠른 길 — Codex 호출 · 사건 · 댓글"; grep -o '"type":"auto[^}]*' "$CORE/.events.jsonl" | sed 's/^/      /'; FAIL=1; }
 rm -f "$CALLED"
-EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 1차 수정 필요 → 지시 · 이어받기 없음(라운드 1/${FAST_REVIEWS})" ', "autoMergeConfirm": false' no "^- Auto review: web#7 @[0-9a-f]+ · 수정 필요 · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 1/${FAST_REVIEWS}" FAKE_CLAUDE=changes FAKE_CODEX_CALLED="$CALLED"
+EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 1차 수정 필요 → 지시 · 이어받기 없음(라운드 1/${FAST_REVIEWS})" ', "autoMergeConfirm": false' no "^- Auto review: web#7 @[0-9a-f]+ · 수정 필요 · ${FAST_LINEUP} · 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 1/${FAST_REVIEWS}" FAKE_CLAUDE=changes FAKE_CODEX_CALLED="$CALLED"
 # 가짜 화면엔 pane 이 없어 수정 지시는 사람 요청으로 간다(auto.fix 사건은 pane 에 보냈을 때만) — review 사건에 fast:true
 [ ! -e "$CALLED" ] && grep -q 'b.js:2' "$CORE/.requests"/*.json 2>/dev/null && grep '"type":"review"' "$CORE/.events.jsonl" | grep '"fast":true' | grep -q '"verdict":"수정 필요"' \
   && echo "  ✔ 빠른 길 — 지적(b.js:2)은 보냄 · Codex 안 부름 · review 사건 fast:true" || { echo "  ✖ 빠른 길 — 수정 지시 · 사건"; grep -o '"type":"[^}]*' "$CORE/.events.jsonl" | sed 's/^/      /'; FAIL=1; }
 rm -f "$CALLED" "$CLAUDE_LOG"
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — 상한 뒤 이어받음(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ⚡ 빠른 길 — 상한 1 · 리뷰어 claude 하나 · 라운드 1/1 · 2026-10-31 10:00" \
-  EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 옛 줄(상한 뒤 이어받음 · 1/1) 뒤 고친 새 HEAD → 이제 평소 2차 리뷰 승인 → 머지(라운드 2/3)" ', "autoMergeConfirm": false' yes "머지됨 — squash → main · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED" FAKE_CLAUDE_ARGS="$CLAUDE_LOG"
+  EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 옛 줄(상한 뒤 이어받음 · 1/1) 뒤 고친 새 HEAD → 이제 평소 2차 리뷰 승인 → 머지(라운드 2/3)" ', "autoMergeConfirm": false' yes "머지됨 — squash → main · ${FAST_LINEUP} · 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 2/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED" FAKE_CLAUDE_ARGS="$CLAUDE_LOG"
 [ ! -e "$CALLED" ] && [ -s "$CLAUDE_LOG" ] && ! grep -q '"type":"auto.takeover"' "$CORE/.events.jsonl" && grep -q '"type":"auto.merge".*"fast":true' "$CORE/.events.jsonl" \
   && echo "  ✔ 빠른 길 — 옛 줄 뒤 2차는 Claude 하나 · 이어받기 아님 · auto.merge 사건 fast:true" || { echo "  ✖ 빠른 길 — 옛 줄 뒤 2차 사건"; grep -o '"type":"auto[^}]*' "$CORE/.events.jsonl" | sed 's/^/      /'; FAIL=1; }
 AUTO_LINE="- Auto review: web#7 @$OLD7 · ⚡ 빠른 길 · 상한 뒤 이어받음(바뀐 부분 짧은 리뷰 후 머지) → 머지 확인 대기 · 라운드 2/1 · 2026-10-31 10:00" \
@@ -247,7 +242,7 @@ AUTO_LINE="- Auto review: web#7 @$OLD7 · ⚡ 빠른 길 · 상한 뒤 이어받
 rm -f "$CALLED"
 # 이어받은 HEAD 에 안 정한 결정이 남아도 빠른 길은 이어받기를 다시 주지 않는다(옛 흐름은 '결정 필요 — 상한 뒤 이어받음…' 으로 다음 커밋도 이어받음) → 그다음 커밋은 라운드 상한 멈춤
 PENDING=1 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS} · 2026-10-31 10:00" \
-  EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 이어받은 HEAD 에 안 정한 결정 → 머지 대기 · 이어받기는 다시 안 줌" ', "autoMergeConfirm": false' no '결정 필요 — 이어받은 HEAD이지만 결정 콘솔에 안 정한 결정이 있어 머지 대기\(⚡ 빠른 길 — 다음 커밋은 이어받지 않음\) · 짧은 리뷰 — 리뷰어 claude 하나 · '"라운드 3/${FAST_REVIEWS}"''
+  EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 이어받은 HEAD 에 안 정한 결정 → 머지 대기 · 이어받기는 다시 안 줌" ', "autoMergeConfirm": false' no '결정 필요 — 이어받은 HEAD이지만 결정 콘솔에 안 정한 결정이 있어 머지 대기\(⚡ 빠른 길 — 다음 커밋은 이어받지 않음\) · 짧은 리뷰 — 리뷰어 claude 하나 — Codex 로그인 안 됨 · '"라운드 3/${FAST_REVIEWS}"''
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 결정 필요 — 이어받은 HEAD이지만 결정 콘솔에 안 정한 결정이 있어 머지 대기(⚡ 빠른 길 — 다음 커밋은 이어받지 않음) · 라운드 3/${FAST_REVIEWS} · 2026-10-31 10:00" \
   EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 결정 뒤 또 커밋(두 번째 수정) → 멈춤 · 아테나가 이어받음" ', "autoMergeConfirm": false' no '멈춤 — 라운드 상한' FAKE_CODEX_CALLED="$CALLED"
 [ ! -e "$CALLED" ] && grep -q '"type":"auto.stop".*"fast":true' "$CORE/.events.jsonl" && grep -q '"reason":"rounds"' "$CORE/.events.jsonl" \
@@ -257,7 +252,7 @@ rm -f "$CALLED"
 {
 # 2026-11-09 줄(2차 · n/2 — 리뷰가 최대 2번이던 때) — 이제 다음 커밋은 평소 2차 리뷰(라운드 2/3 · 이어받기 아님)
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — 2차(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ⚡ 빠른 길 — 최대 2번 · 리뷰어 claude 하나 · 라운드 1/2 · 2026-11-09 10:00" \
-  EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 옛 줄(2차 · 1/2) 뒤 고친 새 HEAD → 평소 2차 리뷰 승인 → 머지(라운드 2/3)" ', "autoMergeConfirm": false' yes "머지됨 — squash → main · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED"
+  EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 옛 줄(2차 · 1/2) 뒤 고친 새 HEAD → 평소 2차 리뷰 승인 → 머지(라운드 2/3)" ', "autoMergeConfirm": false' yes "머지됨 — squash → main · ${FAST_LINEUP} · 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 2/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED"
 [ ! -e "$CALLED" ] && ! grep -q '"type":"auto.takeover"' "$CORE/.events.jsonl" && echo "  ✔ 옛 2차 줄 — 이어받기 사건 없음(평소 리뷰)" || { echo "  ✖ 옛 2차 줄 — 이어받기로 갔다"; FAIL=1; }
 rm -f "$CALLED"
 AUTO_LINE="- Auto review: web#7 @$OLD7 · ⚡ 빠른 길 · 2차(바뀐 부분 짧은 리뷰 후 머지) → 머지 확인 대기 · 라운드 2/2 · 2026-11-09 10:00" \
@@ -266,7 +261,7 @@ AUTO_LINE="- Auto review: web#7 @$OLD7 · ⚡ 빠른 길 · 2차(바뀐 부분 �
 rm -f "$CALLED"
 # 2026-11-25 — 새 줄(3차 · n/3): 2차 수정 필요 줄 → 3차 짧은 리뷰 → 머지 · 3차 머지 단계 줄 뒤 또 커밋 → 멈춤(리뷰 4번째 없음)
 AUTO_LINE="- Auto review: web#7 @$OLD7 · 수정 필요 — ${FAST_LAST}(다음 커밋은 바뀐 부분 짧은 리뷰 후 머지) · ${FAST_LINEUP} · 리뷰어 claude 하나 · 라운드 2/${FAST_REVIEWS} · 2026-11-25 10:00" \
-  EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 새 줄(${FAST_LAST} · 2/3) 뒤 고친 새 HEAD → 짧은 리뷰 승인 → 머지(라운드 3/${FAST_REVIEWS})" ', "autoMergeConfirm": false' yes "머지됨 — squash → main\(⚡ 빠른 길 · ${FAST_LAST} — 바뀐 부분 짧은 리뷰 후 머지\) · 짧은 리뷰 — 리뷰어 claude 하나 · 라운드 3/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED"
+  EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 — 새 줄(${FAST_LAST} · 2/3) 뒤 고친 새 HEAD → 짧은 리뷰 승인 → 머지(라운드 3/${FAST_REVIEWS})" ', "autoMergeConfirm": false' yes "머지됨 — squash → main\(⚡ 빠른 길 · ${FAST_LAST} — 바뀐 부분 짧은 리뷰 후 머지\) · 짧은 리뷰 — 리뷰어 claude 하나 — Codex 로그인 안 됨 · 라운드 3/${FAST_REVIEWS}" FAKE_CODEX_CALLED="$CALLED"
 [ ! -e "$CALLED" ] && grep -q '"type":"auto.takeover".*"fast":true' "$CORE/.events.jsonl" && echo "  ✔ 새 줄 — ${FAST_LAST} 이어받기 사건 fast:true" || { echo "  ✖ 새 줄 — ${FAST_LAST} 이어받기 사건"; FAIL=1; }
 rm -f "$CALLED"
 AUTO_LINE="- Auto review: web#7 @$OLD7 · ⚡ 빠른 길 · ${FAST_LAST}(바뀐 부분 짧은 리뷰 후 머지) → 머지 확인 대기 · 라운드 3/${FAST_REVIEWS} · 2026-11-25 10:00" \
@@ -276,7 +271,7 @@ rm -f "$CALLED"
 EXTRA_PLAN="$FAST_PLAN" merge_case "빠른 길 + 리뷰 끔 레포 → 지금처럼 리뷰 없이 머지(빠른 길 표시 없음)" ', "autoReview": false, "autoMergeConfirm": false' yes '머지됨 — squash → main\(리뷰 끔'
 ! grep -q '"fast":true' "$CORE/.events.jsonl" && echo "  ✔ 리뷰 끔 — 사건에 fast 없음" || { echo "  ✖ 리뷰 끔 — 사건에 fast 가 붙음"; FAIL=1; }
 
-rm -f "$CORE/.athena-main-tool.json"
+unset FAKE_CODEX_LOGIN
 } > "$GRP"; grp_end "옛 2차 줄 · 새 3차 줄 읽기 — 평소 2차 · 머지 단계 뒤 멈춤 · 3차 이어받기 · 리뷰 끔엔 fast 없음"
 # 결정 콘솔 · 대체 요청이 둘 다 실패해도 — 계획서 "- Auto decisions:" 줄(등록 실패)이 남아 머지를 막는다(PR #20 2라운드 지적)
 {

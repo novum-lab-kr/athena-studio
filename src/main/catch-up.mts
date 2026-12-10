@@ -1,4 +1,3 @@
-import { codexSessionCommand } from '../lib/codex-approvals.mts'
 // ── 팩 본체 따라잡기 — 팩 창 ──
 // main.js 에서 옮겼다(PR3e) — createPackWindow 의 ctx 에 같은 이름으로 붙인다(installCatchUp). 데몬 요청은 ctx.daemonCall(daemon-link) 로.
 // 쓰는 것(스튜디오 집 자리 · 팩 명령 · 팩 로그 자리)은 인자로 받는다
@@ -94,9 +93,10 @@ export function installCatchUp(ctx: PackCtx, { studio, updating, runPack, packLo
           catchUpBackoff = Date.now() + 10 * 60000
           // 앞 pane 은 이미 나갔을 수 있다. 실제 셸로 돌아온 대화만 되살린다.
           for (const prior of sessions) {
-            if (!prior.session) continue
+            // Claude 대화만 다시 켠다 — 옛 Codex 아테나 대화는 보호 훅(.codex/hooks.json)을 지워 그대로 잇지 않는다(셸로 둔다 · Codex 는 PR 자동 리뷰만)
+            if (!prior.session || prior.engine !== 'claude') continue
             const shell = await daemonCall<{ shell?: boolean }>('pane is-shell', { pane: prior.pane })
-            if (shell.result?.shell) await daemonCall('pane run', { pane: prior.pane, text: core.withToolPath(codexSessionCommand(ctx.athenaDir, core.resumeCommand(prior.session, prior.engine)) as string, prior.engine as 'claude' | 'codex') })
+            if (shell.result?.shell) await daemonCall('pane run', { pane: prior.pane, text: core.withToolPath(core.resumeCommand(prior.session, 'claude'), 'claude') })
           }
           return { ok: false, reason: 'failed' }
         }
@@ -114,7 +114,8 @@ export function installCatchUp(ctx: PackCtx, { studio, updating, runPack, packLo
       const opened: PackReply = quiet ? await runPack(['open', packId], { dir: studio.core }) : { ok: false, error: 'still-busy' }
       if (!opened.ok || !opened.updated) catchUpBackoff = Date.now() + 10 * 60000
       void appendPackLog(packLogFile(), `\n── ${new Date().toISOString()} catch-up ${packId} ${JSON.stringify({ ok: opened.ok, updated: opened.updated || null, error: opened.error || null })}\n`)
-      for (const item of sessions) if (item.session) await daemonCall('pane run', { pane: item.pane, text: core.withToolPath(codexSessionCommand(ctx.athenaDir, core.resumeCommand(item.session, item.engine)) as string, item.engine as 'claude' | 'codex') })
+      // Claude 대화만 다시 켠다(위와 같은 이유 — 옛 Codex 아테나 pane 은 셸로 남는다)
+      for (const item of sessions) if (item.session && item.engine === 'claude') await daemonCall('pane run', { pane: item.pane, text: core.withToolPath(core.resumeCommand(item.session, 'claude'), 'claude') })
       if (opened.ok && opened.updated) send('pack:caught-up', { pack: (ctx.packState.current as { displayName?: string; name?: string }).displayName || (ctx.packState.current as { name?: string }).name || packId })
       return opened.ok && opened.updated ? { ok: true } : { ok: false, reason: opened.error === 'still-busy' ? 'still-busy' : 'failed' }
     } finally {

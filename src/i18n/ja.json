@@ -150,10 +150,6 @@
   "error.outsideWorkspace": "ワークスペースの外です",
   "error.notFile": "ファイルではありません",
   "error.athenaWorkspaceCreate": "athena ワークスペースを作成できませんでした: {message}",
-  "agent.chooseTitle": "どのツールでアテナを起動しますか？",
-  "agent.chooseDetail": "Claude と Codex の両方にログインしています。選択を記憶します。アテナの作業スペースで別のツールを起動すると切り替わります。",
-  "agent.chooseCancel": "キャンセル",
-  "error.agentNotInstalled": "ログイン済みの claude・codex がありません — インストールしてログイン後、再試行してください",
   "error.agentStart": "{agent} を起動できませんでした",
   "error.boardPortsBusy": "作業リストのポート {from}〜{to} はすべて使用中です",
   "error.boardNoAnswer": "作業リスト(ポート {port})は起動していますが応答しません",
@@ -1068,8 +1064,6 @@
   "mobile.failed.bad_reply": "サーバーの応答を読み取れませんでした",
   "mobile.failed.expired_session": "ログインが終了しました。もう一度ログインしてください",
   "mobile.failed.account_deleted": "アカウントが削除されたためログアウトしました",
-  "hookTrust.banner": "Codex がこの本体のフックをまだ信頼していないため、保護フック・初回案内・言語設定がオフです。アテナ pane の Codex でこのフォルダを信頼し、/hooks で信頼にしてから［再確認］を押してください。",
-  "hookTrust.recheck": "再確認",
-  "hookTrust.checking": "確認中…",
-  "hookTrust.trusted": "Codex フックがオンになりました"
+  "claudeInstall.banner": "Claude Code がないため、アテナを起動できませんでした。アテナは Claude Code で起動します。",
+  "claudeInstall.button": "Claude Code をインストール"
 }

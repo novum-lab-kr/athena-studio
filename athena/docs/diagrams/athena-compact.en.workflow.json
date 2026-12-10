@@ -457,7 +457,7 @@
       "dot": "cyan",
       "title": "Steps",
       "items": [
-        "① Long task — after each tool use · on each message the hook counts the current context. Past 70% of the real compaction point (Claude: compact window − 33,000 — 167,000 for a 200k window · Codex: codex_compact_limit) it tells only the model, once per session, 'before answering, first write the facts learned · decisions · next steps to the plan Checkpoint or an issue' (Athena sessions also to the lead log · nothing shown on the user's screen)",
+        "① Long task — after each tool use · on each message the hook counts the current context. Past 70% of the real compaction point (Claude: compact window − 33,000 — 167,000 for a 200k window) it tells only the model, once per session, 'before answering, first write the facts learned · decisions · next steps to the plan Checkpoint or an issue' (Athena sessions also to the lead log · nothing shown on the user's screen)",
         "② Compaction starts — when context reaches the compaction point Claude Code compacts on its own (the user can also run /compact)",
         "③ Right before compaction — the hook finds the plans bound to this pane: a working pane uses the Work ref · Review pane (the most recently edited if several); otherwise it is treated as the Athena pane and every in-progress plan bound by formal html leadPane · Checkpoint '- Lead pane:' (done excluded). Each Checkpoint gets one line '- Auto snapshot: time · branch · HEAD · uncommitted files' overwritten",
         "④ compact — Claude Code shrinks the chat into a summary. The hook doesn't change the summary",
@@ -481,7 +481,6 @@
       "items": [
         "Athena session · Claude panes opened at the athena root — .claude/settings.json (PreCompact · SessionStart matcher compact · warn on PostToolUse · UserPromptSubmit · autoCompactWindow 200000)",
         "Owning agent · reviewer panes opened in a worktree — temporary settings made by scripts/agent-context.py (delegate.sh --settings · compact window included). No compaction alert for reviewers · sub-agents (Task)",
-        "Codex — .codex/hooks.json PreCompact writes the note before, warn --tool=codex on PostToolUse · UserPromptSubmit gives the 70% alert (rollout token_count · codex_compact_limit), and the session start hook (codex-context.py) adds the same hint (with the rollout location) on compact · resume",
         "Panes already open use the settings from when they opened — applies from newly opened panes",
         "Never blocks compaction · session start — if the plan isn't found or the input is broken it passes quietly (always exit 0)"
       ]
@@ -494,7 +493,6 @@
         "Other panes with the same prefix (tt:p9 · tt:p99) don't mix · compacting twice keeps only one line",
         "Real compaction in a worktree FE pane was checked only up to hook registration — behavior during real compaction not confirmed",
         "2026-11-07 real Claude (100k window → compaction point 67,000 · alert 46,900) — after the alert it wrote the lead log before anything else; after compaction the hint led with that line, and transcript search found the pre-compaction marker",
-        "2026-11-07 real Codex (compaction point 40,000 → alert 28,000) — wrote the lead log in the same turn, before compaction",
         "2026-11-07 after the first tool of a session the first reply was written to the transcript later than the hook (about 60ms), so the alert slipped to the next message — after a short re-read fix it showed right after the first tool (context 56,327 · 84%)"
       ]
     }

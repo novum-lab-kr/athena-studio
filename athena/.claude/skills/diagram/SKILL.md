@@ -5,7 +5,7 @@ description: 현재 Athena 팩의 서비스 한눈에 보기·핵심 기능 흐�
 
 # 서비스 다이어그램
 
-Claude는 `/diagram`, Codex는 `$diagram`으로 같은 정본을 읽는다. 인자는 사용자가 쓴 텍스트를 읽고 `$ARGUMENTS`가 치환되지 않았으면 그대로 명령에 넘기지 않는다.
+인자는 사용자가 쓴 텍스트를 읽고 `$ARGUMENTS`가 치환되지 않았으면 그대로 명령에 넘기지 않는다.
 
 먼저 `docs/diagrams/AUTHORING.md`를 읽는다. 서비스는 현재 팩 `pack/diagrams/SERVICES.md`와 `pack/pack.json`의 레포·앱에서 고른다. 기준 ref는 `branch`이며 `prBase`가 아니다. 서비스 표가 없으면 팩의 레포·앱에서 확인한 목록을 만든다. 회사 이름·개수를 고정하지 않는다. 이름이 여러 서비스와 겹치면 대상을 확인한다. 인자가 없으면 현재 팩 전체이며 대상과 예상 범위를 먼저 알린다.
 

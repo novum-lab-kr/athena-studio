@@ -159,13 +159,17 @@ test('자식 환경: delegate 실행기 값 · 스튜디오 pane 표시도 넘�
   assert.equal(core.childEnv({ ATHENA_STUDIO_SOCKET: '/old' }, { ATHENA_STUDIO_SOCKET: '/new' }).ATHENA_STUDIO_SOCKET, '/new')
 })
 
-test('에이전트: 깔린 것 찾기 · 둘이면 선택 · 하나면 바로 · 없으면 none', () => {
-  const seen = new Set(['/a/claude', '/b/codex'])
-  assert.deepEqual(core.availableAgents('/a:/b', (f) => seen.has(f)), ['claude', 'codex'])
-  assert.deepEqual(core.availableAgents('/b', (f) => seen.has(f)), ['codex'])
-  assert.deepEqual(core.agentDecision(['claude', 'codex']), { choose: true })
-  assert.deepEqual(core.agentDecision(['codex']), { agent: 'codex' })
-  assert.deepEqual(core.agentDecision([]), { none: true })
+test('claudeInstalled: PATH 나 공식 설치 자리(~/.local/bin)에 claude 가 있으면 깔린 것 — codex 만 있으면 아니다', () => {
+  const seen = new Set(['/a/claude', '/b/codex', '/home/me/.local/bin/claude'])
+  const has = (file) => seen.has(file)
+  assert.equal(core.claudeInstalled('/a:/b', has, '/nobody'), true)
+  assert.equal(core.claudeInstalled('/b', has, '/nobody'), false)
+  assert.equal(core.claudeInstalled('', has, '/nobody'), false)
+  // 설치 직후 — 로그인 셸 PATH 에 ~/.local/bin 이 아직 없어도
+  assert.equal(core.claudeInstalled('/b', has, '/home/me'), true)
+  assert.equal(core.toolSearchPath('/a:/b', '/home/me'), '/a:/b:/home/me/.local/bin')
+  // 설치 명령 — 공식 설치기 뒤에 깔린 자리의 claude 를 켠다(처음 켜면 claude 가 로그인을 묻는다)
+  assert.equal(core.CLAUDE_INSTALL_COMMAND, 'curl -fsSL https://claude.ai/install.sh | bash && PATH="$HOME/.local/bin:$PATH" claude')
 })
 
 test('athena 작업 공간: 이름이 athena 이고 지금 아테나 폴더인 것', () => {
@@ -412,17 +416,24 @@ test('withToolPath: 앱이 찾은 도구 절대 경로로 켜고 도구 · node 
     const pathValue = `${tools}:${nodeDir}:/usr/bin`
     const quote = (value) => `'${value.replace(/'/g, `'\\''`)}'`
     const prefix = `PATH=${quote(`${tools}:${nodeDir}`)}:"$PATH" `
-    assert.equal(core.withToolPath('claude', 'claude', pathValue), `${prefix}${quote(path.join(tools, 'claude'))}`)
-    assert.equal(core.withToolPath('codex --no-daemon resume abc', 'codex', pathValue), `${prefix}${quote(path.join(tools, 'codex'))} --no-daemon resume abc`)
-    // codex-session.py 로 켜면 앞 낱말은 그대로 — 그 안에서 codex 를 PATH 로 찾는다
-    assert.equal(core.withToolPath("python3 '/b/scripts/codex-session.py' --no-daemon", 'codex', pathValue), `${prefix}python3 '/b/scripts/codex-session.py' --no-daemon`)
+    // 집은 빈 임시 폴더 — 이 맥의 ~/.local/bin 에 깔린 claude 를 찾지 않게
+    const home = path.join(root, 'home')
+    assert.equal(core.withToolPath('claude', 'claude', pathValue, home), `${prefix}${quote(path.join(tools, 'claude'))}`)
+    assert.equal(core.withToolPath('codex --no-daemon resume abc', 'codex', pathValue, home), `${prefix}${quote(path.join(tools, 'codex'))} --no-daemon resume abc`)
+    // 도구 이름으로 시작하지 않으면 앞 낱말은 그대로 — PATH 만 붙인다
+    assert.equal(core.withToolPath("python3 '/b/run.py' --no-daemon", 'codex', pathValue, home), `${prefix}python3 '/b/run.py' --no-daemon`)
     // claude-x 같은 다른 이름은 바꾸지 않는다 · 도구를 못 찾으면 명령 그대로 · node 가 없으면 도구 폴더만
-    assert.equal(core.withToolPath('claudex', 'claude', pathValue), `${prefix}claudex`)
-    assert.equal(core.withToolPath('claude', 'claude', '/usr/bin'), 'claude')
-    assert.equal(core.withToolPath('claude', 'claude', tools), `PATH=${quote(tools)}:"$PATH" ${quote(path.join(tools, 'claude'))}`)
+    assert.equal(core.withToolPath('claudex', 'claude', pathValue, home), `${prefix}claudex`)
+    assert.equal(core.withToolPath('claude', 'claude', '/usr/bin', home), 'claude')
+    assert.equal(core.withToolPath('claude', 'claude', tools, home), `PATH=${quote(tools)}:"$PATH" ${quote(path.join(tools, 'claude'))}`)
+    // PATH 에 없어도 공식 설치 자리(<집>/.local/bin)에 있으면 그것으로
+    const installed = path.join(home, '.local', 'bin')
+    fs.mkdirSync(installed, { recursive: true })
+    fs.writeFileSync(path.join(installed, 'claude'), '#!/bin/sh\n', { mode: 0o755 })
+    assert.equal(core.withToolPath('claude', 'claude', '/usr/bin', home), `PATH=${quote(installed)}:"$PATH" ${quote(path.join(installed, 'claude'))}`)
     // 실제 셸이 그대로 실행한다(따옴표 든 경로)
     fs.writeFileSync(path.join(tools, 'claude'), '#!/bin/sh\necho ran "$@"\n', { mode: 0o755 })
-    const out = require('node:child_process').execFileSync('/bin/sh', ['-c', `${core.withToolPath('claude --resume x', 'claude', pathValue)}`], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
+    const out = require('node:child_process').execFileSync('/bin/sh', ['-c', `${core.withToolPath('claude --resume x', 'claude', pathValue, home)}`], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
     assert.equal(out.trim(), 'ran --resume x')
   } finally {
     fs.rmSync(root, { recursive: true, force: true })

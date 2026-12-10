@@ -1,12 +1,12 @@
 # Athena — 프론트·백엔드 멀티 레포 작업 워크스페이스
 
-여러 레포를 한 곳에서 작업하는 워크스페이스의 **도구 무관 공통 규칙**이다 — Claude Code · Codex · 그 밖의 에이전트가 모두 여기서 출발한다. 본체 루트에서 켠 Claude Code · Codex는 아테나(팀 리드)로 일하고, 위임 에이전트는 담당 작업자로 일한다.
+여러 레포를 한 곳에서 작업하는 워크스페이스의 **공통 규칙**이다. 아테나 · 위임 에이전트는 **Claude Code** 로 켠다 — 본체 루트에서 켠 Claude Code 는 아테나(팀 리드)로 일하고, 위임 에이전트는 담당 작업자로 일한다. Codex 는 PR 자동 리뷰의 두 번째 리뷰어로만 쓴다(처리기가 `codex exec` 를 직접 부른다 · `docs/pr-auto.md`).
 여기에는 매 작업 지킬 것만 둔다. 자세한 절차는 "**읽을 때**" 와 함께 `docs/` 를 가리킨다 — 그때가 오면 그 문서를 읽는다.
 
 <!-- lead-only: 여기서 /lead-only 까지는 아테나(팀 리드)용 — 에이전트 공통 규칙 파일(scripts/agent-context.py)에서는 빠진다 -->
 ## 팀 리드로 시작하기
 
-환경 변수 `ATHENA_AGENT`가 없는 본체 루트 세션은 **먼저 `docs/team-lead.md`와 `pack/ROUTING.md`를 읽고** 그 갈래 표 · Plan-First 흐름을 따른다(팩이 없으면 아래 첫 실행부터). Claude는 `CLAUDE.md`가 같은 리드 정본을 불러오고, Codex는 세션 시작 훅(`scripts/hooks/codex-context.py`)이 같은 본문을 싣는다(실리지 않았으면 이 지시대로 직접 읽는다). 위임 세션에는 이 리드 규칙을 적용하지 않는다. 스킬 정본은 `.claude/skills/`, Codex 탐색 자리는 그 폴더를 가리키는 `.agents/skills`다. 서비스 그림은 Claude `/diagram`·Codex `$diagram`으로 생성·점검한다(`docs/diagrams/AUTHORING.md`).
+환경 변수 `ATHENA_AGENT`가 없는 본체 루트 세션은 **먼저 `docs/team-lead.md`와 `pack/ROUTING.md`를 읽고** 그 갈래 표 · Plan-First 흐름을 따른다(팩이 없으면 아래 첫 실행부터). `CLAUDE.md`가 같은 리드 정본을 불러온다(실리지 않았으면 이 지시대로 직접 읽는다). 위임 세션에는 이 리드 규칙을 적용하지 않는다. 스킬 정본은 `.claude/skills/`다. 서비스 그림은 `/diagram`으로 생성·점검한다(`docs/diagrams/AUTHORING.md`).
 
 ## 0. 첫 실행 — 팩이 없으면 이것부터
 
@@ -44,7 +44,7 @@ knowledge 전체를 미리 읽지 않는다. 대신 아래는 작업이 아무�
 - 5절 **작업 규칙**
 - 대상 레포 `rules.md` 의 **"필수" 절** · `gotchas.md` **전체**(함정은 어느 작업에서 밟을지 모른다) · `judgment.md` **전체**(있으면 — 결정 · 위험 · 중요한 것 · 알려진 빚, 3절). 공책이 나뉘어 `gotchas/<폴더>.md` 가 있으면 작업할 파일이 그 폴더 안일 때 그 화면 파일도 전부(작업이 다른 폴더로 넓어지면 그 파일도 · `learning.md` 7절)
 - 대상 repo/app/worktree 확인(`git status --short --branch`) · 아테나 **자체** 작업(`repo: athena-studio` · `athena`)이면 `docs/knowledge/athena/gotchas.md`
-- 레포 규칙 문서는 `delegate.sh` 로 띄운 세션에 `# 레포 규칙 문서` 절로 실린다 — 절 끝 "먼저 읽어라" 목록이 있으면 그 파일을 읽는다. 위임 없이 일하는 도구(Codex 등)는 팩 `ruleDocs` 를 직접 읽는다
+- 레포 규칙 문서는 `delegate.sh` 로 띄운 세션에 `# 레포 규칙 문서` 절로 실린다 — 절 끝 "먼저 읽어라" 목록이 있으면 그 파일을 읽는다. 위임 없이 일하면 팩 `ruleDocs` 를 직접 읽는다
 - `docs/knowledge/**` 는 자동으로 실리지 않는다 — 직접 읽는다(자동으로 실리는 것 · 읽는 법 `docs/knowledge/common/context.md` · 코드 규칙 요약이 안 실리는 도구는 `coding.md`)
 - 규칙이 큰 문서의 절을 가리키면("`pr-auto.md` '바로 머지 앞의 리뷰'" 처럼) 그 절만 읽어도 된다 — `node scripts/doc-section.mjs <md 파일> "<절 제목>"`(제목 목록 `--list` · 맞는 제목이 없거나 여럿이면 후보만 찍는다). 위의 "전체" 읽기(`gotchas.md` 등)는 그대로
 
@@ -117,13 +117,12 @@ scripts/verify/<레포>.sh [<앱|패키지…>]          # 사용자가 시킬 �
 - 같은 요구를 더 적은 변경으로 충족하는 방법이 있으면 비용 · 제약과 함께 제안한다(승인된 동작 · 범위를 임의로 바꾸지 않는다). 요청 범위 밖의 정리 · 의존성 업그레이드 · 파일 이동 · 전역 포맷팅 금지 · 포맷은 **작업한 파일만**(설정은 레포 `rules.md`)
 - 생성물(`__generated__/` · Relay 아티팩트)은 직접 편집하지 않고 생성 명령으로 만든다
 - **무거운 명령은 `<athena>/scripts/heavy.sh` 를 앞에 붙인다(동시에 3개까지)** — 맥에 남는 일: `pnpm/npm install` · `next build` · `next dev` · `tsc` · 테스트 · `relay` · `pkg:link/unlink` · `docker build`(xcodebuild 는 `-jobs` 로 코어 일부만). 137 로 끝나면 폭주한 것이니 원인을 찾기 전에는 다시 돌리지 않고 알린다. `next dev` 는 확인이 끝나면 바로 끈다. 검증 스크립트 · `commit.sh` 는 스스로 줄을 선다(잠금 · 감시 기준 `verify.md` "무거운 명령")
-- **Codex 보호 훅** — `.codex/hooks.json` 의 Bash `PreToolUse` 로 `secret-guard.py` · `process-guard.py` · `server-guard.py`(팩에 서버가 있을 때만 · 등록한 서버는 `scripts/ssh-run.sh` 로만) 를 건다. `/hooks` 에서 한 번 믿음 표시해야 돌고(훅이 바뀌면 다시 확인), `write_stdin` 후속 입력은 검사하지 않는다. 실수 방지용이지 보안 경계가 아니다.
-- **멈춘 명령은 TaskStop 이나 확인한 pid 의 `kill <pid>` 로만 끈다** — `pkill` · `killall` · 이름으로 찾아 죽이기 금지(macOS pkill 은 패턴 뒤 옵션을 패턴으로 읽고 `-f` 는 `/Applications` 경로까지 맞춘다). Claude 세션과 위 조건의 Codex Bash 실행에 `scripts/hooks/process-guard.py` 가 걸린다(`verify.md` "무거운 명령")
+- **멈춘 명령은 TaskStop 이나 확인한 pid 의 `kill <pid>` 로만 끈다** — `pkill` · `killall` · 이름으로 찾아 죽이기 금지(macOS pkill 은 패턴 뒤 옵션을 패턴으로 읽고 `-f` 는 `/Applications` 경로까지 맞춘다). Claude 세션에 `scripts/hooks/process-guard.py` 가 걸린다(`verify.md` "무거운 명령")
 - **커밋은 사용자가 요청할 때만 `scripts/commit.sh` 로만** — `git commit` 직접 · `add -A` · merge · stash 같은 쓰기는 위임 에이전트 세션의 `commit-guard.py` 가 막는다(reviewer 제외 · `scripts/lib/agent_hooks.py` 조건). 꼭 필요하면 아테나 pane 에 이유와 함께 요청한다(`git.md`). 메시지는 레포 최근 관례 · 언어 설정(기본 한국어) · 티켓이 있으면 `feat: PROJ-1234 설명`
 - **push · PR 은 사용자가 "PR 올려줘" 라고 할 때만 `scripts/ship.sh` 로만**(레포 하나짜리 작업만 · 여러 레포는 아테나가 순서를 정해 올린다 — 거부되면 아테나 pane 에 요청). **한 마디로 끝까지**: 커밋 → 미리보기 초안 → 제목(`type(범위): 티켓 요약`) · 본문(`git.md` "PR 제목·본문") → **묻지 않고** `prBase` 로 draft PR. 리뷰 승인 전이면 본문 "확인 필요" · 보고에 적는다(main 직접 레포의 push 만 확인받는다)
   - **끝나면 저절로 올리는 레포**(`"autoMerge": true` · 레포 하나짜리만 · 지시문이 그 레포일 때만 이 흐름을 알려 준다): 요청을 끝내면 묻지 않고 올린다 — 조사만 했거나 바뀐 게 없거나 검증이 실패하면 올리지 않는다. 자동 PR 을 끈 레포(`autoPr: false`)는 `ship.sh --plan … --dir … --direct-merge`(여러 에이전트 계획서의 그 레포 몫은 아테나가 `--repo-agent <에이전트>` 를 붙여), 그 레포의 PR 은 사용자가 직접 말했을 때만 `--user-pr`. **Actions 로 넘기는 레포**는 같은 명령이 작업 브랜치 push 로 넘기고 바로 끝난다 — 결과를 기다리지 않고 보고한 뒤 다음 지시를 받는다. 화면 확인은 넘기기 전에 끝낸다 · 넓은 수정이면 `--direct-merge` 가 머지(넘기기) 앞에 reviewer 를 띄워 같은 HEAD 승인을 기다린다(수정 필요면 고쳐 커밋하고 같은 명령으로 다시 — 줄 수로 안 보이는 넓은 수정은 계획서 Checkpoint 에 `- Wide change: yes (<이유>)` 표시 · `docs/pr-auto.md` "바로 머지 앞의 리뷰"). 실패 원문은 pane 으로 오니 하던 일을 마친 뒤 그 워크트리에서 고쳐 같은 명령으로 다시 넘긴다. 이 길들이 push 의 유일한 예외고 다른 직접 push 는 금지(`docs/pr-auto.md`)
   - **PR 자동 리뷰 예외**(같은 레포): `[자동 리뷰 → <나>]` 로 온 수정 지시는 묻지 않고 고쳐 `commit.sh` → `ship.sh --auto-push`. 머지는 에이전트가 하지 않는다(조건 · 레포 설정 `docs/pr-auto.md`)
-- **토큰 · 키 · 비밀번호는 무조건 노출 금지**(`.env*` · 토큰 · 키 파일 내용은 출력 · 커밋하지 않는다). 값은 어떤 경로로든 출력하지 않는다 — 파일 읽기(`.npmrc` · `.env*` · 키 파일, `git show/diff/log` 포함), `npm/pnpm/yarn config get·list`, `printenv` · `env`, 프로세스 전체 인자(`pgrep -fl` · `ps aux` · `ps -ef` — 환경 변수가 섞인다, `ps -axo pid=,comm=` 만), `echo $…TOKEN`, `gh auth token`, 로그 · 보고 · 커밋 메시지 · 계획서 모두. 확인은 **있는지 · 참조 형태(`${…}`) · 길이 · HTTP 상태 코드만**(`curl -s -o /dev/null -w '%{http_code}'`), 봐야 하면 `sed 's/_authToken=.*/_authToken=***/'` 로 가린 뒤. 실수로 노출되면 즉시 멈추고 알려 폐기 · 재발급을 권한다. Claude 세션과 위 조건의 Codex Bash 실행에 `scripts/hooks/secret-guard.py` 가 걸려 흔한 경로를 막는다(보안 경계는 아니다 — 규칙이 우선)
+- **토큰 · 키 · 비밀번호는 무조건 노출 금지**(`.env*` · 토큰 · 키 파일 내용은 출력 · 커밋하지 않는다). 값은 어떤 경로로든 출력하지 않는다 — 파일 읽기(`.npmrc` · `.env*` · 키 파일, `git show/diff/log` 포함), `npm/pnpm/yarn config get·list`, `printenv` · `env`, 프로세스 전체 인자(`pgrep -fl` · `ps aux` · `ps -ef` — 환경 변수가 섞인다, `ps -axo pid=,comm=` 만), `echo $…TOKEN`, `gh auth token`, 로그 · 보고 · 커밋 메시지 · 계획서 모두. 확인은 **있는지 · 참조 형태(`${…}`) · 길이 · HTTP 상태 코드만**(`curl -s -o /dev/null -w '%{http_code}'`), 봐야 하면 `sed 's/_authToken=.*/_authToken=***/'` 로 가린 뒤. 실수로 노출되면 즉시 멈추고 알려 폐기 · 재발급을 권한다. Claude 세션에 `scripts/hooks/secret-guard.py` 가 걸려 흔한 경로를 막는다(보안 경계는 아니다 — 규칙이 우선)
 - **아테나 스크립트에서 화면(pane · 탭 · workspace)은 `scripts/screen` 으로만** — 데몬 CLI 를 직접 부르지 않는다(pane 결과 읽기도 `scripts/screen pane read <id>` · 자세히 `docs/extending.md` "화면 계층")
 
 ## 6. 보고

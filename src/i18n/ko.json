@@ -150,10 +150,6 @@
   "error.outsideWorkspace": "작업 공간 밖입니다",
   "error.notFile": "파일이 아닙니다",
   "error.athenaWorkspaceCreate": "athena 작업 공간을 만들지 못했습니다: {message}",
-  "agent.chooseTitle": "아테나를 어떤 도구로 시작할까요?",
-  "agent.chooseDetail": "Claude와 Codex 모두 로그인되어 있습니다. 고른 도구를 기억합니다. 아테나 창에서 다른 도구를 켜면 그 도구로 바뀝니다.",
-  "agent.chooseCancel": "취소",
-  "error.agentNotInstalled": "로그인된 claude · codex 가 없습니다 — 설치 및 로그인한 뒤 다시 켜 주십시오",
   "error.agentStart": "{agent} 을 켜지 못했습니다",
   "error.boardPortsBusy": "현황판 포트 {from}~{to} 가 모두 쓰이고 있습니다",
   "error.boardNoAnswer": "현황판(포트 {port})이 떠 있지만 답하지 않습니다",
@@ -1068,8 +1064,6 @@
   "mobile.failed.bad_reply": "서버 응답을 읽지 못했습니다",
   "mobile.failed.expired_session": "로그인이 끝났습니다. 다시 로그인해 주세요",
   "mobile.failed.account_deleted": "계정이 삭제되어 로그아웃했습니다",
-  "hookTrust.banner": "Codex 가 이 본체 훅을 아직 믿지 않아 보호 훅 · 첫 실행 안내 · 언어 설정이 꺼져 있어요. 아테나 pane 의 Codex 에서 이 폴더를 신뢰하고 /hooks 에서 믿음 표시한 뒤 [다시 확인] 을 누르세요.",
-  "hookTrust.recheck": "다시 확인",
-  "hookTrust.checking": "확인 중…",
-  "hookTrust.trusted": "Codex 훅이 켜졌어요"
+  "claudeInstall.banner": "Claude Code 가 없어 아테나를 켜지 못했어요. 아테나는 Claude Code 로 켜요.",
+  "claudeInstall.button": "Claude Code 설치"
 }

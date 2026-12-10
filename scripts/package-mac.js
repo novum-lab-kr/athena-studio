@@ -56,7 +56,6 @@ const FILES = [
   'bin/**',
   'dist/renderer/**',
   'src/**',
-  'athena/scripts/lib/main-tool.mjs', // 앱과 코어가 공유하는 주 도구 판정
   'athena/scripts/lib/mask.mjs', // 폰 채팅 도구 줄 펼치기(src/lib/pane-chat.mts)가 쓰는 비밀값 가리기
   '!src/renderer/**',
   'src/renderer/assets/logo/**',

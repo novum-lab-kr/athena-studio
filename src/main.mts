@@ -106,7 +106,7 @@ type MainCalls = {
   callStart(name: string, options: { branch: string; reuse: boolean }): Promise<unknown>
   packRestore(options: { discard: boolean }): Promise<unknown>
   openAthenaAgent(size: Record<string, unknown>, options: { keepView: boolean }): Promise<unknown>
-  codexHookTrust(engine?: string): Promise<unknown>
+  installClaude(size: Record<string, unknown>): Promise<unknown>
   newTab(size: Size): Promise<unknown>
   closeTab(tabId: string): Promise<unknown>
   newWorkspace(size: Size): Promise<unknown>
@@ -514,13 +514,7 @@ function createPackWindow(athenaDir: string | null, { welcome = false }: { welco
   // ── 오른쪽 Explorer · 아테나 에이전트 · 되살리기 · 팩 레포 · 현황판 · 요청 · [작업] — src/main/*.mts ──
   // ctx 에 같은 이름으로 붙는다(부르는 쪽 · IPC 는 그대로). 쓰는 것(화면 문구 · 코어 명령 · 현황판 · 앱 설정)은 인자로 넘긴다
   installExplorer(ctx, { say, resolveInside })
-  installAthenaAgent(ctx, { say, runPack, waitCoreUpdate: () => updateGate.wait(), disarmRestore: () => (restoreArmedFor = null), chooseAgent: async () => {
-    const choice = await dialog.showMessageBox(ctx.win as BrowserWindow, {
-      type: 'question', message: say('agent.chooseTitle'), detail: say('agent.chooseDetail'),
-      buttons: ['Claude', 'Codex', say('agent.chooseCancel')], defaultId: 0, cancelId: 2,
-    })
-    return choice.response === 0 ? 'claude' : choice.response === 1 ? 'codex' : null
-  } })
+  installAthenaAgent(ctx, { say, runPack, waitCoreUpdate: () => updateGate.wait(), disarmRestore: () => (restoreArmedFor = null) })
   installPackRepos(ctx, { say, runPack, daemonPaths })
   // 서버 탐색기 · 서버 목록(pack.json servers) — 실제로 읽을 때마다 서버 문제 알림 판정(src/main/server-alert.mts)
   installServerStatus(ctx, { onRead: (reply) => serverAlerts.read(ctx, reply) })
@@ -984,8 +978,8 @@ handle('pack:restore-discard', (ctx) => ctx.packRestore({ discard: true }))
 const screenQueue = core.keyedQueue()
 const screenKey = (ctx: PackWindow) => core.realDir(ctx.athenaDir || '')
 handle('agent:open', (ctx, size: Loose, options: Loose) => screenQueue(screenKey(ctx), () => ctx.openAthenaAgent(cellSize(size), { keepView: Boolean(options && options.keepView) })))
-// 이 창 아테나가 codex 면 본체 훅을 Codex 가 믿는지(athena-agent.mts codexHookTrust · 확인만)
-handle('agent:hook-trust', (ctx, engine: unknown) => ctx.codexHookTrust(typeof engine === 'string' ? engine : undefined))
+// Claude Code 가 없을 때 [Claude Code 설치] — 아테나 작업 공간 pane 에서 공식 설치 명령 → claude(athena-agent.mts installClaude)
+handle('agent:install-claude', (ctx, size: Loose) => screenQueue(screenKey(ctx), () => ctx.installClaude(cellSize(size))))
 handle('tab:new', (ctx, size: Loose) => screenQueue(screenKey(ctx), () => ctx.newTab(cellSize(size))))
 handle('tab:select', (ctx, tabId: unknown) => ctx.daemonCall('tab select', { tab: String(tabId) }))
 handle('tab:close', (ctx, tabId: unknown) => ctx.closeTab(String(tabId)))

@@ -55,29 +55,16 @@ for tool in git node pnpm; do
   fi
 done
 
-# 인증 정보는 출력하지 않고 종료 코드만 확인한다. 에이전트 CLI 는 이 둘만 검사한다.
-ready=0
-for tool in claude codex; do
-  if command -v "$tool" >/dev/null 2>&1; then
-    if { [ "$tool" = claude ] && "$tool" auth status >/dev/null 2>&1; } || { [ "$tool" = codex ] && "$tool" login status >/dev/null 2>&1; }; then
-      printf '  ✔ %s 로그인됨\n' "$tool"; ready=$((ready+1))
-    else printf '  ✖ %s 로그인 필요\n' "$tool"; fi
-  else printf '  ✖ %s 없음\n' "$tool"; fi
-done
-if [ "$ready" -eq 0 ]; then failed=$((failed+1)); fi
-# 본체 .codex/hooks.json 훅을 Codex 가 믿는지 — 믿음 표시 전이면 리드 Codex 의 첫 실행 안내 · 언어 · 보호 훅이 돌지 않는다.
-# 판단은 Codex 공식 hooks/list(키 존재 · 해시 일치)에 맡기고 개수만 본다(해시 · 키는 출력하지 않는다). 안내만 하고 실패로 세지 않는다
-if [ -f "$ATHENA_DIR/.codex/hooks.json" ] && command -v codex >/dev/null 2>&1 && codex login status >/dev/null 2>&1; then
-  trust="$(python3 "$ATHENA_DIR/scripts/codex-hook-trust.py" "$ATHENA_DIR" 2>/dev/null)"
-  case $? in
-    0) printf '  ✔ codex 본체 훅 믿음 표시됨\n' ;;
-    1) read -r total untrusted modified <<<"$trust"
-       printf '  ⚠️ codex 본체 훅 %s/%s개가 믿음 표시 전이에요 — 이 폴더에서 codex 를 켜고 /hooks 에서 믿음 표시하세요\n' "$((untrusted+modified))" "$total" ;;
-    *) printf '  ⚠️ codex 본체 훅 믿음을 확인하지 못했어요 — codex 에서 /hooks 로 확인하세요\n' ;;
-  esac
-fi
+# 인증 정보는 출력하지 않고 종료 코드만 확인한다. 아테나 · 에이전트는 Claude Code 로만 켠다(2026-12-10) — claude 가 없거나 로그인 전이면 실패로 센다.
+# codex 는 PR 자동 리뷰의 두 번째 리뷰어로만 쓴다 — 없어도 실패로 세지 않고 안내만 한다
+if command -v claude >/dev/null 2>&1; then
+  if claude auth status >/dev/null 2>&1; then printf '  ✔ claude 로그인됨\n'
+  else printf '  ✖ claude 로그인 필요 — 이 폴더에서 claude 를 켜면 로그인을 묻는다\n'; failed=$((failed+1)); fi
+else printf '  ✖ claude 없음 — 설치: curl -fsSL https://claude.ai/install.sh | bash\n'; failed=$((failed+1)); fi
+if command -v codex >/dev/null 2>&1 && codex login status >/dev/null 2>&1; then printf '  ✔ codex 로그인됨(PR 자동 리뷰)\n'
+else printf '  · codex 없음 또는 로그인 전 — PR 자동 리뷰는 claude 하나로 본다\n'; fi
 
 echo
 if [ "$missing" -gt 0 ]; then echo "⚠️  레포 $missing 개가 연결되지 않았습니다. 해당 에이전트는 동작하지 않습니다."; fi
 if [ "$failed" -gt 0 ]; then echo "⚠️  도구 설치·패치 $failed 개가 실패했습니다(위 ✖ 줄). 고친 뒤 다시 실행하세요."; fi
-if [ "$missing" -eq 0 ] && [ "$failed" -eq 0 ]; then echo "✅ 준비 완료. athena 폴더에서 로그인한 claude 또는 codex 를 실행하세요."; else exit 1; fi
+if [ "$missing" -eq 0 ] && [ "$failed" -eq 0 ]; then echo "✅ 준비 완료. athena 폴더에서 로그인한 claude 를 실행하세요."; else exit 1; fi

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """화면 세팅 훅 (SessionStart) — 아테나 세션이 켜지면 scripts/athena-up.sh 를 뒤에서 돌린다.
-Claude Code 는 .claude/settings.json, Codex 는 .codex/hooks.json(--tool codex) 이 건다.
+Claude Code 의 .claude/settings.json 이 건다.
 
 현황판을 (없으면) 뒤에서 띄우고, 첫 실행이면 첫 실행 지시를 입력한다.
 아테나 세션만 — FE 에이전트(claude --agent)·reviewer, athena 루트가 아닌 cwd, 화면 pane(Athena Studio) 밖,

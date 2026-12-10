@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 화면 계층 지킴이 — Athena Studio 데몬을 직접 부르거나 ATHENA_STUDIO_* 를 읽는 코드·지시문이 화면 계층(scripts/screen) 밖에 생기지 않았는지 본다.
-# 사용: scripts/screen-lint.sh   → 걸린 줄을 보여 주고 1, 없으면 0 (보는 곳: scripts · bin · .claude · .codex)
+# 사용: scripts/screen-lint.sh   → 걸린 줄을 보여 주고 1, 없으면 0 (보는 곳: scripts · bin · .claude)
 #
 # 걸리는 것: ATHENA_STUDIO(_<이름>) · athena-studio-cli · .athena-studio/daemon.json(데몬 접속 파일)
 #   사용자 안내 글에 화면 이름이 필요하면 "$(scripts/screen name)"(node 는 screenName()) — 지금 백엔드 이름이 들어간다
@@ -12,7 +12,7 @@ set -uo pipefail
 ATHENA_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PATTERN="ATHENA_STUDIO([^[:alnum:]]|_[A-Z]|$)|athena-studio-cli|\.athena-studio/daemon\.json"
 
-found="$(cd "$ATHENA_DIR" && git ls-files -co --exclude-standard -z -- scripts bin .claude .codex \
+found="$(cd "$ATHENA_DIR" && git ls-files -co --exclude-standard -z -- scripts bin .claude \
   | grep -zv -e '^scripts/lib/screen\.py$' -e '^scripts/screen-check/' -e '^scripts/screen-lint\.sh$' \
   | xargs -0 grep -nE "$PATTERN" 2>/dev/null)"
 if [ -n "$found" ]; then

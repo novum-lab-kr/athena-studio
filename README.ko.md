@@ -22,7 +22,7 @@ Athena Studio를 개발하는 레포예요. 맥 앱(Electron — `src/`)과, 앱
 
 ## Athena Studio
 
-Athena Studio는 이미 쓰는 Claude Code나 Codex를 그대로 돌리고, 그 위에 팀 리드 · 계획서 · 리뷰를 얹어요.
+Athena Studio는 이미 쓰는 Claude Code를 그대로 돌리고, 그 위에 팀 리드 · 계획서 · 리뷰를 얹어요.
 
 - **여러 레포를 한 번에** — 요청 하나가 web · api · mobile에 걸칠 수 있어요. Athena가 나누고, 레포마다 에이전트가 자기 브랜치에서 동시에 일해요.
 - **정할 때만 나서면 돼요** — 에이전트의 질문이 [작업] 목록 하나에 모여서, 누가 나를 기다리는지 터미널을 뒤질 필요가 없어요.
@@ -47,7 +47,7 @@ Athena Studio는 이미 쓰는 Claude Code나 Codex를 그대로 돌리고, 그 
 [다운로드 페이지](https://athena.novum-lab.com/download/)나 [novum-lab-kr/athena-studio-releases](https://github.com/novum-lab-kr/athena-studio-releases/releases/latest)의 최신 릴리스에서 받아요.
 
 - 무료 · macOS 13 Ventura 이상 · Apple Silicon과 Intel. Apple 서명 · 공증을 받았어요.
-- Claude Code나 Codex에 내 계정으로 로그인해 두어야 해요. AI 사용료는 쓰는 Claude나 Codex 요금제대로 나가요.
+- Claude Code에 내 계정으로 로그인해 두어야 해요(없으면 앱이 설치해 줘요). AI 사용료는 쓰는 Claude 요금제대로 나가요.
 - git · Python 3(Apple Command Line Tools — 없으면 처음 켤 때 macOS가 설치를 띄워 줘요), Node.js, 그리고 PR 올리기와 자동 리뷰에는 `gh` CLI가 필요해요.
 - Athena 앱은 Node 24.22.1을 사용해요.
 

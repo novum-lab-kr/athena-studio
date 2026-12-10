@@ -8,7 +8,7 @@ argument-hint: "<에이전트> — 예: web-fe · api-be (목록은 pack/ROUTING
 
 대상: $ARGUMENTS
 
-Claude는 `/call`, Codex는 `$call`으로 같은 정본을 읽는다. 인자는 사용자가 스킬 이름 뒤에 쓴 텍스트를 읽고 `$ARGUMENTS`가 치환되지 않았으면 그 문자열을 명령에 넘기지 않는다. 질문은 Claude AskUserQuestion · Codex request_user_input 으로 같은 질문 · 선택지를 쓰고, 쓸 수 없는 모드면 같은 선택지로 공통 요청(`bin/athena request open --kind question` · `docs/requests.md`)을 연다.
+인자는 사용자가 스킬 이름 뒤에 쓴 텍스트를 읽고 `$ARGUMENTS`가 치환되지 않았으면 그 문자열을 명령에 넘기지 않는다. 질문은 AskUserQuestion 으로 쓰고, 쓸 수 없는 모드면 같은 선택지로 공통 요청(`bin/athena request open --kind question` · `docs/requests.md`)을 연다.
 
 권장 방식(docs/team-lead.md 3단계 "프롬프트 없이 pane 을 열고 그 안에서 작업을 지시한다")을 한 번에 한다. **아테나는 브랜치를 묻고 워크트리를 만들어 그 폴더에서 띄우기만 한다.** 요청을 받아 진행하는 것은 pane 안의 에이전트가 한다.
 
@@ -23,7 +23,7 @@ Claude는 `/call`, Codex는 `$call`으로 같은 정본을 읽는다. 인자는 
    ```
    `target`(new-branch.sh 대상) · `repo` · `main`(메인 체크아웃 상태·미커밋 개수) · `candidate`(최근 작업 브랜치 0~3개 — 브랜치·로컬/원격·최근 활동·체크아웃 위치)
    - **`direct` 줄이 있으면(main 직접 레포 — 팩 `direct: true`) 3·4 를 건너뛴다**: 브랜치를 묻지도 만들지도 않고 `direct` 의 메인 체크아웃 경로를 `<워크트리>` 자리에 쓴다. 띄우기 전 한 줄 — `📋 경량으로 진행합니다 — /call · main 직접(브랜치·워크트리·PR 없음) · <메인 체크아웃 상태>`. 메인 체크아웃이 그 브랜치가 아니거나 뒤처졌으면 알린다
-3. 곧바로 질문(Claude AskUserQuestion · Codex request_user_input — 위 규칙) — 질문 '어느 브랜치로 작업할까요?'(header '브랜치'). 선택지는 후보마다 '<브랜치> 이어 쓰기'(description 에 로컬/원격·최근 활동) + '새 브랜치 만들기'(description 'Other 에 티켓 번호나 fix/설명을 적어 주세요'). 질문 앞에 두 줄로 알린다 — `📋 경량으로 진행합니다 — /call 로 담당자를 지정한 작업 (여러 레포·API 로 커지면 정식)` 와 메인 체크아웃 상태
+3. 곧바로 질문(AskUserQuestion — 위 규칙) — 질문 '어느 브랜치로 작업할까요?'(header '브랜치'). 선택지는 후보마다 '<브랜치> 이어 쓰기'(description 에 로컬/원격·최근 활동) + '새 브랜치 만들기'(description 'Other 에 티켓 번호나 fix/설명을 적어 주세요'). 질문 앞에 두 줄로 알린다 — `📋 경량으로 진행합니다 — /call 로 담당자를 지정한 작업 (여러 레포·API 로 커지면 정식)` 와 메인 체크아웃 상태
    - 같은 레포에 이미 다른 pane 이 도는 브랜치(후보의 체크아웃 위치가 워크트리이고 그 브랜치 pane 이 떠 있음)는 description 에 "진행 중 pane 있음" 을 적는다 — 같은 작업을 둘이 만지지 않게
 4. 워크트리를 만든다 — 후보를 골랐으면 `scripts/new-branch.sh <브랜치> <target> --reuse`, 새 이름이면 `--reuse` 없이. 새 이름인데 '⚠️ 이미 있다' 가 나오면 그 내용을 전하고 '그대로 이어 쓰기 / 다른 이름' 을 다시 묻는다. 출력의 워크트리 경로를 쓴다
 5. 띄운다:

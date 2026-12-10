@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Codex 로컬 재개·백업·개인 메모리 — 임시 폴더만 사용한다.
+# Codex 개인 메모리 · 백업의 Codex 대화(잇지 않고 남김) — 임시 폴더만 사용한다.
 . "$(dirname "$0")/_lib.sh"
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,7 +8,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { codexSessionExists } from './scripts/lib/codex-local.mjs'
 import { codexMemorySources } from './scripts/board/codex-memory.mjs'
 import { captureRestore, checkRestore, restoreWork } from './scripts/lib/restore.mjs'
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-local-test-'))
@@ -33,9 +32,7 @@ try {
   })
   const session = '12345678-abcd-1234-abcd-123456789abc'
   const rollout = path.join(home, `sessions/2026/11/03/rollout-2026-11-03-${session}.jsonl`)
-  check('다른 컴퓨터의 세션 id만으로는 재개하지 않음', () => assert.equal(codexSessionExists(session, home), false))
   write(rollout, JSON.stringify({ type: 'session_meta', payload: { id: session, cwd: temp } })+'\n')
-  check('같은 컴퓨터의 실제 기록은 찾음', () => assert.equal(codexSessionExists(session, home), true))
   const root = path.join(temp, 'body'), pack = path.join(temp, 'pack'), top = path.join(temp, 'backup')
   fs.mkdirSync(root)
   write(path.join(pack, 'state/pane-sessions/p1.json'), JSON.stringify({ session, engine: 'codex', agent: 'athena', cwd: root }))
@@ -51,17 +48,10 @@ try {
     assert.equal(checkRestore(path.join(top, 'restore')).athena, 1)
   })
   fs.cpSync(path.join(top, 'restore'), path.join(pack, 'state/restore'), { recursive: true })
-  check('로컬 Codex 대화는 앱에 같은 엔진으로 넘기고 ack 전에는 남김', () => {
-    const result = restoreWork(root, pack, { agents: false })
-    assert.equal(result.athena[0].engine, 'codex')
-    assert.equal(result.athena[0].session, session)
-    assert.equal(result.pending, true)
-  })
-  fs.unlinkSync(rollout)
-  check('로컬 대화가 없어졌으면 아테나 재개도 건너뛰고 기록을 보존', () => {
+  check('Codex 대화는 이 컴퓨터에 기록이 있어도 잇지 않고 건너뛰며 기록을 보존(아테나 · 에이전트는 Claude 로만)', () => {
     const result = restoreWork(root, pack, { agents: false })
     assert.equal(result.athena.length, 0)
-    assert.equal(result.sessions[0].reason, 'local-session-missing')
+    assert.equal(result.sessions[0].reason, 'codex-off')
     assert.equal(result.pending, true)
   })
   const file = path.join(top, 'restore/restore.json'), data = JSON.parse(fs.readFileSync(file))

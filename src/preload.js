@@ -56,7 +56,7 @@ contextBridge.exposeInMainWorld('studio', /** @type {Bridge} */ ({
   // 작업 창 — 데몬의 탭·pane(모든 함수가 pane id 를 단다)
   screenAttach: () => ipcRenderer.invoke('screen:attach'),
   openAgent: (size, options) => ipcRenderer.invoke('agent:open', size, options),
-  codexHookTrust: (engine) => ipcRenderer.invoke('agent:hook-trust', engine),
+  installClaude: (size) => ipcRenderer.invoke('agent:install-claude', size),
   packRepos: () => ipcRenderer.invoke('pack:repos'),
   // 레포 표시 이름 · 이미지(사이드바만 — 코어 pack set-repo-name · set-repo-icon)
   repoIcon: (name) => ipcRenderer.invoke('repo:icon', name),

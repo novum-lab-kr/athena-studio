@@ -5735,7 +5735,7 @@ window.addEventListener('keydown', (event) => {
           <h3>Steps</h3>
         </div>
         <ul>
-          <li>&bull; ① Long task — after each tool use · on each message the hook counts the current context. Past 70% of the real compaction point (Claude: compact window − 33,000 — 167,000 for a 200k window · Codex: codex_compact_limit) it tells only the model, once per session, &#39;before answering, first write the facts learned · decisions · next steps to the plan Checkpoint or an issue&#39; (Athena sessions also to the lead log · nothing shown on the user&#39;s screen)</li>
+          <li>&bull; ① Long task — after each tool use · on each message the hook counts the current context. Past 70% of the real compaction point (Claude: compact window − 33,000 — 167,000 for a 200k window) it tells only the model, once per session, &#39;before answering, first write the facts learned · decisions · next steps to the plan Checkpoint or an issue&#39; (Athena sessions also to the lead log · nothing shown on the user&#39;s screen)</li>
           <li>&bull; ② Compaction starts — when context reaches the compaction point Claude Code compacts on its own (the user can also run /compact)</li>
           <li>&bull; ③ Right before compaction — the hook finds the plans bound to this pane: a working pane uses the Work ref · Review pane (the most recently edited if several); otherwise it is treated as the Athena pane and every in-progress plan bound by formal html leadPane · Checkpoint &#39;- Lead pane:&#39; (done excluded). Each Checkpoint gets one line &#39;- Auto snapshot: time · branch · HEAD · uncommitted files&#39; overwritten</li>
           <li>&bull; ④ compact — Claude Code shrinks the chat into a summary. The hook doesn&#39;t change the summary</li>
@@ -5765,7 +5765,6 @@ window.addEventListener('keydown', (event) => {
         <ul>
           <li>&bull; Athena session · Claude panes opened at the athena root — .claude/settings.json (PreCompact · SessionStart matcher compact · warn on PostToolUse · UserPromptSubmit · autoCompactWindow 200000)</li>
           <li>&bull; Owning agent · reviewer panes opened in a worktree — temporary settings made by scripts/agent-context.py (delegate.sh --settings · compact window included). No compaction alert for reviewers · sub-agents (Task)</li>
-          <li>&bull; Codex — .codex/hooks.json PreCompact writes the note before, warn --tool=codex on PostToolUse · UserPromptSubmit gives the 70% alert (rollout token_count · codex_compact_limit), and the session start hook (codex-context.py) adds the same hint (with the rollout location) on compact · resume</li>
           <li>&bull; Panes already open use the settings from when they opened — applies from newly opened panes</li>
           <li>&bull; Never blocks compaction · session start — if the plan isn&#39;t found or the input is broken it passes quietly (always exit 0)</li>
         </ul>
@@ -5781,7 +5780,6 @@ window.addEventListener('keydown', (event) => {
           <li>&bull; Other panes with the same prefix (tt:p9 · tt:p99) don&#39;t mix · compacting twice keeps only one line</li>
           <li>&bull; Real compaction in a worktree FE pane was checked only up to hook registration — behavior during real compaction not confirmed</li>
           <li>&bull; 2026-11-07 real Claude (100k window → compaction point 67,000 · alert 46,900) — after the alert it wrote the lead log before anything else; after compaction the hint led with that line, and transcript search found the pre-compaction marker</li>
-          <li>&bull; 2026-11-07 real Codex (compaction point 40,000 → alert 28,000) — wrote the lead log in the same turn, before compaction</li>
           <li>&bull; 2026-11-07 after the first tool of a session the first reply was written to the transcript later than the hook (about 60ms), so the alert slipped to the next message — after a short re-read fix it showed right after the first tool (context 56,327 · 84%)</li>
         </ul>
       </div>

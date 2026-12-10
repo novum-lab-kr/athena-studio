@@ -457,7 +457,7 @@
       "dot": "cyan",
       "title": "顺序",
       "items": [
-        "① 长任务 — 每次用完工具 · 收到消息时钩子计算当前上下文。超过实际压缩点(Claude 为压缩窗口 − 33,000 — 200k 窗口即 167,000 · Codex 为 codex_compact_limit)的 70% 时,每个会话只对模型提示一次『回答前先把了解到的事实 · 决定 · 下一步写进计划书 Checkpoint 或 issue』(Athena 会话也写进主管记录 · 不在用户界面显示)",
+        "① 长任务 — 每次用完工具 · 收到消息时钩子计算当前上下文。超过实际压缩点(Claude 为压缩窗口 − 33,000 — 200k 窗口即 167,000)的 70% 时,每个会话只对模型提示一次『回答前先把了解到的事实 · 决定 · 下一步写进计划书 Checkpoint 或 issue』(Athena 会话也写进主管记录 · 不在用户界面显示)",
         "② compact 开始 — 上下文达到压缩点时 Claude Code 自动 compact(用户也可用 /compact 手动执行)",
         "③ compact 之前 — 钩子查找绑定到此 pane 的计划书。工作 pane 用 Work ref · Review 的 pane(多个时取最近修改的一个),没有则视为 Athena pane,取正式 html leadPane · Checkpoint '- Lead pane:' 绑定的全部进行中计划书(排除 done)。在每个 Checkpoint 覆盖写入 '- Auto snapshot: 时间 · 分支 · HEAD · 未提交文件' 一行",
         "④ compact — Claude Code 把对话压缩成 summary。钩子不改 summary",
@@ -481,7 +481,6 @@
       "items": [
         "Athena 会话 · 在 athena 根目录打开的 Claude pane — .claude/settings.json (PreCompact · SessionStart matcher compact · PostToolUse · UserPromptSubmit 的 warn · autoCompactWindow 200000)",
         "在工作树打开的负责代理 · reviewer pane — scripts/agent-context.py 生成的临时 settings(delegate.sh --settings · 压缩窗口值也一起)。即将压缩提示不给 reviewer · 子代理(Task)",
-        "Codex — .codex/hooks.json 的 PreCompact 写 compact 前备注,PostToolUse · UserPromptSubmit 的 warn --tool=codex 发 70% 提示(rollout token_count · codex_compact_limit),会话开始钩子(codex-context.py)在 compact · resume 时加上同样的提示(含 rollout 位置)",
         "已经打开的 pane 用打开时的设置 — 从新打开的 pane 开始生效",
         "不 block compact · 会话开始 — 找不到计划书或输入损坏也静默通过(总是 exit 0)"
       ]
@@ -494,7 +493,6 @@
         "相同前缀的其他 pane(tt:p9 · tt:p99)不会混淆 · compact 两次也只保留一行",
         "工作树 FE pane 的真实 compact 只确认到钩子注册 — 真实 compact 时的行为未确认",
         "2026-11-07 真实 Claude(窗口 100k → 压缩点 67,000 · 提示 46,900) — 收到提示后先于其他工作写了主管记录,压缩后提示的最前面有那一行,用原文查找找到了压缩前的标记",
-        "2026-11-07 真实 Codex(压缩点 40,000 → 提示 28,000) — 在同一轮 · 压缩前写了主管记录",
         "2026-11-07 会话第一个工具之后,第一个回复比钩子晚(约 60ms)写入记录,提示被推到下一条消息 — 改成稍等重读后,第一个工具之后立刻出现(上下文 56,327 · 84%)"
       ]
     }

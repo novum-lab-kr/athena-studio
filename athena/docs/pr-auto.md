@@ -124,7 +124,7 @@ PR 끔 + 확인 없는 바로 머지 레포에서 전체 검증 · 머지를 맥
 
 ```
 draft PR · push (ship.sh) ─▶ 그 자리에서 대기열(현황판은 놓친 것을 5분 안에) ─▶ 처리기(하나)
-   ─▶ 같은 HEAD 검증(뒤에서) ‖ 리뷰어 하나(주 도구 반대쪽 · 큰 diff 는 조각마다 동시에 — 기록 없으면 Codex · CLI 를 하나만 쓸 수 있으면 그것 · 도구 없이 · JSON · 앞 리뷰 승인이 같은 내용 · 같은 엔진이면 이어받음)
+   ─▶ 같은 HEAD 검증(뒤에서) ‖ 리뷰어 하나(Codex · 큰 diff 는 조각마다 동시에 — CLI 를 하나만 쓸 수 있으면 그것 · 도구 없이 · JSON · 앞 리뷰 승인이 같은 내용 · 같은 엔진이면 이어받음)
    ─▶ PR 댓글 + 계획서 "- Auto review:" 줄
         ├ 승인 ─▶ 같은 HEAD 검증(엄격) · 충돌 확인 ─▶ 머지 확인 요청(맥 알림 · [작업] 팝업)
         │                 └ [머지] ─▶ 다시 확인 ─▶ gh pr ready ─▶ squash 머지(--match-head-commit)
@@ -145,7 +145,7 @@ draft PR · push (ship.sh) ─▶ 그 자리에서 대기열(현황판은 놓친
 리뷰를 켠 PR 은 크기와 상관없이 **모두** 이 흐름이다 — 리뷰어 하나 · 상한 2(1차 전체 리뷰 → 고친 커밋은 2차 증분 리뷰 → 그래도 남아 고친 커밋은 3차 짧은 리뷰 → 그래도 남으면 멈춤 · 2026-11-25 사용자 지시 — 전에는 상한 1 · 최대 2번). 2차 · 3차가 바뀐 부분만 보는 것은 아테나 기본값이다(2차는 평소 2라운드부터의 증분 리뷰 · 3차는 아래 "상한 뒤 이어받음" 짧은 리뷰). 리뷰를 끈 레포(`autoReview: false`)는 지금처럼 리뷰 없이 머지 단계로 간다. 예전의 레포 `fastPath` 키(끄면 상한 3)와 `ship.sh` 가 계획서에 적던 `- Fast path: yes|no` 줄은 2026-11-25 에 없앴다 — 쓰는 레포가 없었다. 옛 팩 · 계획서에 남아 있어도 알림 없이 무시한다.
 
 처리기(`scripts/pr-auto.mjs`):
-- 리뷰어는 평소와 같은 하나(아래 "리뷰어 하나" — 주 도구 반대쪽) · 상한 **2**(리뷰는 최대 3번 — 1차 전체 + 바뀐 부분 2차 · 3차) — 로그 · PR 댓글 · `- Auto review:` 줄에 `⚡ 빠른 길 — 최대 3번 · 리뷰어 codex 하나 · 라운드 1/3`, `auto.*` 사건(`auto.fix` · `auto.takeover` · `auto.stop` · `auto.merge`)에 `fast: true`
+- 리뷰어는 평소와 같은 하나(아래 "리뷰어 하나" — Codex) · 상한 **2**(리뷰는 최대 3번 — 1차 전체 + 바뀐 부분 2차 · 3차) — 로그 · PR 댓글 · `- Auto review:` 줄에 `⚡ 빠른 길 — 최대 3번 · 리뷰어 codex 하나 · 라운드 1/3`, `auto.*` 사건(`auto.fix` · `auto.takeover` · `auto.stop` · `auto.merge`)에 `fast: true`
 - 줄 · 댓글 · 수정 지시 표시는 리뷰 횟수(`n/3`)와 마지막 차례 이름 `3차` 다(2026-11-09 — 전에는 정상 마지막 차례가 `라운드 2/1 · 상한 뒤 이어받음` 으로 보여 상한을 넘은 것처럼 읽혔다). 판정은 상한 2 · `상한 뒤 이어받음` 길이고, 옛 줄(`수정 필요 — 상한 뒤 이어받음…` · 리뷰가 최대 2번이던 때의 `수정 필요 — 2차…` · 옛 3라운드 흐름의 `라운드 3/3`)도 이어받기 줄로 읽는다(`grantsTakeover` 가 `3차` · `2차` · `상한 뒤 이어받음` 머리를 모두 본다). 옛 `라운드 1/1` · `1/2` 줄 뒤의 커밋은 라운드 2 라 이제 평소 2차 리뷰를 받는다
 - 승인 → 같은 HEAD 검증 · 충돌 확인 → 머지 확인(위 흐름과 같다)
 - 1차 수정 필요 → 작업 pane 에 지시 → 고친 새 HEAD 는 2차 리뷰(같은 리뷰어 하나 · 지난 지적 + 지난 리뷰 HEAD 이후 diff — 아래 "결정 D") → 승인이면 머지 단계
@@ -221,16 +221,17 @@ PR #267(autoPr + autoMerge)은 PR 하나에 45.9분 · 리뷰 3번 · 검증 5�
    - **다음 라운드도 이어서 막는다** — 그 라운드에 못 본 파일을 `history/` 에 남기고(`missed`), 다음 라운드는 증분 diff 대신 PR 전체 diff 를 다시 나눠 넣는다(프롬프트에 "지난 리뷰가 diff 일부만 봐서 전체를 다시 넣었다"). 그래도 넘치면 또 잘린 diff 승인이다 — 증분만 보면 못 본 파일이 빠진 채 승인이 머지 승인이 된다(PR #62 자동 리뷰 지적)
    - 생성물이 아닌데 큰 파일 때문이면 팩 레포 `"generated"` 에 그 경로를 적고 계획서 `- Auto review:` 줄을 지우면 다시 돈다. 정말 코드가 6만 자를 넘는 PR 은 사람이 리뷰하거나 PR 을 나눈다
 
-### 리뷰어 하나 — 주 도구 반대쪽(2026-11-08 사용자 결정)
+### 리뷰어 하나 — Codex 먼저(2026-11-08 사용자 결정 · 2026-12-10 Claude 전용)
 
 예전에는 Claude · Codex 둘 다 승인해야 했고(결정 D2), Codex 가 없으면 Claude 두 모델 · Claude 가 없으면 Codex 두 모델로 두 자리를 채웠다. 지금은 **리뷰어 하나**가 보고 그 하나가 승인하면 머지 단계로 간다(같은 HEAD 엄격 검증 · 충돌 없음 · 안 정한 결정 없음은 그대로). 고르는 곳은 `scripts/lib/pr-auto.mjs` `reviewerSlot` 하나다.
 
 리뷰 전에 `claude` · `codex` 명령이 있는지 · 로그인됐는지(`codex login status` 종료 코드 — 출력은 보지 않는다)를 본다.
 
-| 본체 주 도구(`.athena-main-tool.json` · `scripts/lib/main-tool.mjs`) | 둘 다 쓸 수 있음 | 하나만 쓸 수 있음 | 둘 다 못 씀 |
-|---|---|---|---|
-| claude · 기록 없음 | Codex | 쓸 수 있는 그 하나 | 리뷰어 부족 |
-| codex | Claude | 쓸 수 있는 그 하나 | 리뷰어 부족 |
+아테나 · 에이전트는 Claude Code 로만 도니(2026-12-10) 리뷰어는 그 반대쪽 Codex 가 먼저다 — `pr-auto.mjs` 가 `reviewerSlot` 에 주 도구를 늘 `claude` 로 넘긴다(옛 `.athena-main-tool.json` 기록은 읽지 않는다).
+
+| 둘 다 쓸 수 있음 | 하나만 쓸 수 있음 | 둘 다 못 씀 |
+|---|---|---|
+| Codex | 쓸 수 있는 그 하나 | 리뷰어 부족 |
 
 - 같은 엔진 두 모델로 자리를 늘리지 않는다 — 하나만 쓸 수 있으면 그 하나의 결과로 판정한다
 - 리뷰어가 **돌다가 실패**(오류 · 시간 넘김 · 답 모양 틀림)한 것은 다른 도구로 바꾸지 않는다 — 리뷰어 부족(조용히 바꾸지 않는다). 예외는 아래 "Claude 사용량 한도" 하나
@@ -340,6 +341,6 @@ PR 마다 한 줄, 바꿔 쓴다(Work ref 바로 뒤).
 
 ## Claude 사용량 한도
 
-Claude 가 리뷰어인데(주 도구 codex · 또는 Claude 만 쓸 수 있음) **돌려 보니 사용량 한도**면 로그인 안 됨과 같은 길로 다시 짠다 — Codex 를 쓸 수 있으면 Codex 하나(구성 메모 `… — Claude 사용량 한도`), 못 쓰면 리뷰어 부족. 한도는 `claude -p --output-format json` 결과의 `is_error: true` 와 `api_error: "usage_limit_reached"`(또는 결과 글 `You've hit your … limit`)로만 가른다(`scripts/lib/review-cli.mjs` `claudeLimited` — 2026-11-03 PR 235~240 실행 기록 · 종료 코드 1 은 다른 실패와 같아 보지 않는다). 다른 Claude 실패는 리뷰어 부족이다(다른 도구로 바꾸지 않는다). Codex 모델은 `models.prReview.codex`, 없으면 사용자 `config.toml` 맨 위 `model` — 모델 이름을 코드에 고정하지 않는다. 팩 `models.prReviewSecond` 는 이제 쓰지 않는다(옛 팩 설정이 오류가 나지 않게 역할 이름만 남겼다).
+Claude 가 리뷰어인데(Codex 를 못 써 Claude 만 쓸 수 있을 때) **돌려 보니 사용량 한도**면 로그인 안 됨과 같은 길로 다시 짠다 — Codex 를 쓸 수 있으면 Codex 하나(구성 메모 `… — Claude 사용량 한도`), 못 쓰면 리뷰어 부족. 한도는 `claude -p --output-format json` 결과의 `is_error: true` 와 `api_error: "usage_limit_reached"`(또는 결과 글 `You've hit your … limit`)로만 가른다(`scripts/lib/review-cli.mjs` `claudeLimited` — 2026-11-03 PR 235~240 실행 기록 · 종료 코드 1 은 다른 실패와 같아 보지 않는다). 다른 Claude 실패는 리뷰어 부족이다(다른 도구로 바꾸지 않는다). Codex 모델은 `models.prReview.codex`, 없으면 사용자 `config.toml` 맨 위 `model` — 모델 이름을 코드에 고정하지 않는다. 팩 `models.prReviewSecond` 는 이제 쓰지 않는다(옛 팩 설정이 오류가 나지 않게 역할 이름만 남겼다).
 
-학습 검토도 본체 주 도구를 먼저(기록이 없으면 Claude 먼저) 로그인된 쪽으로 쓰고, Claude 가 사용량 한도면 같은 판정(`claudeLimited`)으로 Codex 로 넘어간다(Codex 가 없으면 한도라고 밝혀 실패). Codex 모델은 `models.learnReview.codex`, 없으면 사용자 기본 모델이다. 양쪽 모두 같은 학습 후보 형식을 사용하며, Codex 대화 기록도 학습 재료에 포함한다.
+학습 검토는 Claude 를 먼저 로그인된 쪽으로 쓰고, Claude 가 사용량 한도면 같은 판정(`claudeLimited`)으로 Codex 로 넘어간다(Codex 가 없으면 한도라고 밝혀 실패). Codex 모델은 `models.learnReview.codex`, 없으면 사용자 기본 모델이다. 양쪽 모두 같은 학습 후보 형식을 사용하며, Codex 대화 기록도 학습 재료에 포함한다.

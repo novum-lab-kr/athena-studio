@@ -150,10 +150,6 @@
   "error.outsideWorkspace": "不在工作区内",
   "error.notFile": "不是文件",
   "error.athenaWorkspaceCreate": "无法创建 athena 工作区:{message}",
-  "agent.chooseTitle": "使用哪个工具启动 Athena？",
-  "agent.chooseDetail": "Claude 和 Codex 均已登录。系统会记住您的选择。在 Athena 工作区启动其他工具时将切换选择。",
-  "agent.chooseCancel": "取消",
-  "error.agentNotInstalled": "未找到已登录的 claude 或 codex — 请安装并登录后重试",
   "error.agentStart": "无法启动 {agent}",
   "error.boardPortsBusy": "待办端口 {from}~{to} 全部被占用",
   "error.boardNoAnswer": "待办(端口 {port})已启动但没有响应",
@@ -1068,8 +1064,6 @@
   "mobile.failed.bad_reply": "无法读取服务器响应",
   "mobile.failed.expired_session": "登录已结束，请重新登录",
   "mobile.failed.account_deleted": "账户已删除，已退出登录",
-  "hookTrust.banner": "Codex 还未信任此本体的钩子，保护钩子、首次运行引导和语言设置均未生效。请在 Athena pane 的 Codex 中信任此文件夹，并在 /hooks 中标记为信任，然后点击［重新检查］。",
-  "hookTrust.recheck": "重新检查",
-  "hookTrust.checking": "检查中…",
-  "hookTrust.trusted": "Codex 钩子已开启"
+  "claudeInstall.banner": "未安装 Claude Code，无法启动 Athena。Athena 使用 Claude Code 运行。",
+  "claudeInstall.button": "安装 Claude Code"
 }

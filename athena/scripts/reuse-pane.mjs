@@ -16,7 +16,6 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isMainModule } from './lib/is-main.mjs'
 import { fileURLToPath } from 'node:url'
-import { dispatchEngine } from './dispatch-engine.mjs'
 import { menuOpen } from './board/pane-delivery.mjs'
 
 /**
@@ -80,13 +79,10 @@ if (isMainModule(import.meta.url)) {
     const at = process.argv.indexOf(name)
     return at < 0 ? fallback : process.argv[at + 1] || ''
   }
-  let engine = option('--engine', '')
+  // 에이전트는 Claude Code 로만 띄운다(Codex 는 PR 자동 리뷰만 · 2026-12-10) — --engine 은 옛 인자
+  const engine = option('--engine', '') || 'claude'
   const role = option('--role', 'agent')
-  if (!engine) {
-    try { engine = await dispatchEngine(join(here, '..')) }
-    catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exit(2) }
-  }
-  if (!['claude', 'codex'].includes(engine) || !['agent', 'reviewer'].includes(role)) { console.error('엔진·역할 값이 이상하다'); process.exit(2) }
+  if (engine !== 'claude' || !['agent', 'reviewer'].includes(role)) { console.error('엔진·역할 값이 이상하다'); process.exit(2) }
   try {
     /** @type {ScreenPane[]} */
     const panes = JSON.parse(screen(['pane', 'list', '--agent-only'])).panes ?? []

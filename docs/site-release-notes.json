@@ -1,4 +1,20 @@
 {
+  "0.90": [
+    {
+      "tag": "new",
+      "en": "Add a Claude Code install button — shown when Claude Code is missing (official installer in a pane)",
+      "ko": "Claude Code 설치 버튼 추가 — 없으면 보이고 pane 에서 공식 설치",
+      "ja": "Claude Code インストールボタンを追加 — ないときに表示し pane で公式インストール",
+      "zh": "新增 Claude Code 安装按钮 — 缺少时显示,在 pane 中官方安装"
+    },
+    {
+      "tag": "improved",
+      "en": "Run Athena on Claude Code only — no tool choice on first run (Codex stays as a PR reviewer)",
+      "ko": "아테나를 Claude Code 전용으로 — 첫 실행 도구 고르기 없음(Codex 는 PR 리뷰만)",
+      "ja": "アテナを Claude Code 専用に — 初回のツール選択なし(Codex は PR レビューのみ)",
+      "zh": "雅典娜仅用 Claude Code — 首次运行不选工具(Codex 只做 PR 评审)"
+    }
+  ],
   "0.89": [
     {
       "tag": "new",
