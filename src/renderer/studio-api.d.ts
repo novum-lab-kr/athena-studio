@@ -390,7 +390,7 @@ declare global {
     onLanguage(callback: (next: I18nPayload) => void): () => void
     // 옆 브라우저(src/main/side-browser.mts) — 다 나온 서랍 자리 알리기(main.mts browserRect 가 숫자를 본다) · main 알림들
     browserPlace(rect: { x: number; y: number; width: number; height: number }): void
-    onBrowserOpen(callback: (url: string) => void): () => void
+    onBrowserOpen(callback: (url: string, background?: boolean) => void): () => void
     onBrowserReset(callback: () => void): () => void
     onBrowserToggle(callback: () => void): () => void
     onBrowserState(callback: (next: import('./ui/browser-bar.tsx').BrowserState) => void): () => void

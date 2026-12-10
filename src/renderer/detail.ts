@@ -8,6 +8,7 @@ import { focusCurrentTerminal } from './pane-layout.ts'
 import { packDialog } from './pack-dialogs.ts'
 import type { PackDialogAction } from './pack-dialogs.ts'
 import { closePops, reportDelivery, workRequests } from './work.ts'
+import { browserOpen, hideBrowserView, placeBrowserView } from './browser.ts'
 import { StudioUi } from './ui/index.ts'
 import type { PaneDetailActions, PlanRef } from './ui/pane-detail.tsx'
 
@@ -57,10 +58,13 @@ function togglePaneDetail(paneId: string): void {
 // from: 아테나 목록에서 들어올 때 돌아갈 자리 · restore: 뒤로 가기로 돌아올 때 맞출 스크롤
 // plan: 담당 pane 이 없는 맡긴 일 줄의 계획서(paneId 는 그 아테나 pane)
 function openPaneDetail(paneId: string, { from = null, restore = null, plan = null }: { from?: { paneId: string; scroll: number } | null; restore?: number | null; plan?: PlanRef | null } = {}): void {
-  closePops()
-  const pop = $('pane-detail')
   const first = detailPane === null
+  // detailPane 을 먼저 정해 둔다 — closePops 가 옆 브라우저를 다시 붙이려 해도 상세가 떠 있으면 붙이지 않는다(browser.ts placeBrowserView)
   detailPane = paneId
+  closePops()
+  // 옆 브라우저 · 시뮬레이터는 네이티브 뷰라 z-index 로 못 이긴다 — 상세가 떠 있는 동안 뗀다(나중에 연 것이 위 · 닫으면 다시 붙인다)
+  if (browserOpen) hideBrowserView()
+  const pop = $('pane-detail')
   detailBack = from
   $('pane-detail-back').hidden = !detailBack
   const bar = document.querySelector('.tabbar')
@@ -98,6 +102,7 @@ export function closePaneDetail(): void {
     StudioUi.paneDetail.close()
   }, 180)
   syncDetailButtons()
+  if (browserOpen) placeBrowserView() // 떼어 둔 옆 브라우저를 다시 붙인다(대화상자 · 팝업이 떠 있으면 placeBrowserView 가 붙이지 않는다)
   focusCurrentTerminal()
 }
 
