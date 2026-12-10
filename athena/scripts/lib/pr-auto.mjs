@@ -89,7 +89,7 @@ const checkpointIndex = (lines, matches) => {
 }
 
 // ── 리뷰어 구성 — 하나(2026-11-08 사용자 결정 · 계획서 "PR 자동 리뷰를 리뷰어 하나로") ──────────────
-// 두 도구(Claude · Codex)를 다 쓸 수 있으면 주 도구(lib/main-tool.mjs 기록)의 반대쪽 하나가 본다 — 주 도구 claude → codex · codex → claude.
+// 두 도구(Claude · Codex)를 다 쓸 수 있으면 주 도구의 반대쪽 하나가 본다 — 주 도구는 pr-auto.mjs 가 늘 claude 로 넘긴다(2026-12-10) → codex.
 // 기록이 없으면(null) claude 를 주 도구로 보고 codex. 하나만 쓸 수 있으면(설치 · 로그인 · 돌려 보니 사용량 한도) 그 하나 —
 // 같은 엔진 두 모델로 두 자리를 채우지 않는다. 둘 다 못 쓰면 그 자리를 unavailable 로 둔다(→ 리뷰어 부족 · 머지 안 함).
 // 돌다가 실패한 것은 여기서 바꾸지 않는다(그 자리는 실패 → 리뷰어 부족 · 조용히 다른 도구로 바꾸지 않는다 — 사용량 한도만 pr-auto.mjs 가 다시 짠다)

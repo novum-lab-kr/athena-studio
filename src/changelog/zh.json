@@ -338,5 +338,7 @@
   "Fix terminals stalling on full screen or a new window with many panes — hidden panes resize on show": "修复 pane 较多时全屏 · 新窗口导致所有终端卡顿 — 隐藏的 pane 在显示时调整大小",
   "Add a product designer role agent — reviews screen specs and recommends the UI for each situation": "新增产品设计师角色代理(design) — 审查界面设计稿 · 按场景推荐 UI",
   "Add visual design rules to the design role — direction first, real content, no templated AI look": "为 design 角色新增视觉设计标准 — 先定方向 · 真实内容 · 避免常见的 AI 模板感",
-  "Add new terminal panes from the phone — opens an empty shell tab in the chosen workspace on the Mac": "新增从手机打开新终端 pane — 在所选工作区中打开 Mac 的空 shell 标签页"
+  "Add new terminal panes from the phone — opens an empty shell tab in the chosen workspace on the Mac": "新增从手机打开新终端 pane — 在所选工作区中打开 Mac 的空 shell 标签页",
+  "Add a Claude Code install button — shown when Claude Code is missing (official installer in a pane)": "新增 Claude Code 安装按钮 — 缺少时显示,在 pane 中官方安装",
+  "Run Athena on Claude Code only — no tool choice on first run (Codex stays as a PR reviewer)": "雅典娜仅用 Claude Code — 首次运行不选工具(Codex 只做 PR 评审)"
 }

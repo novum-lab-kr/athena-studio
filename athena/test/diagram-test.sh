@@ -7,7 +7,7 @@ node --input-type=module - "$SRC" <<'JS'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -20,7 +20,6 @@ const check = (name, test) => { try { test(); console.log(`  ✔ ${name}`) } cat
 try {
   cpSync(join(source, 'scripts'), join(root, 'scripts'), { recursive: true })
   cpSync(join(source, '.claude/skills'), join(root, '.claude/skills'), { recursive: true })
-  cpSync(join(source, '.agents'), join(root, '.agents'), { recursive: true, verbatimSymlinks: true })
   put('athena.config.json', JSON.stringify({ pack: 'pack' }))
   put('pack/pack.json', JSON.stringify({ repos: [{ name: 'sample', branch: 'main', remote: 'https://example.test/sample.git' }] }))
   put('pack/diagrams/index.json', JSON.stringify({ groups: [{ title: '표본 <서비스>', items: [{ base: 'sample', name: '작은 <표본>', sub: 'sample', desc: '' }, { base: 'absent', name: '없는 장' }, { base: 'mono/web', name: '첫 앱' }, { base: 'other/web', name: '둘째 앱' }] }] }))
@@ -79,9 +78,6 @@ try {
     assert.match(read('index.ja.html'), /href="athena-flow.html"/)
     assert.match(read('index.zh.html'), /<html lang="zh-CN">/)
   })
-  check('Claude·Codex가 같은 diagram 스킬 탐색', () => {
-    assert.equal(realpathSync(join(root, '.agents/skills/diagram/SKILL.md')), realpathSync(join(root, '.claude/skills/diagram/SKILL.md')))
-  })
   const { scaffold } = await import(pathToFileURL(join(source, 'scripts/lib/init.mjs')))
   check('새 팩은 단일 레포·앱에서 서비스 표와 카드를 만들고 기존 내용은 보존', () => {
     const packDir = join(root, 'fresh')
@@ -96,7 +92,7 @@ try {
   })
   const { plannedLinks, linkOverlay } = await import(pathToFileURL(join(source, 'scripts/lib/overlay.mjs')))
   check('팩 목록·가이드·그림을 overlay에 포함', () => assert.ok(plannedLinks(root, 'legacy', join(root, 'pack')).some(link => link.at === 'docs/diagrams/sample.html')))
-  check('기존 팩을 다시 링크해도 코어 diagram 정본을 유지하고 양쪽 도구가 같은 새 규칙을 읽는다', () => {
+  check('기존 팩을 다시 링크해도 코어 diagram 정본을 유지한다', () => {
     put('pack/skills/local/SKILL.md', '# 팩 전용 스킬')
     put('athena.config.json', JSON.stringify({ pack: 'legacy-pack' }))
     cpSync(join(root, 'pack'), join(root, 'legacy-pack'), { recursive: true })
@@ -105,8 +101,6 @@ try {
     assert.deepEqual(result.clash, [])
     const claude = join(root, '.claude/skills/diagram/SKILL.md')
     assert.equal(readFileSync(claude, 'utf8'), readFileSync(join(source, '.claude/skills/diagram/SKILL.md'), 'utf8'))
-    assert.equal(realpathSync(claude), realpathSync(join(root, '.agents/skills/diagram/SKILL.md')))
-    assert.equal(realpathSync(join(root, '.agents/skills/local/SKILL.md')), realpathSync(join(root, 'pack/skills/local/SKILL.md')))
   })
   const repo = join(root, 'repos/sample')
   mkdirSync(repo, { recursive: true })

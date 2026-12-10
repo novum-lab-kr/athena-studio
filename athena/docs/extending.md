@@ -3,7 +3,7 @@
 스킬(슬래시 커맨드)과 에이전트는 파일 하나로 추가된다. 추가한 뒤에는 문서 몇 곳을 같이 손봐야 한다.
 
 ## 스킬 추가
-- `.claude/skills/<이름>/SKILL.md` 하나 만들면 Claude Code 에서 `/<이름>`으로 뜬다. Codex 는 `.agents/skills/<이름>` 링크로 같은 정본을 `$<이름>`으로 부른다(`.agents/skills` 는 `.claude/skills` 를 가리키며 팩 스킬은 `bin/athena pack link` 로 연결)
+- `.claude/skills/<이름>/SKILL.md` 하나 만들면 Claude Code 에서 `/<이름>`으로 뜬다. 팩 스킬은 `bin/athena pack link` 로 연결한다
 - frontmatter에 `name`, `description`, 필요하면 `argument-hint`를 둔다
 - 본문에서 `$ARGUMENTS`로 인자를 받는다
 - 기존 `.claude/skills/call/SKILL.md`를 복사해서 고치는 게 가장 빠르다
@@ -41,7 +41,7 @@ argument-hint: "<인자 예시>"
 ```
 
 ## 에이전트 추가
-- 공통 프로필은 `.claude/agents/<이름>.md` 에 둔다. Claude 는 `--agent`, Codex 는 `delegate.sh --engine codex` 가 프로필 본문을 명시적으로 싣는다. 레포 담당은 팩 `agents/` · `pack.json` 에 등록하고 `bin/athena pack link` 로 연결한다
+- 공통 프로필은 `.claude/agents/<이름>.md` 에 둔다. `delegate.sh` 가 `claude --agent` 로 띄운다. 레포 담당은 팩 `agents/` · `pack.json` 에 등록하고 `bin/athena pack link` 로 연결한다
 - frontmatter의 `description`이 아테나가 라우팅할 때 읽는 문장이다. "어떤 요청이면 이 에이전트"를 구체적으로 적는다
 - description 안에 콜론+공백(`: `)이 들어가면 YAML이 깨진다
 - 레포 담당 에이전트(층 fe · be · app)는 `bin/athena scaffold` · `repo add` 가 팩 템플릿 `docs/templates/pack/agent.md` 로 만든다 — 경로는 `repos/<레포>` · 검증은 `scripts/verify/<레포>.sh`. 서버 담당(`<이름>-ops`)은 `server add` 가 `server-agent.md` 로. 역할 에이전트(`pm` · `strategy` · `growth` · `legal` · `tech` · `design` — 레포 없음)는 `init` · `scaffold` 가 `role-<역할>.md` + 공통 `role-common.md` 로(이미 쓰던 팩은 `bin/athena roles backfill`) · 아이템 맥락 문서 틀은 `item-context.md`. 손으로 만들 때도 이 틀을 따른다
@@ -51,7 +51,7 @@ argument-hint: "<인자 예시>"
 | 파일 | 고칠 곳 |
 |---|---|
 | `AGENTS.md` | 담당 레포 표, 라우팅 기준 (도구 무관 공통 문서) |
-| `docs/team-lead.md` | 공통 리드의 에이전트·스킬 안내(Claude 의 `CLAUDE.md` 가 불러오고 Codex 도 같은 문서를 읽음) |
+| `docs/team-lead.md` | 공통 리드의 에이전트·스킬 안내(`CLAUDE.md` 가 불러온다) |
 | `README.md` | 팀 표, 사용 목록, 구조 |
 | 팩 `ROUTING.md` 1절 표 · "4. 검증 스크립트" | 레포 담당이면 그 레포 줄 · 검증 줄 — `bin/athena repo add` · `remove` 가 맞춘다(손으로 더한 에이전트는 같은 레포 줄의 에이전트 칸에) · 서버 담당은 "서버" 절 줄(`server add` · `remove`) |
 | 팩 `ROUTING.md` "2. 어느 레포인지 고르기" | 요청 말(서비스 · 화면 · 도메인) → 이 에이전트 · 겹치는 말은 "되묻는다" — 아테나가 쓴다 |
@@ -92,5 +92,5 @@ argument-hint: "<인자 예시>"
   - 실패: CLI 가 종료 1 + 표준오류 `{"error","message"}` 로 말하면 그 code(`usage`·`not_found`·`timeout`·`unavailable`·`internal`) 그대로, 종료 3(데몬에 못 붙음)은 `unavailable`, 약속 밖 출력이면 그 출력·종료 코드를 그대로 흘려보낸다
   - `pane read` 는 `--lines`·`--source visible|recent` 만(`--read-format`·`--ansi`·`--raw` 는 CLI 가 `usage` 로 거절)
 - 사용자에게 보이는 안내 글에 화면 이름이 필요하면 글자를 박지 말고 `"$("$SCREEN" name) 밖입니다"`(node `screenName()`) — 지금 백엔드 이름이 들어간다
-- 지킴이: `scripts/screen-lint.sh` — `scripts`·`bin`·`.claude`·`.codex` 에서 화면 계층 밖의 `ATHENA_STUDIO*`·`athena-studio-cli`·`.athena-studio/daemon.json` 을 찾으면 1. 스크립트를 고치거나 더하면 돌린다(예외 줄 표시는 없다 — 안내 글은 `name` 으로)
+- 지킴이: `scripts/screen-lint.sh` — `scripts`·`bin`·`.claude` 에서 화면 계층 밖의 `ATHENA_STUDIO*`·`athena-studio-cli`·`.athena-studio/daemon.json` 을 찾으면 1. 스크립트를 고치거나 더하면 돌린다(예외 줄 표시는 없다 — 안내 글은 `name` 으로)
 - 회귀 검사: `scripts/screen-check/check.sh` — 가짜 `athena-studio-cli`(로그에 `["@studio", …]` · 가짜 `nohup`·`open` 등은 `["#<이름>", …]`)로 각 스크립트가 부르는 인자·순서·출력을 golden 과 비교한다(진짜 Studio 데몬·현황판은 건드리지 않는다 — 접속 파일은 `ATHENA_STUDIO_ENDPOINT` 로 막는다). 화면 밖(none) 시나리오는 `check.sh`, 화면 계층 자체는 `cli-scenarios.sh`, Studio pane 안·밖은 `studio-scenarios.sh`(`golden/studio_*.txt`). fixture 는 `fixtures/studio*/`. 화면 동작을 일부러 바꿨으면 그 시나리오만 `--record` 하고 golden 변화를 `git diff` 로 확인한다

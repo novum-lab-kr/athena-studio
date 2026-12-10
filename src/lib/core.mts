@@ -1,8 +1,6 @@
 // Electron 없이 돌아가는 순수 로직 — 서버에서 `npm test` 로 검사한다.
 import fs from 'node:fs'
-import { authenticated, TOOLS, toolDecision, readMainTool, writeMainTool } from '../../athena/scripts/lib/main-tool.mjs'
-import type { Tool } from '../../athena/scripts/lib/main-tool.mjs'
-export { readMainTool, writeMainTool }
+import os from 'node:os'
 import path from 'node:path'
 import { ATHENA_WORKSPACE, pickAthenaWorkspace, withDisplayLabels } from './athena-workspace.mts'
 
@@ -242,44 +240,25 @@ export function terminalEnv(baseEnv: Env): Env {
   })
 }
 
-// 아테나 에이전트 — 작업 창의 athena 작업 공간(아테나 폴더)에서 켠다(화면 세팅 · 첫 실행은 아테나 훅이 맡는다)
-const AGENTS = ['claude', 'codex']
+// 아테나 에이전트 — 작업 창의 athena 작업 공간(아테나 폴더)에서 Claude Code 로 켠다(화면 세팅 · 첫 실행은 아테나 훅이 맡는다).
+// Codex 는 PR 자동 리뷰에만 쓴다 — 아테나 리드 · 위임 작업은 Claude 만(2026-12-10 결정). 로그인은 claude 가 처음 켜질 때 스스로 묻는다
 export { ATHENA_WORKSPACE }
+// 대화 도구 — 새로 켜는 것은 claude 만. codex 는 이미 떠 있던 Codex 대화를 이어 붙일 때(catch-up)만 쓴다
+export type Tool = 'claude' | 'codex'
 
-export function availableAgents(pathValue: string | null | undefined, isExecutable: (file: string) => boolean = defaultIsExecutable): string[] {
-  return AGENTS.filter((name) => findExecutable(name, pathValue, isExecutable))
-}
-
-// 설치 검사와 인증 검사를 분리한다. 로그인 명령의 출력은 버리고 종료 코드만 본다.
-export async function authenticatedAgents(env: NodeJS.ProcessEnv = process.env): Promise<Tool[]> {
-  const ready = await Promise.all(TOOLS.map(async (tool) => {
-    const executable = findExecutable(tool, env.PATH)
-    return executable && await authenticated(executable, tool, childEnv(env)) ? tool : null
-  }))
-  return ready.filter((tool): tool is Tool => tool !== null)
-}
-export function agentDecision(available: Tool[], remembered: Tool | null = null): { none: true } | { choose: true } | { agent: Tool } {
-  const decision = toolDecision(available, remembered)
-  if (decision.choose) return { choose: true }
-  return decision.main ? { agent: decision.main } : { none: true }
+// 도구를 찾는 PATH — 공식 설치기가 까는 자리(~/.local/bin)는 로그인 셸 PATH 에 아직 없을 수 있어(설치 직후 · rc 를 안 고친 맥) 맨 뒤에 더한다
+export function toolSearchPath(pathValue: string | null | undefined, home: string = os.homedir()): string {
+  return mergePath(pathValue, path.join(home, '.local', 'bin'))
 }
 
-// Codex 가 본체 .codex/hooks.json 훅을 믿는지 — 코어 scripts/codex-hook-trust.py 의 종료 코드(0 모두 믿음 · 1 믿음 표시가 필요한 훅 있음 · 그 밖은 점검 못 함)
-export type HookTrust = 'trusted' | 'untrusted' | 'unknown'
-export function hookTrustFromExit(code: number | null | undefined): HookTrust {
-  if (code === 0) return 'trusted'
-  if (code === 1) return 'untrusted'
-  return 'unknown'
+// Claude Code 가 깔렸는가 — 없으면 시작 화면이 [Claude Code 설치] 를 보여 준다
+export function claudeInstalled(pathValue: string | null | undefined = process.env.PATH, isExecutable: (file: string) => boolean = defaultIsExecutable, home: string = os.homedir()): boolean {
+  return Boolean(findExecutable('claude', toolSearchPath(pathValue, home), isExecutable))
 }
 
-// 기억한 도구가 있는데 다른 도구로 정해졌으면(기억한 쪽이 지금 로그아웃) 이번 실행만의 대체다
-export function isFallbackAgent(remembered: Tool | null, agent: Tool | undefined): boolean {
-  return Boolean(remembered && agent && agent !== remembered)
-}
-// 대체 실행 표시 — 그 도구 프로세스에만 붙는 환경 값이라 같은 pane 에서 손으로 다시 켠 세션은 평소대로 기록된다(athena/scripts/hooks/setup-check.py)
-export function keepMainTool(command: string): string {
-  return `ATHENA_MAIN_TOOL_KEEP=1 ${command}`
-}
+// Claude Code 설치 · 로그인 — 공식 문서(https://code.claude.com/docs/en/setup.md · 2026-12-10 확인)의 macOS 기본 설치 명령 뒤에
+// 깔린 자리(~/.local/bin/claude)의 claude 를 켠다. 처음 켜면 claude 가 브라우저 로그인을 묻고, 끝나면 이 pane 이 그대로 아테나가 된다
+export const CLAUDE_INSTALL_COMMAND = 'curl -fsSL https://claude.ai/install.sh | bash && PATH="$HOME/.local/bin:$PATH" claude'
 
 // 백업에서 되살린 아테나 대화를 잇는 명령 — 세션 id 모양만 받는다(pane 에 글로 쓰이니 셸 글자가 섞이면 안 된다)
 const SESSION_ID = /^[0-9a-f][0-9a-f-]{7,63}$/i
@@ -291,15 +270,15 @@ export function agentCommand(engine: unknown): string {
 }
 
 // pane 셸의 PATH 는 앱 PATH 와 다를 수 있다(pane 에서 사용자 rc 의 PATH 추가가 빠진 맥 실측 · 2026-11-05 — 원인 미확정).
-// 그래서 앱이 찾아 로그인까지 확인한 실행 파일을 절대 경로로 켜고, 그 도구 폴더 · node 폴더(npm 판은 `env node` 로 켜진다)를
+// 그래서 앱이 찾은 실행 파일을 절대 경로로 켜고, 그 도구 폴더 · node 폴더(npm 판은 `env node` 로 켜진다)를
 // 이 명령에만 PATH 앞에 붙인다 — rc 가 PATH 를 덮어도 상관없게. 앱 PATH 에서 못 찾으면 명령을 그대로 둔다
 const shellQuote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
-export function withToolPath(command: string, engine: Tool, pathValue: string | null | undefined = process.env.PATH): string {
-  const executable = findExecutable(engine, pathValue)
+export function withToolPath(command: string, engine: Tool, pathValue: string | null | undefined = process.env.PATH, home: string = os.homedir()): string {
+  const executable = findExecutable(engine, toolSearchPath(pathValue, home))
   if (!executable) return command
   const node = findExecutable('node', pathValue)
   const dirs = [...new Set([path.dirname(executable), ...(node ? [path.dirname(node)] : [])])]
-  // `codex --no-daemon` 처럼 도구 이름으로 시작하면 그 자리를 절대 경로로. codex-session.py 처럼 다른 것으로 켜면 PATH 만(그 안에서 codex 를 PATH 로 찾는다)
+  // `codex --no-daemon` 처럼 도구 이름으로 시작하면 그 자리를 절대 경로로. 다른 것으로 시작하면 PATH 만
   const rest = command === engine || command.startsWith(`${engine} `) ? shellQuote(executable) + command.slice(engine.length) : command
   return `PATH=${shellQuote(dirs.join(':'))}:"$PATH" ${rest}`
 }
@@ -330,7 +309,7 @@ export function agentAtEmptyPrompt(text: unknown, engine: unknown): boolean {
   // 맨 아래의 상태줄을 한 번만 떼고 남은 모든 줄을 검사한다. 모르는 footer는 막는 쪽이다.
   const after = tail.slice(prompt + 1)
   while (after.length && !after.at(-1)?.trim()) after.pop()
-  // remote TUI(codex-session.py — Studio Codex pane)는 앞에 `← for agents · ` 가 붙는다(2026-11-04 실측 · 검수 묶음 5 #23)
+  // remote TUI(옛 codex-session.py — Studio Codex pane · 2026-12-10 부터 띄우지 않는다)는 앞에 `← for agents · ` 가 붙는다(2026-11-04 실측 · 검수 묶음 5 #23)
   if (/^\s*(?:[^·]*·\s+)?\? for shortcuts(?:\s.*)?$/.test(after.at(-1) || '')) after.pop()
   if (CODEX_STATUS.test(after.at(-1) || '')) after.pop()
   return after.every((line) => !line.trim())

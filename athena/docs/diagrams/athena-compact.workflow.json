@@ -456,7 +456,7 @@
       "dot": "cyan",
       "title": "순서",
       "items": [
-        "① 긴 작업 — 도구를 쓴 뒤 · 메시지를 받을 때 훅이 지금 문맥을 센다. 실제 압축 기준(Claude 는 압축 창 − 33,000 — 창 200k 면 167,000 · Codex 는 codex_compact_limit)의 70% 를 넘으면 모델에게만 '답하기 전에 먼저 알게 된 사실 · 정한 것 · 다음 할 일을 계획서 Checkpoint 나 이슈에 적어라' 를 세션마다 한 번 넣는다(아테나 세션은 리드 기록에도 · 사용자 화면에는 띄우지 않는다)",
+        "① 긴 작업 — 도구를 쓴 뒤 · 메시지를 받을 때 훅이 지금 문맥을 센다. 실제 압축 기준(Claude 는 압축 창 − 33,000 — 창 200k 면 167,000)의 70% 를 넘으면 모델에게만 '답하기 전에 먼저 알게 된 사실 · 정한 것 · 다음 할 일을 계획서 Checkpoint 나 이슈에 적어라' 를 세션마다 한 번 넣는다(아테나 세션은 리드 기록에도 · 사용자 화면에는 띄우지 않는다)",
         "② compact 시작 — 문맥이 압축 기준에 닿으면 Claude Code 가 자동 compact 한다(사용자가 /compact 로 수동 실행도 가능)",
         "③ compact 직전 — 훅이 이 pane 에 묶인 계획서를 찾는다. 일하는 pane 은 Work ref · Review 의 pane(여럿이면 최근에 고친 하나), 없으면 아테나 pane 으로 보고 정식 html leadPane · Checkpoint '- Lead pane:' 으로 묶인 진행 중 계획서 모두(done 은 뺀다). 그 Checkpoint 마다 '- Auto snapshot: 시각 · 브랜치 · HEAD · 미커밋 파일' 한 줄을 덮어쓴다",
         "④ compact — Claude Code 가 대화를 summary 로 줄인다. 훅은 summary 를 고치지 않는다",
@@ -480,7 +480,6 @@
       "items": [
         "아테나 세션 · athena 루트에서 뜬 Claude pane — .claude/settings.json (PreCompact · SessionStart matcher compact · PostToolUse · UserPromptSubmit 의 warn · autoCompactWindow 200000)",
         "워크트리에서 뜬 담당 에이전트 · reviewer pane — scripts/agent-context.py 가 만드는 임시 settings(delegate.sh --settings · 압축 창 값도 같이). 곧 압축 알림은 reviewer · 하위 에이전트(Task) 에는 넣지 않는다",
-        "Codex — .codex/hooks.json PreCompact 가 직전 메모를, PostToolUse · UserPromptSubmit 의 warn --tool=codex 가 70% 알림(rollout token_count · codex_compact_limit)을, 세션 시작 훅(codex-context.py)이 compact · resume 때 같은 안내(rollout 자리 포함)를 싣는다",
         "이미 떠 있는 pane 은 띄울 때의 설정을 쓴다 — 새로 띄운 pane 부터 적용",
         "compact · 세션 시작을 block 하지 않는다 — 계획서를 못 찾거나 입력이 깨져도 조용히 넘어간다(항상 exit 0)"
       ]
@@ -493,7 +492,6 @@
         "같은 접두의 다른 pane(tt:p9 · tt:p99)은 섞이지 않는다 · 두 번 compact 해도 한 줄만 유지",
         "워크트리 FE pane 의 실제 compact 는 훅 등록까지만 확인 — 실제 compact 때 동작은 확인 못 함",
         "2026-11-07 실제 Claude(창 100k → 압축 기준 67,000 · 알림 46,900) — 알림을 받자 다른 일보다 먼저 리드 기록을 적었고, 압축 뒤 안내 맨 앞에 그 줄이 실렸으며 원문 찾기로 압축 전 표식을 찾았다",
-        "2026-11-07 실제 Codex(압축 기준 40,000 → 알림 28,000) — 같은 턴 · 압축 전에 리드 기록을 적었다",
         "2026-11-07 세션 첫 도구 뒤에는 첫 응답이 훅보다 늦게(약 60ms) 기록돼 알림이 다음 메시지로 밀렸다 — 잠깐 다시 읽게 고친 뒤 첫 도구 뒤 바로 떴다(문맥 56,327 · 84%)"
       ]
     }

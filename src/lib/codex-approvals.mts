@@ -3,15 +3,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 
-// 새 실행·백업 복원·본체 업데이트 뒤 재개가 같은 실행 경계를 쓰게 한다.
-export function codexSessionCommand(body: string | null, command: string | undefined): string | undefined {
-  if (!command || !/^codex(?: |$)/.test(command) || !body) return command
-  const script = path.join(body, 'scripts/codex-session.py')
-  if (!fs.existsSync(script)) return command
-  const quoted = "'" + script.replace(/'/g, "'\\''") + "'"
-  return `python3 ${quoted}${command.slice('codex'.length)}`
-}
-
 export type ApprovalChoice = { key: string; label?: string; description?: string; detail?: unknown }
 export type CodexApproval = {
   token: string; generation: string; pane: string; body: string; method: string

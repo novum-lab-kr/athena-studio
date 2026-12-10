@@ -4,7 +4,7 @@
 훅은 모두 실수 방지용이지 보안 경계가 아니다 — 스크립트 파일 안의 명령 · 일부러 꼬아 쓴 셸 문법은 보지 않는다(각 훅 머리 주석).
 
 훅이 걸리는 곳
-- 아테나 세션 — Claude `.claude/settings.json` · Codex `.codex/hooks.json`(`/hooks` 에서 믿음 표시해야 돈다)
+- 아테나 세션 — `.claude/settings.json`
 - 위임 에이전트 — `scripts/lib/agent_hooks.py` 한 곳(`delegate.sh` · `agent-context.py` 가 같이 쓴다). reviewer(`security-reviewer` 도 같은 묶음)는 `secret-guard` · `process-guard` · `server-guard` · 권한 확인 알림만
 
 ## 표

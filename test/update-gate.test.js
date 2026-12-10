@@ -117,7 +117,7 @@ test('다시 올리기가 본체별 결과 없이 끝나면 대기를 남기고 
 
 test('현황판 · 새 에이전트 · 자동 따라잡기 입구가 문을 본다', () => {
   assert.match(read('main/work.mts'), /ctx\.ensureBoard = async \(\) => \{[\s\S]*?await waitCoreUpdate\(\)[\s\S]*?queueBoard\(/)
-  assert.match(read('main/athena-agent.mts'), /await waitCoreUpdate\(\)[\s\S]*?findAthenaWorkspace[\s\S]*?core\.agentDecision\(/)
+  assert.match(read('main/athena-agent.mts'), /await waitCoreUpdate\(\)[\s\S]*?findAthenaWorkspace[\s\S]*?core\.claudeInstalled\(/)
   assert.match(read('main/catch-up.mts'), /if \(!force && updating\(\)\) return null/)
 })
 

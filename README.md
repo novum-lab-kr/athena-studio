@@ -22,7 +22,7 @@ This repository is where we develop Athena Studio. It holds the Mac app (Electro
 
 ## Athena Studio
 
-Athena Studio runs the Claude Code or Codex you already use, and adds a team lead, written plans and reviews on top.
+Athena Studio runs the Claude Code you already use, and adds a team lead, written plans and reviews on top.
 
 - **Several repositories at once** — one request can touch web, api and mobile. Athena splits it, and an agent works on each repository at the same time, on its own branch.
 - **You step in only to decide** — agents bring their questions to one Work list, so you don't scroll through terminals to find who is waiting on you.
@@ -47,7 +47,7 @@ The screens are from the English demo project. More on the [homepage](https://at
 Get the app from the [download page](https://athena.novum-lab.com/download/) or the latest release in [novum-lab-kr/athena-studio-releases](https://github.com/novum-lab-kr/athena-studio-releases/releases/latest).
 
 - Free, for macOS 13 Ventura or later, on Apple Silicon and Intel. Signed and notarized by Apple.
-- You need Claude Code or Codex, signed in with your own account. AI usage is billed under your Claude or Codex plan.
+- You need Claude Code, signed in with your own account (the app can install it for you). AI usage is billed under your Claude plan.
 - git and Python 3 (Apple's Command Line Tools — macOS offers to install them on first launch), Node.js, and the `gh` CLI for pull requests and automatic review.
 - The Athena app uses Node 24.22.1.
 

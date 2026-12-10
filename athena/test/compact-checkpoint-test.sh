@@ -12,7 +12,7 @@
 #   ⑥ 압축 뒤 안내 끝에 사람이 친 말 원문 최근 20개(시각 · 오래된 것부터 · 도구 결과 · 태그 글 · 이미지 · pane 알림 · 압축 요약 빼고 · 요청 답 남김 · 가림 · 글자 상한 · 4MB 1초 안) · Codex rollout 도
 #   ⑦ 아테나 세션 압축 뒤 안내에 열린 요청(닫힌 것 빼고) · 에이전트 pane(셸 · 자기 pane 빼고 · 가짜 화면 CLI) · 화면 실패해도 나머지 안내
 #   경계값(159,999 · 160,000 · 줄여 쓴 창 "200") · 여러 팩 구조의 리드 기록(.pack-data/state) · 안내 속 스크립트 경로가 진짜 있는지 ·
-#      Codex 훅 설정(codex_dispatch)의 warn 이 --tool=codex 한 낱말 · matcher 없이 실제로 돈다 · Codex 도구 기록(function_call · custom_tool_call_output) · sk- 가림
+#      Codex 도구 기록(function_call · custom_tool_call_output) · sk- 가림(옛 Codex 세션 — 2026-12-10 부터 Codex 훅 설정은 없다)
 #      (2026-11-06 망가뜨림 시험에서 못 잡은 19개 — 계획서 plans/task/20261107-…압축-대비-시험-보강…)
 #
 # 사용: test/compact-checkpoint-test.sh    → 항목마다 ✔/✖, 하나라도 ✖ 면 1
@@ -34,7 +34,6 @@ body = tmp / "body"
 (body / "scripts/hooks").mkdir(parents=True)
 shutil.copytree(src / "scripts/lib", body / "scripts/lib", ignore=shutil.ignore_patterns("__pycache__"))
 shutil.copyfile(src / "scripts/hooks/compact-checkpoint.py", body / "scripts/hooks/compact-checkpoint.py")
-shutil.copyfile(src / "scripts/hooks/codex-context.py", body / "scripts/hooks/codex-context.py")
 shutil.copyfile(src / "scripts/hooks/lead-log-stop.py", body / "scripts/hooks/lead-log-stop.py")
 for name in ("transcript-search.mjs", "lead-log.mjs"):
     shutil.copyfile(src / "scripts" / name, body / "scripts" / name)
@@ -307,10 +306,9 @@ text = json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
 check("압축 뒤 아테나 안내 맨 앞에 리드 기록 최근 줄 · 그다음 계획서", text.startswith("📝 리드 기록") and "[정정] 태그는" in text and "[결정] 두 번째 줄" in text
       and text.index("두 번째 줄") < text.index("20261105-new.md"), text)
 check("압축 뒤 안내도 새 줄은 답 끝 📝 줄로(lead-log 명령을 가리키지 않는다)", "📝 <정정|실패|사실|결정>: <한 줄>" in text and "lead-log.mjs" not in text, text)
-# 안내가 가리키는 📝 줄을 받아 적는 훅이 아테나 설정(Claude · Codex) Stop 에 걸려 있고 파일이 있다
-for name, settings in (("Claude", src / ".claude/settings.json"), ("Codex", src / ".codex/hooks.json")):
-    stops = [handler["command"] for entry in json.loads(settings.read_text())["hooks"].get("Stop", []) for handler in entry["hooks"]]
-    check(f"{name} 아테나 Stop 훅에 lead-log-stop.py", any("scripts/hooks/lead-log-stop.py" in command for command in stops), stops)
+# 안내가 가리키는 📝 줄을 받아 적는 훅이 아테나 설정(Claude) Stop 에 걸려 있고 파일이 있다
+stops = [handler["command"] for entry in json.loads((src / ".claude/settings.json").read_text())["hooks"].get("Stop", []) for handler in entry["hooks"]]
+check("Claude 아테나 Stop 훅에 lead-log-stop.py", any("scripts/hooks/lead-log-stop.py" in command for command in stops), stops)
 check("lead-log-stop.py 가 있다", (src / "scripts/hooks/lead-log-stop.py").is_file())
 
 print("리드 기록을 아테나 창별로(F2)")
@@ -479,9 +477,6 @@ check("같은 세션 두 번째는 조용하다", code == 0 and out == "", out)
 code, out = run("post", {"source": "compact", "session_id": sid, "cwd": str(body)}, pane="p21", env_extra={"ATHENA_AGENT": "fe"}, args=codex)
 text = json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
 check("압축 뒤 안내에 Codex 기록(rollout) 자리와 찾는 명령", str(rollout) in text and "transcript-search.mjs" in text, text)
-code, out = run("", {"source": "compact", "session_id": sid, "cwd": str(body)}, pane="px4", script=body / "scripts/hooks/codex-context.py")
-text = json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
-check("Codex 세션 시작 훅(codex-context.py)의 압축 뒤 안내에도 rollout 자리 — transcript_path 없이 세션 id 로", str(rollout) in text, text)
 code, out = run("warn", cpay, args=codex)
 check("압축 직후(post) 뒤에는 다시 알린다", out != "", out)
 other = tmp / "other-rollout.jsonl"
@@ -532,31 +527,6 @@ limit_case("모델이 models_cache 에 없으면", None, 380000, None, model="m-
 code, out = run("warn", {**cpay, "session_id": "없는-세션-0000"}, args=codex)
 check("기록을 못 찾아도 종료 0 · 조용하다", code == 0 and out == "", out)
 
-print("Codex 훅 설정의 warn")
-(codex_home / "config.toml").unlink(missing_ok=True)
-write_rollout(380000)
-sys.path.insert(0, str(body / "scripts/lib"))
-import codex_dispatch
-(tmp / "context.md").write_text("문맥")
-(tmp / "agents.json").write_text(json.dumps({"fe": {"prompt": "프로필"}}))
-_, dispatched = codex_dispatch.settings(body, "fe", "agent", tmp / "context.md", tmp / "agents.json")
-lead_hooks = json.loads((src / ".codex/hooks.json").read_text())["hooks"]
-def warn_handlers(hooks, event):
-    return [(entry, handler) for entry in hooks.get(event, []) for handler in entry["hooks"] if "compact-checkpoint.py" in handler["command"] and " warn" in handler["command"]]
-for name, hooks in (("위임", dispatched), ("아테나", lead_hooks)):
-    for event in ("UserPromptSubmit", "PostToolUse"):
-        found = warn_handlers(hooks, event)
-        check(f"{name} {event} — warn 이 --tool=codex 한 낱말로", len(found) == 1 and shlex.split(found[0][1]["command"])[-2:] == ["warn", "--tool=codex"], found)
-    post = warn_handlers(hooks, "PostToolUse")
-    check(f"{name} PostToolUse warn — matcher 없이 모든 도구 뒤", len(post) == 1 and "matcher" not in post[0][0], post)
-run("post", {"source": "compact", "session_id": sid, "cwd": str(body)}, args=codex)
-for event in ("UserPromptSubmit", "PostToolUse"):
-    handler = warn_handlers(dispatched, event)[0][1]
-    env = {key: value for key, value in os.environ.items() if not key.startswith(("ATHENA_", "CODEX_"))}
-    env.update({"ATHENA_SCREEN": "studio", "ATHENA_STUDIO": "1", "ATHENA_STUDIO_PANE_ID": "", "ATHENA_AGENT": "fe", "TMPDIR": str(marks) + "/", "CODEX_HOME": str(codex_home)})
-    done = subprocess.run(["bash", "-c", handler["command"]], input=json.dumps({**cpay, "session_id": sid, "hook_event_name": event}), capture_output=True, text=True, env=env, timeout=20)
-    check(f"위임 {event} warn 명령을 그대로 돌리면 Codex 기록으로 알린다", done.returncode == 0 and "450,000" in done.stdout, done.stdout + done.stderr)
-    run("post", {"source": "compact", "session_id": sid, "cwd": str(body)}, args=codex)
 
 openai_key = "sk-" + "Q9w8E7r6" * 3
 crows = [

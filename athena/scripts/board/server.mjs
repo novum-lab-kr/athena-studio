@@ -56,7 +56,6 @@ import { isSelfIssueRepo, selfIssueRepo } from '../lib/athena-bug-issue.mjs'
 import { isPackBody } from '../lib/bodies.mjs'
 import { autoMergeRepos, autoReviewAction, directMergeStatus, prBaseOf, prDoneHeldByDirect, claimAutoReview, needsReview, REOPEN_STATUS } from '../lib/pr-auto.mjs'
 import { screen, screenName, screenText, submitToPane } from '../lib/screen.mjs'
-import { dispatchEngine } from '../dispatch-engine.mjs'
 import { paneNameOf, repoLabelOfValue } from '../lib/pane-name.mjs'
 import { createDelivery, menuOpen } from './pane-delivery.mjs'
 import { reconcileTurns } from './turn-watch.mjs'
@@ -1535,9 +1534,6 @@ const openHermesPane = async (issueId, text) => {
   if (!issuePath) return { error: say('srv.err.noIssue') }
   const prompt = text.trim()
   if (!prompt || prompt.length > 4000) return { error: say('srv.err.badPrompt') }
-  // 아테나를 켤 도구 — 주 도구 기록(.athena-main-tool.json)과 설치 · 로그인 상태로(위임과 같은 dispatch-engine · 기록이 없으면 Claude 먼저 · 검수 묶음 2 #18).
-  // 둘 다 준비 안 됐다고 보이면 예전처럼 claude 로 띄운다(pane 안에서 로그인 안내가 뜬다)
-  const engine = await dispatchEngine(ROOT).catch(() => 'claude')
   const base = (snapshot?.panes ?? []).find((pane) => pane.role === 'hermes')
   const out = await screen(['pane', 'split', '--target', base ? base.id : 'focused', '--direction', 'right', '--ratio', '0.5', '--cwd', ROOT, '--no-focus'])
   let pane = ''
@@ -1558,7 +1554,10 @@ const openHermesPane = async (issueId, text) => {
     '#!/usr/bin/env bash',
     `trap "rm -f '${promptFile}' '${runner}'" EXIT INT TERM`,
     `cd '${ROOT}' || exit 1`,
-    engine === 'codex' ? `python3 '${join(ROOT, 'scripts/codex-session.py')}' --no-daemon "$(cat '${promptFile}')"` : `claude "$(cat '${promptFile}')"`,
+    // 앱 [Claude Code 설치] 는 ~/.local/bin 에 깔고 PATH 를 고치지 않는다 — 뒤에 붙여 찾게 한다
+    'export PATH="$PATH:$HOME/.local/bin"',
+    // 아테나는 Claude Code 로만 켠다(Codex 는 PR 자동 리뷰만 · 2026-12-10) — 로그인 전이면 pane 안에서 claude 가 로그인을 묻는다
+    `claude "$(cat '${promptFile}')"`,
   ].join('\n') + '\n', { mode: 0o755 })
   // pane run 은 한 줄로 친다 — 경로를 셸 작은따옴표로 감싼다(TMPDIR 에 띄어쓰기가 있어도 · 경로에 ' 는 없다)
   if ((await screen(['pane', 'run', pane, `'${runner}'`])) === null) return { error: say('srv.err.run', { pane }) }

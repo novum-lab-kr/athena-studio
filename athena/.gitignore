@@ -32,7 +32,7 @@
 
 # 사람에게 묻는 요청 — 옛 구조 본체 자리(여러 팩이면 팩 데이터 state/requests · scripts/lib/requests.mjs)
 /.requests
-# Codex 승인 중계 등록 — 옛 구조 본체 자리(여러 팩이면 팩 데이터 state/codex-connections · scripts/codex-session.py registry_dir)
+# Codex 승인 중계 등록 — 옛 구조 본체 자리(옛 Codex pane 이 남긴 것 · 앱 src/lib/codex-approvals.mts 가 읽는다)
 /.codex-connections
 
 # 측정용 사건 기록 · 현황판이 본 계획서 상태 — 옛 구조 본체 자리(여러 팩이면 팩 데이터 state/ · scripts/lib/events.mjs)
@@ -73,6 +73,6 @@ __pycache__/
 docs/diagrams/index.html
 docs/diagrams/index.*.html
 
-# 본체의 주 도구 — 로컬 세션 기록
+# 옛 주 도구 기록 — 2026-12-10 부터 만들지 않는다(아테나는 Claude Code 로만) · 옛 본체에 남은 파일을 올리지 않게
 /.athena-main-tool.json
 /.athena-main-tool.*

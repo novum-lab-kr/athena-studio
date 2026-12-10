@@ -212,16 +212,16 @@ body.pane-dragging, body.pane-dragging * { cursor: grabbing !important; user-sel
 .pane-body.screen-bottom .pane-still { justify-content: flex-end; }
 .screen-status { padding: 24px; color: var(--muted); white-space: pre-wrap; }
 .screen-status[hidden] { display: none; }
-/* Codex 훅 믿음 전 띠(ui/hook-trust.tsx) — 탭 줄 아래 · 작업 창 위. 경고색은 서버 상태 띠(.sx-banner)와 같은 값 */
-.hook-trust { display: flex; flex: none; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); font-size: 12px; line-height: 1.45; }
-.hook-trust[hidden] { display: none; }
-.hook-trust-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); font-size: 11px; font-weight: 700; }
-.hook-trust-text { flex: 1; min-width: 0; }
-.hook-trust-recheck { flex: none; padding: 3px 10px; border: 1px solid var(--warning); border-radius: 6px; background: transparent; color: var(--warning); font: inherit; cursor: pointer; }
-.hook-trust-recheck:disabled { opacity: 0.6; cursor: default; }
-.hook-trust-close { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
-.hook-trust-close:hover { background: rgb(255 255 255 / 8%); }
-.hook-trust-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+/* Claude Code 설치 띠(ui/claude-install.tsx) — 탭 줄 아래 · 작업 창 위. 경고색은 서버 상태 띠(.sx-banner)와 같은 값 */
+.claude-install { display: flex; flex: none; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); font-size: 12px; line-height: 1.45; }
+.claude-install[hidden] { display: none; }
+.claude-install-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); font-size: 11px; font-weight: 700; }
+.claude-install-text { flex: 1; min-width: 0; }
+.claude-install-run { flex: none; padding: 3px 10px; border: 1px solid var(--warning); border-radius: 6px; background: transparent; color: var(--warning); font: inherit; cursor: pointer; }
+.claude-install-run:disabled { opacity: 0.6; cursor: default; }
+.claude-install-close { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+.claude-install-close:hover { background: rgb(255 255 255 / 8%); }
+.claude-install-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .status { padding: 24px; color: var(--muted); white-space: pre-wrap; }
 .status.error { color: var(--error); }
 .setup {

@@ -151,11 +151,11 @@ check('잠금을 못 잡으면 skip:busy · 파일 그대로 · 잠금 그대로
       and time.monotonic() - started < 10, out)
 os.rmdir(lock)
 
-# 8. delegate.sh 가 Claude 엔진에서 실행기를 만들기 전에 부른다(Codex 는 부르지 않는다)
+# 8. delegate.sh 가 실행기를 만들기 전에 부른다(에이전트는 Claude Code 로만)
 text = open(f'{src}/scripts/delegate.sh', encoding='utf-8').read()
 call = text.find('scripts/lib/claude_trust.py')
-check('delegate.sh — Claude 일 때 pane 실행 전에 claude_trust.py 를 부른다', call > 0 and call < text.find('pane run "$PANE"')
-      and '[ "$ENGINE" = codex ] || python3 "$ATHENA_DIR/scripts/lib/claude_trust.py"' in text, call)
+check('delegate.sh — pane 실행 전에 claude_trust.py 를 부른다', call > 0 and call < text.find('pane run "$PANE"')
+      and 'python3 "$ATHENA_DIR/scripts/lib/claude_trust.py" "$ATHENA_DIR" "$WORKDIR"' in text, call)
 
 sys.exit(fail)
 PY

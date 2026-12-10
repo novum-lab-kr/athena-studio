@@ -15,7 +15,7 @@
 #   scripts/delegate.sh <에이전트명> --plan <경로> --resume <세션 id> [--cwd <워크트리>]  # 닫힌 pane 을 그 대화 그대로 다시 연다(지시문은 다시 보내지 않는다)
 #   scripts/delegate.sh <에이전트명> --plan <경로> --model <이름>  # 이번 한 번만 이 모델로 띄운다(팩 models · 프로필 model: 보다 먼저 · --reuse-pane 과 같이 못 쓴다)
 #
-#   --engine claude|codex       # 엔진만 선택(생략하면 본체 주 도구 · 쓸 수 있는 도구)
+#   --engine claude              # 옛 인자 — 에이전트는 Claude Code 로만 띄운다(Codex 는 PR 자동 리뷰만 · codex 를 주면 멈춘다)
 #   --role agent|reviewer        # 작업자·읽기 전용 리뷰 역할(기본: reviewer · security-reviewer 프로필은 reviewer, 그 밖은 agent)
 #   --item <아이템>              # 역할 에이전트(pm 등)를 띄울 아이템 작업 공간(영문 소문자 · -) — 없으면 아이템 폴더가 하나일 때 그 이름 · 아니면 임시 이름 new-item-<무작위 6자>(띄울 때마다 따로)
 # 배치 규칙 — workspace = 레포 / 그 안의 한 탭에 pane 을 나란히
@@ -55,7 +55,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-case "$ENGINE" in ''|claude|codex) ;; *) echo "--engine 은 claude · codex 만 쓴다" >&2; exit 2 ;; esac
+# 에이전트는 Claude Code 로만 띄운다 — Codex 는 PR 자동 리뷰의 리뷰어만(처리기가 codex exec 를 직접 부른다 · 2026-12-10 결정)
+case "$ENGINE" in ''|claude) ENGINE=claude ;; codex) echo "Codex 로는 에이전트를 띄우지 않는다 — 아테나 · 에이전트는 Claude Code 로만(Codex 는 PR 자동 리뷰만)" >&2; exit 2 ;; *) echo "--engine 은 claude 만 쓴다" >&2; exit 2 ;; esac
 # 아이템 이름은 폴더 이름(docs/knowledge/items/<아이템>/)이자 작업 공간 이름 — 맥락 문서 규칙대로 영문 소문자 · 숫자 · - 만
 [ -z "$ITEM" ] || [[ "$ITEM" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "--item 은 영문 소문자 · 숫자 · - 만 쓴다: $ITEM" >&2; exit 2; }
 [ -n "$ROLE" ] || { case "$AGENT" in reviewer|security-reviewer) ROLE=reviewer ;; *) ROLE=agent ;; esac; }
@@ -100,23 +101,6 @@ IFS=$'\t' read -r PACK_SWITCH PACK_ID PACK_GEN <<< "$PACK_STATE"
 if [ "$PACK_SWITCH" = switching ]; then
   echo "이 팩을 열거나 업데이트하는 중이라 에이전트를 띄우지 않는다 — 끝난 뒤 다시(bin/athena pack status)" >&2
   exit 1
-fi
-
-# security-reviewer 는 Claude 전용 — Trail of Bits 보안 스킬이 Claude 플러그인이라 Codex 는 못 읽는다(엔진을 고르지 않았으면 claude 로)
-if [ "$AGENT" = security-reviewer ]; then
-  [ "$ENGINE" != codex ] || { echo "security-reviewer 는 Claude 로만 띄운다(Codex 는 Claude 플러그인을 못 읽는다)" >&2; exit 2; }
-  ENGINE=claude
-fi
-ENGINE="$(node "$ATHENA_DIR/scripts/dispatch-engine.mjs" "$ATHENA_DIR" "$ENGINE")" || exit 2
-# --model 은 고른 엔진으로만 간다 — Claude 이름(sonnet · claude-… 등)을 Codex 에 넘기면 첫 턴이 모델 없음으로 실패하니 띄우지 않는다(계획서를 만들기 전 · docs/dispatch.md "모델")
-if [ "$MODEL_GIVEN" = 1 ] && [ "$ENGINE" = codex ]; then
-  MODEL_KIND="$(python3 - "$ATHENA_DIR" "$MODEL_OVERRIDE" <<'PYEOF'
-import sys
-sys.path.insert(0, sys.argv[1] + '/scripts/lib'); from athena_config import claude_model_name
-print('claude' if claude_model_name(sys.argv[2]) else 'other')
-PYEOF
-)" || { echo "--model 엔진을 가리지 못해 띄우지 않는다: $MODEL_OVERRIDE" >&2; exit 2; }
-  [ "$MODEL_KIND" != claude ] || { echo "--model $MODEL_OVERRIDE — Claude 모델이라 Codex 엔진으로 띄우지 않는다 — Claude 로 띄우려면 --engine claude, Codex 면 Codex 모델 이름을 준다" >&2; exit 2; }
 fi
 
 if [ -n "$PLAN_NEW" ]; then
@@ -371,9 +355,7 @@ PYEOF
 if ! "$SCREEN" inside && ! { [ -n "$BESIDE" ] && "$SCREEN" pane get "$BESIDE" >/dev/null 2>&1; }; then
   echo "$("$SCREEN" name) 밖입니다. 직접 실행하세요:"
   MODEL_HINT="${MODEL:+ --model $MODEL}"
-  if [ "$ENGINE" = codex ]; then
-    echo "  (cd $WORKDIR && codex --no-daemon$MODEL_HINT) — 공통 규칙·프로필·계획서 지시는 화면 안에서 delegate.sh 로 전달한다"
-  elif [ -n "$PROMPT" ]; then echo "  (cd $WORKDIR && claude --agent $AGENT$MODEL_HINT \"$PROMPT\")"
+  if [ -n "$PROMPT" ]; then echo "  (cd $WORKDIR && claude --agent $AGENT$MODEL_HINT \"$PROMPT\")"
   else echo "  (cd $WORKDIR && claude --agent $AGENT$MODEL_HINT)"; fi
   exit 1
 fi
@@ -483,23 +465,15 @@ CLAUDE_ARGS="--agent $(shq "$AGENT")"
 EXTRA_FILES=""
 # 여러 팩 구조 — 본체의 pack · plans · issues 는 데이터 폴더(<데이터>/packs/<id>/…)로 가는 링크라 실제 경로가 본체 밖이다.
 # 그 실제 경로도 허용 폴더로 줘야 계획서 쓰기 · 지식(docs/knowledge/<레포> → pack/…) 읽기에서 권한을 묻고 멈추지 않는다(2026-10-25 시험).
-# 목록은 scripts/lib/agent_hooks.py link_dirs 한 곳(링크가 아니거나 본체 안으로 풀리면 빠진다).
-# Claude 는 --add-dir 이 아니라 --settings 의 permissions.additionalDirectories 로 넘긴다(agent_hooks.add_link_dirs) —
+# 본체 밖 링크 폴더(scripts/lib/agent_hooks.py link_dirs)는 --add-dir 이 아니라 --settings 의 permissions.additionalDirectories 로 넘긴다(agent_hooks.add_link_dirs) —
 # Claude Code 2.1.326 부터 --add-dir 은 아직 안 믿은 폴더마다 확인 창을 띄워 멈춘다(2026-11-18 실측 3번 → 설정으로 0번).
-# 아래 LINK_DIRS 는 Codex 쓰기 자리(--add-dir · 확인 창 없음)에만 쓴다
-LINK_DIRS=""
-while IFS= read -r real; do
-  [ -n "$real" ] && LINK_DIRS="$LINK_DIRS --add-dir $(shq "$real")"
-done <<EOF_LINK_DIRS
-$(python3 "$ATHENA_DIR/scripts/lib/agent_hooks.py" link-dirs "$ATHENA_DIR")
-EOF_LINK_DIRS
 # git 레포가 아닌 폴더도 본체 밖이면 같은 길로 — 그 폴더에서는 본체의 CLAUDE.md · AGENTS.md 가 자동으로 실리지 않아
 # 공통 규칙을 직접 넘기지 않으면 에이전트가 계획서 지시문만 보고 일한다(지시문은 공통 규칙에 있는 것을 다시 싣지 않는다 · 2026-10-29)
 CTX_TOP="$WORK_TOP"
 if [ -z "$CTX_TOP" ]; then
   case "$WORKDIR/" in "$ATHENA_REAL"/*) ;; *) CTX_TOP="$WORKDIR" ;; esac
 fi
-if [ "$ENGINE" = codex ] || { [ -n "$CTX_TOP" ] && [ "$(cd "$CTX_TOP" && pwd -P)" != "$ATHENA_REAL" ]; }; then
+if [ -n "$CTX_TOP" ] && [ "$(cd "$CTX_TOP" && pwd -P)" != "$ATHENA_REAL" ]; then
   CTX_TOP="${CTX_TOP:-$WORKDIR}"
   AGENTS_JSON="$(mktemp -t hermes-agents)" && CONTEXT_FILE="$(mktemp -t hermes-context)" && SETTINGS_FILE="$(mktemp -t hermes-settings)" \
     && RULE_DOC_NOTES="$(python3 "$ATHENA_DIR/scripts/agent-context.py" "$AGENT" "$ATHENA_DIR" "$CTX_TOP" "$AGENTS_JSON" "$CONTEXT_FILE" "$SETTINGS_FILE" "$ROLE" "$ENGINE")" \
@@ -526,29 +500,7 @@ fi
 [ -n "${RESUME:-}" ] && CLAUDE_ARGS="$CLAUDE_ARGS --resume $(shq "$RESUME")"
 # 처음 쓰는 레포의 새 워크트리면 Claude 가 "이 폴더를 믿을까요?" 창으로 멈춘다 — 띄우기 전에 ~/.claude.json 에 그 워크트리 믿음을 적어 둔다.
 # 지금 팩 worktrees 자리 안의 워크트리만 · 파일이 없거나 깨졌으면 건드리지 않는다(창이 뜬다) · 실패해도 띄우기는 그대로(scripts/lib/claude_trust.py)
-[ "$ENGINE" = codex ] || python3 "$ATHENA_DIR/scripts/lib/claude_trust.py" "$ATHENA_DIR" "$WORKDIR" >/dev/null 2>&1 || true
-
-# Codex 는 Claude 전용 인자를 받지 않는다. 동일 컨텍스트·프로필을 개발자 지시로,
-# 보호 훅·pane 기록을 CLI 설정으로 넘기고 프로젝트의 리드 AGENTS 자동 로드는 끈다.
-if [ "$ENGINE" = codex ]; then
-  CODEX_PROFILE="$(python3 "$ATHENA_DIR/scripts/lib/codex_dispatch.py" "$ATHENA_DIR" "$AGENT" "$ROLE" "$CONTEXT_FILE" "$AGENTS_JSON" "$SETTINGS_FILE")" \
-    || { echo "Codex 컨텍스트 생성 실패" >&2; rm -f "$PROMPT_FILE" "$RUNNER" "$AGENTS_JSON" "$CONTEXT_FILE" "$SETTINGS_FILE" "$SETTINGS_FILE.instructions" "$SETTINGS_FILE.hooks" "$SETTINGS_FILE.context.json"; exit 1; }
-  EXTRA_FILES="$EXTRA_FILES $(shq "$SETTINGS_FILE.instructions") $(shq "$SETTINGS_FILE.hooks") $(shq "$SETTINGS_FILE.context.json")"
-  WRITE_DIRS="--add-dir $(shq "$ATHENA_DIR")$LINK_DIRS"
-  if [ "$ROLE" = reviewer ]; then
-    # reviewer 는 대상 트리를 고치지 못하게 쓰기 영역을 리뷰 기록 자리로만 둔다(codex-session.py 가 sandbox 로 고정 · docs/dispatch.md "reviewer 격리").
-    # 계획서 폴더(Review result · Validation 줄 · 잠금) · 팩 데이터 state(사건 · pane 기록) · git 객체(review-result.sh 의 임시 인덱스 tree). 임시 폴더는 Codex 가 넣는다
-    WRITE_DIRS=""
-    for dir in "$ATHENA_DIR/plans" "$ATHENA_DIR/.pack-data/state" "$(git -C "$WORKDIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/objects"; do
-      real="$(cd "$dir" 2>/dev/null && pwd -P)" && WRITE_DIRS="$WRITE_DIRS --athena-review-root $(shq "$real")"
-    done
-    [ -n "$WRITE_DIRS" ] || { echo "reviewer 쓰기 자리를 찾지 못해 띄우지 않는다" >&2; rm -f "$PROMPT_FILE" "$RUNNER" "$AGENTS_JSON" "$CONTEXT_FILE" "$SETTINGS_FILE" "$SETTINGS_FILE.instructions" "$SETTINGS_FILE.hooks" "$SETTINGS_FILE.context.json"; exit 1; }
-    WRITE_DIRS="${WRITE_DIRS# }"
-  fi
-  CODEX_ARGS="--athena-hooks-file $(shq "$SETTINGS_FILE.hooks") --profile $(shq "$CODEX_PROFILE") -c \"\$(cat $(shq "$SETTINGS_FILE.instructions"))\" -c project_doc_max_bytes=0 $WRITE_DIRS"
-  [ -n "$MODEL" ] && CODEX_ARGS="$CODEX_ARGS --model $(shq "$MODEL")"
-  [ -n "${RESUME:-}" ] && CODEX_ARGS="resume $(shq "$RESUME") $CODEX_ARGS"
-fi
+python3 "$ATHENA_DIR/scripts/lib/claude_trust.py" "$ATHENA_DIR" "$WORKDIR" >/dev/null 2>&1 || true
 
 # 팩 훅(설정 hooks.delegateEnv) — 에이전트마다 실행기에 넣을 export 줄을 팩이 정한다(회사 레포 고유 환경값).
 # 인자: <에이전트> <아테나 폴더>. 출력 줄을 그대로 실행기에 넣는다
@@ -568,9 +520,10 @@ PYEOF
   echo "cleanup() { rm -f $(shq "$PROMPT_FILE") $(shq "$RUNNER") $EXTRA_FILES; }"
   echo 'trap cleanup EXIT INT TERM'
   echo "cd $(shq "$WORKDIR") || exit 1"
+  # 앱 [Claude Code 설치] 의 공식 설치기는 ~/.local/bin 에 깔고 PATH 를 고치지 않는다 — 셸 설정과 상관없이 claude 를 찾게 뒤에 붙인다
+  echo 'export PATH="$PATH:$HOME/.local/bin"'
   [ -n "$REPO_DIR" ] && echo "export ATHENA_REPO_DIR=$(shq "$REPO_DIR")"
   echo "export ATHENA_AGENT=$(shq "$AGENT") ATHENA_ROLE=$(shq "$ROLE") ATHENA_ENGINE=$(shq "$ENGINE")"
-  [ "$ENGINE" != codex ] || echo "export ATHENA_CODEX_CONTEXT=$(shq "$SETTINGS_FILE.context.json")"
   # 지시 없이 띄운 첫 안내는 작업 완료가 아니다 — 실제 요청을 받은 턴부터 끝 알림을 보낸다.
   echo "export ATHENA_NOTIFY_BOOTSTRAP=$NOTIFY_BOOTSTRAP"
   # 에이전트 pane 이 띄운 reviewer — 끝 줄을 아테나에 넣지 않는다(결론은 계획서 줄 · 띄운 작업자가 review-wait.sh 로 받는다 · agent-done-notify.py C2)
@@ -584,10 +537,7 @@ PYEOF
   # git 레포가 아닌 폴더(WORK_TOP 빈 값)는 빈 경로를 넘기지 않는다 — 검증 스크립트는 메인 체크아웃 기본값대로
   [ -n "$EXTRA_FILES" ] && [ -n "$WORK_TOP" ] && echo "export ATHENA_VERIFY_DIR=$(shq "$WORK_TOP")"
   [ -n "$PACK_ENV" ] && printf '%s\n' "$PACK_ENV"
-  if [ "$ENGINE" = codex ]; then
-    if [ -n "$PROMPT" ]; then echo "python3 $(shq "$ATHENA_DIR/scripts/codex-session.py") --no-daemon $CODEX_ARGS \"\$(cat $(shq "$PROMPT_FILE"))\""
-    else echo "python3 $(shq "$ATHENA_DIR/scripts/codex-session.py") --no-daemon $CODEX_ARGS"; fi
-  elif [ -n "$PROMPT" ]; then
+  if [ -n "$PROMPT" ]; then
     echo "claude $CLAUDE_ARGS \"\$(cat $(shq "$PROMPT_FILE"))\""
   else
     echo "claude $CLAUDE_ARGS"

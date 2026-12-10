@@ -110,7 +110,7 @@ REAL_PACK="$(cd "$ATHENA_DATA_DIR/packs/acme/pack" && pwd -P)"; REAL_PLANS="$(cd
 check "link-dirs — 링크된 pack · plans · issues 의 실제 경로" '[ "$LD" = "$(printf "%s\n%s\n%s" "$REAL_PACK" "$REAL_PLANS" "$REAL_ISSUES")" ]' "$LD"
 python3 scripts/lib/agent_hooks.py inline "$WORK/inline-settings.json" "$B" acme-web-fe
 check "inline settings — 링크 실제 경로를 additionalDirectories 로" 'python3 -c "import json,sys; d=json.load(open(sys.argv[1]))[\"permissions\"][\"additionalDirectories\"]; sys.exit(d != sys.argv[2:])" "$WORK/inline-settings.json" "$REAL_PACK" "$REAL_PLANS" "$REAL_ISSUES"' "$(cat "$WORK/inline-settings.json")"
-check "delegate — Claude 인자에 링크 폴더 --add-dir 없음(Codex 쓰기 자리에만)" '! grep -n "CLAUDE_ARGS=.*LINK_DIRS" scripts/delegate.sh && grep -q "WRITE_DIRS=\"--add-dir .*\$LINK_DIRS\"" scripts/delegate.sh'
+check "delegate — Claude 인자에 링크 폴더 --add-dir 없음(settings 로)" '! grep -n "LINK_DIRS" scripts/delegate.sh'
 
 section "옛 pack backup·restore 는 여러 팩에서 멈춤"
 mkdir -p "$WORK/oldbk"

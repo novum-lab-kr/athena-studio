@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""아테나 답 끝 📝 줄 → 리드 기록 (Claude Code · Codex Stop 훅 — 본체 .claude/settings.json · .codex/hooks.json).
+"""아테나 답 끝 📝 줄 → 리드 기록 (Claude Code Stop 훅 — 본체 .claude/settings.json).
 
 아테나가 lead-log 만 부르느라 한 턴을 따로 썼다 — 하루 약 130턴, 그중 61% 는 기록 바로 뒤 도구 없이 답하고 끝나는 자리라
 "다른 호출과 같은 턴에 묶기" 가 성립하지 않았다(2026-11-27 대화 기록 실측 · 계획서 plans/task/20261127-…-lead-log-단독-턴-…).

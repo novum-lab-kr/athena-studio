@@ -25,7 +25,11 @@ function fakeDaemon() {
   let next = 1
   const callFor = (body) => async (op, args = {}) => {
     calls.push({ body, op, args })
-    if (op === 'state') return { result: { workspaces: workspaces.filter((entry) => entry.body === body), tabs: [] } }
+    if (op === 'state') {
+      const mine = workspaces.filter((entry) => entry.body === body)
+      return { result: { workspaces: mine, tabs: mine.map((entry) => ({ workspace: entry.id, tree: { pane: `p${entry.id}` } })) } }
+    }
+    if (op === 'pane split') return { result: { pane: { id: `p${next++}` } } }
     if (op === 'workspace create') {
       await new Promise((resolve) => setTimeout(resolve, 20))
       const id = `w${next++}`
@@ -39,20 +43,23 @@ function fakeDaemon() {
 
 function setup(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'athena-agent-'))
-  // PATH 에 claude 하나 — agentDecision 이 claude 를 고르게
+  // PATH 에 claude 하나 — 아테나는 claude 로 켠다. HOME 도 가짜로(진짜 ~/.local/bin/claude 를 찾지 않게 — core.toolSearchPath)
   const bin = path.join(root, 'bin')
   fs.mkdirSync(bin)
   fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
   const savedPath = process.env.PATH
+  const savedHome = process.env.HOME
   process.env.PATH = bin
+  process.env.HOME = path.join(root, 'home')
   t.after(() => {
     process.env.PATH = savedPath
+    process.env.HOME = savedHome
     fs.rmSync(root, { recursive: true, force: true })
   })
   const daemon = fakeDaemon()
-  const makeCtx = (athenaDir, waitCoreUpdate = async () => {}, chooseAgent) => {
+  const makeCtx = (athenaDir, waitCoreUpdate = async () => {}) => {
     const ctx = { athenaDir, daemonCall: daemon.callFor(athenaDir), packTask: (_name, work) => work(), packProgress() {}, studioEnv: () => ({}) }
-    installAthenaAgent(ctx, { say: (key) => key, runPack: async () => ({ ok: true }), waitCoreUpdate, disarmRestore() {}, chooseAgent })
+    installAthenaAgent(ctx, { say: (key) => key, runPack: async () => ({ ok: true }), waitCoreUpdate, disarmRestore() {} })
     return ctx
   }
   return { root, daemon, makeCtx }
@@ -168,65 +175,76 @@ test('업데이트 대기에서 함께 풀린 두 호출도 작업 공간 · 에
 })
 
 
-test('둘이면 한 번 선택 · 기억한 도구로 재실행 · 취소하면 작업 공간도 만들지 않음', async (t) => {
-  const { root, daemon, makeCtx } = setup(t)
-  fs.writeFileSync(path.join(process.env.PATH, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-  const body = fakeBody(root, 'choice')
-  let asked = 0
-  const choose = async () => { asked++; return 'codex' }
-  const ctx = makeCtx(body, async () => {}, choose)
-  assert.equal((await ctx.openAthenaAgent({})).started, 'codex')
-  assert.equal(started(daemon)[0].args.text, launched('codex', ' --no-daemon'))
-  assert.equal(core.readMainTool(body), 'codex')
-  daemon.workspaces.length = 0
-  assert.equal((await ctx.openAthenaAgent({})).started, 'codex')
-  assert.equal(asked, 1)
-  const cancelBody = fakeBody(root, 'cancel')
-  const cancel = makeCtx(cancelBody, async () => {}, async () => null)
-  assert.equal((await cancel.openAthenaAgent({})).cancelled, true)
-  assert.equal(daemon.workspaces.some((entry) => entry.body === cancelBody), false)
-  assert.equal(core.readMainTool(cancelBody), null)
-})
-
-
-test('기억한 도구가 로그아웃이면 남은 도구로 이번만 켜고 기억은 그대로', async (t) => {
+test('Codex 가 있어도 고르지 않고 claude 로 켠다 · 로그아웃이어도 claude(로그인은 claude 가 묻는다)', async (t) => {
   const { root, daemon, makeCtx } = setup(t)
   fs.writeFileSync(path.join(process.env.PATH, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
   fs.writeFileSync(path.join(process.env.PATH, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-  const body = fakeBody(root, 'fallback')
-  core.writeMainTool(body, 'claude')
-  const ctx = makeCtx(body)
-  assert.equal((await ctx.openAthenaAgent({})).started, 'codex')
-  // SessionStart 훅(setup-check.py)도 이 표시를 보고 기억을 덮지 않는다
-  assert.equal(started(daemon)[0].args.text, `ATHENA_MAIN_TOOL_KEEP=1 ${launched('codex', ' --no-daemon')}`)
-  assert.equal(core.readMainTool(body), 'claude')
-})
-
-test('로그인된 도구가 없으면 안내하고 재시도할 작업 공간을 남기지 않음', async (t) => {
-  const { root, daemon, makeCtx } = setup(t)
-  fs.writeFileSync(path.join(process.env.PATH, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-  const ctx = makeCtx(fakeBody(root, 'no-auth'))
-  assert.deepEqual(await ctx.openAthenaAgent({}), { error: 'error.agentNotInstalled' })
-  assert.equal(daemon.workspaces.length, 0)
-  fs.writeFileSync(path.join(process.env.PATH, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  const ctx = makeCtx(fakeBody(root, 'claude-only'))
   assert.equal((await ctx.openAthenaAgent({})).started, 'claude')
+  assert.equal(started(daemon)[0].args.text, launched('claude'))
 })
 
-test('백업의 Codex 아테나 대화는 선택창 없이 Codex로 재개한다', async (t) => {
+test('claude 가 없으면(Codex 만 있어도) 켜지 않고 needClaude · 작업 공간을 남기지 않음', async (t) => {
   const { root, daemon, makeCtx } = setup(t)
   fs.unlinkSync(path.join(process.env.PATH, 'claude'))
+  fs.writeFileSync(path.join(process.env.PATH, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  const ctx = makeCtx(fakeBody(root, 'no-claude'))
+  assert.equal((await ctx.openAthenaAgent({})).needClaude, true)
+  assert.equal(daemon.workspaces.length, 0)
+  assert.equal(started(daemon).length, 0)
+  // 공식 설치 자리(~/.local/bin)에 깔리면 PATH 에 없어도 찾아 켠다
+  const local = path.join(process.env.HOME, '.local', 'bin')
+  fs.mkdirSync(local, { recursive: true })
+  fs.writeFileSync(path.join(local, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  assert.equal((await ctx.openAthenaAgent({})).started, 'claude')
+  assert.match(started(daemon)[0].args.text, new RegExp(`'${path.join(local, 'claude').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'$`))
+})
+
+test('[Claude Code 설치] — 아테나 작업 공간 pane 에서 공식 설치 명령 · 이미 있으면 그리로만', async (t) => {
+  const { root, daemon, makeCtx } = setup(t)
+  fs.unlinkSync(path.join(process.env.PATH, 'claude'))
+  const ctx = makeCtx(fakeBody(root, 'install'))
+  assert.equal((await ctx.installClaude({ cols: 80 })).installing, true)
+  assert.deepEqual(daemon.workspaces.map((entry) => entry.label), ['athena'])
+  assert.deepEqual(started(daemon).map((call) => call.args.text), [core.CLAUDE_INSTALL_COMMAND])
+  // 깔리면 그 pane 이 아테나가 됐으니 다시 눌러도 · 다시 켜도 그 작업 공간으로 옮기기만
+  fs.writeFileSync(path.join(process.env.PATH, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  assert.equal((await ctx.installClaude({ cols: 80 })).focused, true)
+  assert.equal(started(daemon).length, 1)
+  assert.equal((await ctx.openAthenaAgent({})).focused, true)
+})
+
+test('작업 공간은 있는데 claude 가 없으면(옛 Codex 아테나 · 설치하다 멈춤) 설치 띠 · 설치는 첫 pane 옆에서', async (t) => {
+  const { root, daemon, makeCtx } = setup(t)
+  const ctx = makeCtx(fakeBody(root, 'old-codex'))
+  assert.equal((await ctx.openAthenaAgent({})).started, 'claude')
+  fs.unlinkSync(path.join(process.env.PATH, 'claude'))
+  assert.equal((await ctx.openAthenaAgent({})).needClaude, true)
+  assert.equal(started(daemon).length, 1)
+  assert.equal((await ctx.installClaude({ cols: 80 })).installing, true)
+  assert.equal(daemon.workspaces.length, 1)
+  const split = daemon.calls.find((call) => call.op === 'pane split')
+  assert.equal(split.args.target, `p${daemon.workspaces[0].id}`)
+  assert.equal(started(daemon)[1].args.text, core.CLAUDE_INSTALL_COMMAND)
+  // 다시 눌러도 설치 pane 을 또 만들지 않는다
+  assert.equal((await ctx.installClaude({ cols: 80 })).focused, true)
+  assert.equal(daemon.calls.filter((call) => call.op === 'pane split').length, 1)
+})
+
+test('백업의 Codex 아테나 대화는 잇지 않고 claude 새 대화로', async (t) => {
+  const { root, daemon, makeCtx } = setup(t)
   fs.writeFileSync(path.join(process.env.PATH, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
   const body = fakeBody(root, 'restore-codex')
   const ctx = makeCtx(body)
   const session = '12345678-abcd-1234-abcd-123456789abc'
-  // 새 본체에서 실제 restore-work가 돌려주는 대화 정보
+  // 옛 코어가 넘길 수 있는 Codex 대화 정보
   ctx.restoreForPack = 'demo'
   ctx.packRestore = async () => ({ ok: true, athena: [{ session, engine: 'codex' }] })
-  assert.equal((await ctx.openAthenaAgent({})).started, 'codex')
-  assert.equal(started(daemon)[0].args.text, launched('codex', ` --no-daemon resume ${session}`))
+  assert.equal((await ctx.openAthenaAgent({})).started, 'claude')
+  assert.equal(started(daemon)[0].args.text, launched('claude'))
 })
 
-test('본체 따라잡기: Claude·Codex 모두 빈 입력·같은 엔진 기록일 때만 종료 후 같은 대화 재개', async (t) => {
+test('본체 따라잡기: 빈 입력·같은 엔진 기록일 때만 종료 · 다시 켜기는 Claude 대화만(옛 Codex 아테나는 셸로 둔다)', async (t) => {
   const savedPath = process.env.PATH
   process.env.PATH = ORIGINAL_PATH
   t.after(() => { process.env.PATH = savedPath })
@@ -266,7 +284,8 @@ test('본체 따라잡기: Claude·Codex 모두 빈 입력·같은 엔진 기록
       const result = await ctx.catchUpBody([{id:'p1',cwd:body,agent:engine,agent_status:'idle'}], {force:false})
       if (scenario === 'ready') {
         assert.equal(result.ok,true)
-        assert.deepEqual(commands,['/exit',core.withToolPath(core.resumeCommand(session,engine),engine)])
+        // Codex 는 보호 훅(.codex/hooks.json)을 지워 그대로 잇지 않는다 — 끄기만(Codex 는 PR 자동 리뷰만 · 2026-12-10)
+        assert.deepEqual(commands, engine === 'claude' ? ['/exit',core.withToolPath(core.resumeCommand(session,'claude'),'claude')] : ['/exit'])
       } else {
         assert.equal(result.ok,false)
         assert.deepEqual(commands,[])

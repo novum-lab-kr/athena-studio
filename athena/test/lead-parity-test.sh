@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 팀 리드 규칙·스킬의 공통 정본과 Claude·Codex 리드 분류. 사용자 본체·프로세스는 건드리지 않는다.
+# 팀 리드 규칙·스킬 정본(Claude)과 리드 분류(옛 Codex pane 포함). 사용자 본체·프로세스는 건드리지 않는다.
 . "$(dirname "$0")/_lib.sh"
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 node --input-type=module - "$SRC" <<'JS'
 import assert from 'node:assert/strict'
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -22,12 +22,12 @@ const check = (name, run) => {
 try {
   const root = join(temporary, 'body')
   mkdirSync(root)
-  for (const name of ['AGENTS.md', 'CLAUDE.md', '.agents', '.claude/skills', 'docs/team-lead.md']) {
+  for (const name of ['AGENTS.md', 'CLAUDE.md', '.claude/skills', 'docs/team-lead.md']) {
     cpSync(join(source, name), join(root, name), { recursive: true, verbatimSymlinks: true })
   }
   const common = readFileSync(join(root, 'AGENTS.md'), 'utf8')
   const lead = readFileSync(join(root, 'docs/team-lead.md'), 'utf8')
-  check('Claude와 Codex가 같은 리드 정본을 읽고 위임 컨텍스트에서는 빠진다', () => {
+  check('Claude 리드가 리드 정본을 읽고 위임 컨텍스트에서는 빠진다', () => {
     assert.match(readFileSync(join(root, 'CLAUDE.md'), 'utf8'), /@docs\/team-lead\.md/)
     assert.match(common, /먼저 `docs\/team-lead.md`와 `pack\/ROUTING.md`를 읽고/)
     assert.doesNotMatch(common.replace(/<!-- lead-only\b[\s\S]*?<!-- \/lead-only -->\n?/g, ''), /docs\/team-lead.md/)
@@ -37,23 +37,16 @@ try {
     assert.ok(routingImport, 'Claude 라우팅 import')
     assert.equal(resolve(root, 'docs', routingImport), join(root, 'pack/ROUTING.md'))
   })
-  check('복사된 본체에서도 일곱 Codex 스킬은 Claude 정본을 가리킨다', () => {
-    assert.ok(lstatSync(join(root, '.agents/skills')).isSymbolicLink())
-    for (const name of ['call', 'monitor', 'board', 'sync', 'setup', 'diagram']) {
-      assert.equal(realpathSync(join(root, '.agents/skills', name, 'SKILL.md')), realpathSync(join(root, '.claude/skills', name, 'SKILL.md')))
-    }
-  })
-  check('팩 스킬 링크 추가·제거가 Codex에도 보이고 공통 스킬 링크는 팩 정리 대상이 아니다', () => {
+  check('팩 스킬 링크 추가·제거는 팩 정리 대상 · Codex 스킬 탐색 자리(.agents/skills)는 없다', () => {
     const company = join(root, 'pack/skills/company')
     mkdirSync(company, { recursive: true })
     writeFileSync(join(company, 'SKILL.md'), '---\nname: company\ndescription: 시험\n---\n')
     symlinkSync('../../pack/skills/company', join(root, '.claude/skills/company'))
-    assert.equal(realpathSync(join(root, '.agents/skills/company/SKILL.md')), realpathSync(join(company, 'SKILL.md')))
     assert.ok(packLinks(root).includes('.claude/skills/company'))
-    assert.ok(!packLinks(root).includes('.agents/skills'))
+    assert.ok(!existsSync(join(source, '.agents')))
     rmSync(join(root, '.claude/skills/company'))
-    assert.throws(() => realpathSync(join(root, '.agents/skills/company/SKILL.md')))
   })
+  // 옛 Codex pane(2026-12-10 전에 띄운 것)도 현황판 · 팩 바꾸기가 그대로 알아본다 — 새로 띄우지는 않는다
   for (const engines of [['claude'], ['codex'], ['claude', 'codex']]) {
     for (const engine of engines) {
       check(`${engines.join('+')} — ${engine} 본체 리드 · 위임 · 다른 폴더 구분`, () => {

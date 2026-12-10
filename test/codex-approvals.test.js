@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
 const { randomUUID } = require('node:crypto')
-const { pendingApprovals, respondApproval, codexSessionCommand } = require('../src/lib/codex-approvals.mts')
+const { pendingApprovals, respondApproval } = require('../src/lib/codex-approvals.mts')
 
 async function fixture(t, { legacy = false, pid } = {}) {
   const root = fs.mkdtempSync('/tmp/athena-codex-')
@@ -96,20 +96,4 @@ test('앱: 옛 구조 본체(.pack-data 없음)도 본체 .codex-connections 의
   const pending = await pendingApprovals(item.body, new Set(['p1']))
   assert.equal(pending.length, 1)
   assert.equal(await respondApproval(item.body, pending[0], 0), true)
-})
-
-test('새 실행·resume·따라잡기 명령은 같은 wrapper · 옛 본체/Claude 경로 보존', (t) => {
-  const root = fs.mkdtempSync('/tmp/codex-command-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const body = path.join(root, "body with ' quote")
-  fs.mkdirSync(path.join(body, 'scripts'), { recursive: true })
-  assert.equal(codexSessionCommand(body, 'codex --no-daemon'), 'codex --no-daemon')
-  fs.writeFileSync(path.join(body, 'scripts/codex-session.py'), '')
-  for (const command of ['codex', 'codex --no-daemon', 'codex resume fixture', 'codex --no-daemon resume fixture']) {
-    const wrapped = codexSessionCommand(body, command)
-    assert.ok(wrapped.startsWith('python3 '))
-    assert.ok(wrapped.endsWith(command.slice('codex'.length)))
-    assert.equal(codexSessionCommand(body, wrapped), wrapped)
-  }
-  assert.equal(codexSessionCommand(body, 'claude --resume fixture'), 'claude --resume fixture')
 })

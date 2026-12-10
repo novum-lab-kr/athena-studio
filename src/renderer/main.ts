@@ -2,7 +2,7 @@
 // renderer.js 에서 옮김(R3f · 계획서 "R3 나누기") — 이름 · 동작 그대로, 타입만. 진입점(entry.ts)이 마지막에 싣는다 — 이 파일 맨 끝 init() 은 다른 묶음을 다 읽은 뒤에 돈다
 import { $, applyStaticTexts, currentTab, panels, say, setI18nState, setState, showToast, state } from './core.ts'
 import { views } from './terminal.ts'
-import { attached, attaching, reattachScreen, runCommand, screen, setAttached, setReattachOnKey, showRestoreResult, startScreen } from './screen.ts'
+import { attached, attaching, estimateCells, reattachScreen, runCommand, screen, setAttached, setReattachOnKey, showRestoreResult, startScreen } from './screen.ts'
 import { applyState, renderTabs, switchTab } from './tabs.ts'
 import { startPaneDrag } from './pane-drag.ts'
 import { PREVIEW_ID } from './preview-pane.ts'
@@ -147,7 +147,7 @@ async function init(): Promise<void> {
   studio.onCoreUpdate(showCoreUpdate)
   // 앱 업데이트 알림(좌측 하단) — 상태는 work.ts applyAppUpdate 가 넣는다
   StudioUi.appUpdateCorner.mount($('app-update-corner'))
-  StudioUi.hookTrust.mount($('hook-trust'))
+  StudioUi.claudeInstall.mount($('claude-install'), () => estimateCells($('panes')))
   studio.onOldPanes(showOldPanes)
   // 코어 업데이트 중 표시 — 바뀔 때 알림을 받고, 처음 값은 한 번 묻는다
   studio.onCoreUpdateState((running) => ($('core-updating').hidden = !running))

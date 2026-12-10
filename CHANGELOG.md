@@ -42,6 +42,14 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.90 (v0.90.0 – · Dec 10, 2026)
+
+### New
+- Add a Claude Code install button — shown when Claude Code is missing (official installer in a pane)
+
+### Improved
+- Run Athena on Claude Code only — no tool choice on first run (Codex stays as a PR reviewer)
+
 ## 0.89 (v0.89.0 – · Dec 10, 2026)
 
 ### New

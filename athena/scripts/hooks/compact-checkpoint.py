@@ -24,7 +24,7 @@
   아테나 세션이면 열린 [작업] 요청(bin/athena request list)과 살아 있는 에이전트 pane(scripts/lib/screen.py) — 조회마다 LOOKUP_TIMEOUT
   이 묶음은 scripts/lib/mask.mjs 로 비밀값을 가린 뒤 싣고, 가리지 못하면 싣지 않는다 · 안내 전체는 POST_MESSAGE_LIMIT 글자까지
 
-Codex(`--tool=codex` — .codex/hooks.json · scripts/lib/codex_dispatch.py 가 건다)는 대화 기록이 rollout jsonl
+옛 Codex 세션(`--tool=codex` — 2026-12-10 부터 거는 곳이 없다 · 아테나 · 에이전트는 Claude Code 로만)은 대화 기록이 rollout jsonl
 (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<시각>-<세션 id>.jsonl`)이라 셈이 다르다(2026-11-06 실제 기록 · codex-cli 0.166 확인):
   문맥 크기 — 마지막 `event_msg` token_count 의 info.last_token_usage.total_tokens
   압축 기준 — min(config.toml `model_auto_compact_token_limit` → 모델 값, context_window × 9/10) — codex-rs 소스 줄은 codex_compact_limit

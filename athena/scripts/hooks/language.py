@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""답 언어 훅 (UserPromptSubmit) — Claude Code 는 .claude/settings.json · 위임 에이전트는 agent-context.py, Codex 는 .codex/hooks.json 이 건다.
+"""답 언어 훅 (UserPromptSubmit) — Claude Code 는 .claude/settings.json · 위임 에이전트는 agent-context.py.
 
 Athena Studio 는 앱 언어(보기 → 언어)를 본체 .claude/settings.local.json 의 language(Claude Code 설정 — 'korean' 등)에 적는다.
 이 훅은 메시지마다 그 값을 다시 읽어 "답과 새로 쓰는 글은 이 언어로" 를 넣는다 — 언어를 바꾸면 켜 둔 세션에도 다음 메시지부터 먹고,

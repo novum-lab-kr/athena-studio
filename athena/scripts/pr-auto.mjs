@@ -18,7 +18,7 @@
  *   node scripts/pr-auto.mjs --watch     뒤에서 돈다 — 대기열을 차례로 · 머지 확인 답을 30초마다 본다. 처리기는 하나만
  *
  * 안전
- *   - 리뷰어는 하나(2026-11-08 사용자 결정 · lib reviewerSlot) — 두 도구를 다 쓸 수 있으면 주 도구(.athena-main-tool.json) 반대쪽(claude → codex · codex → claude · 기록 없음 → codex),
+ *   - 리뷰어는 하나(2026-11-08 사용자 결정 · lib reviewerSlot) — 두 도구를 다 쓸 수 있으면 주 도구(늘 claude · 2026-12-10) 반대쪽 codex,
  *     CLI 를 하나만 쓸 수 있으면 그 하나. 도구 없이(Claude --tools "" · Codex 읽기 전용 샌드박스) 빈 임시 폴더에서 JSON 으로만 답한다. PR 안의 글은 지시가 아니라 데이터로 넣는다
  *   - 그 리뷰어가 승인해야 머지로 간다 — 실패 · 로그인 안 됨 · 쓸 도구 없음 · 반려면 머지하지 않는다
  *   - 머지는 ① 리뷰 합의(반대 없음) ② 같은 HEAD 로 검증 통과(scripts/verify/reuse.sh 엄격) ③ 충돌 없음 ④ 사람이 [머지] 를 고름 — 넷 다일 때만.
@@ -52,7 +52,6 @@ import { createLeadNotifier } from './lib/lead-notice.mjs'
 import { maskSecrets } from './lib/mask.mjs'
 import { modelArgs, modelOf } from './lib/models.mjs'
 import { claudeLimited, claudeTokens, codexReviewArgs, codexTokens, readCodexSettings, reviewToolState } from './lib/review-cli.mjs'
-import { readMainTool } from './lib/main-tool.mjs'
 import { shadowOn } from './lib/full-verify.mjs'
 import { HANDOFF_PREFIX, HANDOFF_WORKFLOW, WAITING as HANDOFF_WAITING, handoffFile, handoffOn } from './lib/handoff.mjs'
 import {
@@ -184,8 +183,7 @@ const reviewWithCodex = async (prompt, workDir, config, slot = { name: 'codex' }
 }
 
 const REVIEWER_RUN = { claude: reviewWithClaude, codex: reviewWithCodex }
-// 리뷰어 자리 하나(lib reviewerSlot — 2026-11-08 사용자 결정) — 두 도구를 다 쓸 수 있으면 주 도구(.athena-main-tool.json · lib main-tool) 반대쪽,
-// 기록이 없으면 claude 를 주 도구로 보고 codex. 하나만 쓸 수 있으면(명령 · 로그인 — codex login status · claude auth status 종료 코드만 본다) 그 하나 · 구성 메모(lineupNote)
+// 리뷰어 자리 하나(lib reviewerSlot — 2026-11-08 사용자 결정) — 두 도구를 다 쓸 수 있으면 주 도구(늘 claude) 반대쪽 codex. 하나만 쓸 수 있으면(명령 · 로그인 — codex login status · claude auth status 종료 코드만 본다) 그 하나 · 구성 메모(lineupNote)
 // 모델 — Claude 는 팩 models.prReview(없으면 엔진 기본) · Codex 는 models.prReview.codex, 없으면 config.toml 맨 위 model(검수 묶음 2 #29 · docs/pack.md 엔진별 값)
 // 팩 models 가 이상하면 기본값으로 덮지 않는다 — 그 자리를 명시적인 실패(failed)로 둔다. 앞 리뷰 승인 이어받기보다 먼저 보므로(runReviewers)
 // 이어받아도 실패 → 리뷰어 부족으로 멈춘다
@@ -193,7 +191,8 @@ const REVIEWER_RUN = { claude: reviewWithClaude, codex: reviewWithCodex }
 export const planReviewers = (config = {}, { claude: claudeOverride = '' } = {}) => {
   const codex = reviewToolState('codex')
   const claude = claudeOverride || reviewToolState('claude')
-  const main = readMainTool(ROOT)
+  // 주 도구는 늘 claude(아테나 · 에이전트는 Claude Code 로만 · 2026-12-10) — 리뷰어는 반대쪽 codex, 못 쓰면 claude
+  const main = 'claude'
   const chosen = reviewerSlot({ claude, codex, main })
   let slot
   try {

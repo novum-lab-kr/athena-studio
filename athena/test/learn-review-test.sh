@@ -71,12 +71,12 @@ grep -q -- '--tools' "$REVIEW_LOG" && grep -q -- '-m gpt-test-learn' "$REVIEW_LO
 echo '  ✔ Claude 사용량 한도 → Codex 학습 검토'
 env PATH="$TASK_TMP/bin:/usr/bin:/bin" FAKE_CLAUDE=limit FAKE_CODEX_LOGIN=out "$TASK_NODE" --input-type=module -e 'import assert from "node:assert/strict"; import { askReviewer } from "./scripts/learn-review.mjs"; assert.throws(()=>askReviewer("x"), /사용량 한도/)'
 echo '  ✔ Claude 한도 · Codex 없음 → 한도라고 밝혀 실패'
-# #18 — 본체 주 도구가 codex 면 Codex 먼저(Claude 는 부르지 않음) · 기록이 없으면 Claude 먼저(위 bin 경우)
+# 옛 본체에 남은 주 도구 기록(codex)은 읽지 않는다 — 늘 Claude 먼저(2026-12-10 · 아테나 · 에이전트는 Claude Code 로만)
 : > "$REVIEW_LOG"; printf '{"main":"codex"}\n' > "$TASK_TMP/.athena-main-tool.json"
 env PATH="$TASK_TMP/bin:/usr/bin:/bin" "$TASK_NODE" --input-type=module -e 'import { askReviewer } from "./scripts/learn-review.mjs"; askReviewer("후보 없음")'
-grep -q -- '-m gpt-test-learn' "$REVIEW_LOG" && ! grep -q -- '--tools' "$REVIEW_LOG" || { echo '  ✖ 주 도구 codex 인데 Claude 를 먼저 불렀다'; exit 1; }
+grep -q -- '--tools' "$REVIEW_LOG" && ! grep -q -- '-m gpt-test-learn' "$REVIEW_LOG" || { echo '  ✖ 옛 주 도구 codex 기록을 보고 Codex 를 먼저 불렀다'; exit 1; }
 rm -f "$TASK_TMP/.athena-main-tool.json"
-echo '  ✔ 주 도구 codex → Codex 먼저'
+echo '  ✔ 옛 주 도구 codex 기록 → 그래도 Claude 먼저'
 "$TASK_NODE" --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'

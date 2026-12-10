@@ -39,33 +39,31 @@ case "$INH_OUT" in "insufficient claude:failed") echo "  ✔ models 설정 오�
 CODEX_ARGS29="$TMP/codex-args-29"; rm -f "$CODEX_ARGS29"
 RC_ALSO='case " $(cat "$CODEX_ARGS29" 2>/dev/null) " in *" -m gpt-test-first "*) true ;; *) false ;; esac' \
   run_case "#29 models.prReview.codex → codex 인자에 -m gpt-test-first" "$BIN:/usr/bin:/bin" approve FAKE_CODEX=ok FAKE_CODEX_ARGS="$CODEX_ARGS29" FAKE_CONFIG='{"models":{"prReview":{"codex":"gpt-test-first"}}}'
-# #18 — 본체 주 도구 기록(.athena-main-tool.json) 반대쪽(임시 코어 사본 — 소스 폴더에 기록을 만들지 않는다)
+# #18 — 주 도구는 늘 claude(2026-12-10 · 아테나 · 에이전트는 Claude Code 로만) → 리뷰어 codex 하나 · codex 를 못 쓰면 claude 하나
+# 옛 본체에 남은 주 도구 기록(.athena-main-tool.json · codex)은 읽지 않는다(임시 코어 사본 — 소스 폴더에 기록을 만들지 않는다)
 MCORE="$TMP/core-main"; mkdir -p "$MCORE" && cp -R scripts "$MCORE/scripts"
 main_order() { env PATH="$BIN:/usr/bin:/bin" "$@" "$(command -v node)" --input-type=module -e "
   const { planReviewers } = await import('$MCORE/scripts/pr-auto.mjs')
   const lineup = planReviewers({})
   console.log(lineup.slots.length + ' ' + lineup.note)" 2>&1 | tail -1; }
 ORDER_NONE="$(main_order)"
-printf '{"main":"codex"}\n' > "$MCORE/.athena-main-tool.json"; ORDER_CODEX="$(main_order)"; ORDER_CODEX_DOWN="$(main_order FAKE_CLAUDE_LOGIN=out)"
-printf '{"main":"claude"}\n' > "$MCORE/.athena-main-tool.json"; ORDER_CLAUDE="$(main_order)"; ORDER_CLAUDE_DOWN="$(main_order FAKE_CODEX_LOGIN=out)"
-[ "$ORDER_NONE" = "1 리뷰어 codex 하나" ] && [ "$ORDER_CLAUDE" = "$ORDER_NONE" ] && [ "$ORDER_CODEX" = "1 리뷰어 claude 하나" ] \
-  && [ "$ORDER_CODEX_DOWN" = "1 리뷰어 codex 하나 — Claude 로그인 안 됨" ] && [ "$ORDER_CLAUDE_DOWN" = "1 리뷰어 claude 하나 — Codex 로그인 안 됨" ] \
-  && echo "  ✔ #18 주 도구 claude · 기록 없음 → codex 하나 · codex → claude 하나 · 반대쪽을 못 쓰면 남은 하나(이유 기록)" \
-  || { echo "  ✖ #18 주 도구 반대쪽 — 없음[$ORDER_NONE] claude[$ORDER_CLAUDE] codex[$ORDER_CODEX] codex·claude 못 씀[$ORDER_CODEX_DOWN] claude·codex 못 씀[$ORDER_CLAUDE_DOWN]"; FAIL=1; }
-# 주 도구 codex → claude 리뷰어 — 가짜 claude 판정이 그대로 결과 · codex 는 부르지 않는다
-printf '{"main":"codex"}\n' > "$MCORE/.athena-main-tool.json"
+printf '{"main":"codex"}\n' > "$MCORE/.athena-main-tool.json"; ORDER_OLD="$(main_order)"; rm -f "$MCORE/.athena-main-tool.json"
+ORDER_CODEX_DOWN="$(main_order FAKE_CODEX_LOGIN=out)"
+[ "$ORDER_NONE" = "1 리뷰어 codex 하나" ] && [ "$ORDER_OLD" = "$ORDER_NONE" ] && [ "$ORDER_CODEX_DOWN" = "1 리뷰어 claude 하나 — Codex 로그인 안 됨" ] \
+  && echo "  ✔ #18 주 도구 claude → codex 하나 · 옛 codex 기록은 무시 · codex 를 못 쓰면 claude 하나(이유 기록)" \
+  || { echo "  ✖ #18 리뷰어 고르기 — 기본[$ORDER_NONE] 옛 codex 기록[$ORDER_OLD] codex 못 씀[$ORDER_CODEX_DOWN]"; FAIL=1; }
+# codex 를 못 쓰면 claude 리뷰어 — 가짜 claude 판정이 그대로 결과 · codex 는 부르지 않는다
 CODEX_CALLED="$TMP/codex-called"; rm -f "$CODEX_CALLED"
-RC_CORE="$MCORE" RC_ALSO='[ ! -e "$CODEX_CALLED" ]' run_case "주 도구 codex → claude 하나 수정 필요 · codex 는 부르지 않음" "$BIN:/usr/bin:/bin" changes FAKE_CLAUDE=changes FAKE_CODEX=ok FAKE_CODEX_CALLED="$CODEX_CALLED"
-# #3 — 주 도구 codex 라 claude 가 리뷰어인데 사용량 한도로 실패하면 로그인 안 됐을 때와 같은 길 — codex 하나로 다시 짠다
+RC_CORE="$MCORE" RC_ALSO='[ ! -e "$CODEX_CALLED" ]' run_case "codex 로그인 안 됨 → claude 하나 수정 필요 · codex 는 부르지 않음" "$BIN:/usr/bin:/bin" changes FAKE_CLAUDE=changes FAKE_CODEX=ok FAKE_CODEX_LOGIN=out FAKE_CODEX_CALLED="$CODEX_CALLED"
+# #3 — claude 리뷰어가 사용량 한도로 실패하면 한도로 표시하고 codex 하나로 다시 짠다(claude 자리를 직접 넘겨 본다)
 LIMIT_OUT="$(env PATH="$BIN:/usr/bin:/bin" ATHENA_PR_AUTO_TIMEOUT_MS=1500 FAKE_CLAUDE=limit FAKE_CODEX=ok "$(command -v node)" --input-type=module -e "
   const { planReviewers, runReviewers } = await import('$MCORE/scripts/pr-auto.mjs')
   const { aggregate, reviewerBrief } = await import('$MCORE/scripts/lib/pr-auto.mjs')
-  const first = await runReviewers('리뷰', {})
+  const first = await runReviewers('리뷰', {}, [], [{ name: 'claude', kind: 'claude', model: '' }])
   const lineup = planReviewers({}, { claude: 'limited' })
   const again = await runReviewers('리뷰', {}, [], lineup.slots)
   console.log(JSON.stringify({ limited: first.some((result) => result.limited), first: reviewerBrief(first), brief: reviewerBrief(again), verdict: aggregate(again).verdict, note: lineup.note }))" 2>&1 | tail -1)"
-case "$LIMIT_OUT" in *'"limited":true'*'"first":"claude:failed"'*'"brief":"codex:approve"'*'"verdict":"approve"'*'리뷰어 codex 하나 — Claude 사용량 한도'*) echo "  ✔ #3 Claude 한도 → 한도 표시 · codex 하나로 다시 짜서 승인 — $LIMIT_OUT" ;; *) echo "  ✖ #3 Claude 한도 전환 — $LIMIT_OUT"; FAIL=1 ;; esac
-rm -f "$MCORE/.athena-main-tool.json"
+case "$LIMIT_OUT" in *'"limited":true'*'"first":"claude:failed"'*'"brief":"codex:approve"'*'"verdict":"approve"'*'"note":"리뷰어 codex 하나"'*) echo "  ✔ #3 Claude 한도 → 한도 표시 · codex 하나로 다시 짜서 승인 — $LIMIT_OUT" ;; *) echo "  ✖ #3 Claude 한도 전환 — $LIMIT_OUT"; FAIL=1 ;; esac
 
 # Codex 모델 · 생각 강도 — config.toml 맨 위 두 값만 -m · -c 로 넘긴다(--ignore-user-config 는 그대로)
 CODEX_ARGS="$TMP/codex-args"; CODEX_HOME_DIR="$TMP/codex-home"; mkdir -p "$CODEX_HOME_DIR"

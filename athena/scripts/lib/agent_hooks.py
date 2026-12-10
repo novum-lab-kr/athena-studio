@@ -53,7 +53,7 @@ def pane_session(hermes):
 
 def done_notify(hermes, agent):
     """끝 알림 — (UserPromptSubmit 에 더할 훅 목록, Stop 훅 항목 목록). reviewer 도 같다(결정 D2 — 끝나면 아테나에 알린다).
-    Codex 는 이 훅이 공통 훅 뒤 같은 자리라 역할이 달라도 믿음 키가 겹치지 않는다(codex_dispatch.settings)"""
+"""
     return [hook(hermes, "scripts/hooks/agent-done-notify.py", "prompt")], [{"hooks": [hook(hermes, "scripts/hooks/agent-done-notify.py", "stop")]}]
 
 
@@ -132,7 +132,7 @@ def inline_settings(hermes, agent):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["link-dirs"]:
-        # Codex 의 --add-dir(쓰기 자리 · 확인 창 없음)에 같은 목록을 쓴다 — 한 줄에 하나
+        # 링크 폴더 목록을 한 줄에 하나 찍는다(시험 · 손 확인용)
         print("\n".join(link_dirs(sys.argv[2])))
         sys.exit(0)
     mode, out, hermes_dir, agent_name = sys.argv[1:5]
