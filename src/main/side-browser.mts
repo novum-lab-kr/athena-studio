@@ -264,7 +264,7 @@ export function installSideBrowser(ctx: SideBrowserCtx & DrawerWindowCtx, { say,
       win.show()
       return
     }
-    send('browser:open', tabUrl(ensureActiveTab()))
+    send('browser:open', tabUrl(ensureActiveTab()), Boolean(options.background))
     if (ctx.win) ctx.win.show()
   }
 

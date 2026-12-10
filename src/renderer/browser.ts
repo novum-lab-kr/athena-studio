@@ -6,6 +6,7 @@ import { screen } from './screen.ts'
 import { modalOpen } from './pack-dialogs.ts'
 import { popOpen } from './work.ts'
 import { welcomeShown } from './pack-switch.ts'
+import { closePaneDetail, detailPane } from './detail.ts'
 import { StudioUi } from './ui/index.ts'
 import { fitEdgeSizes } from './edge-resize.ts'
 import type { BrowserState } from './ui/browser-bar.tsx'
@@ -29,8 +30,11 @@ function dockWork(docked: boolean): void {
   fitEdgeSizes()
 }
 
-function openBrowserPanel(): void {
+// background — 에이전트가 연 것(새 콘솔). 사람이 읽던 pane 상세는 닫지 않고 서랍만 연다(상세를 닫으면 보인다)
+function openBrowserPanel(background = false): void {
   if (welcomeShown()) return // 팩을 고르기 전에는 옆 브라우저를 열지 않는다(⌘⇧B · 링크 열기 포함)
+  // 사람이 열면 pane 상세를 닫는다 — 나중에 연 것이 위(상세를 열 때는 거꾸로 브라우저를 뗀다 · detail.ts)
+  if (detailPane !== null && !background) closePaneDetail()
   if (browserOpen) return placeBrowserView()
   browserOpen = true
   dockWork(true)
@@ -55,6 +59,7 @@ export function closeBrowserPanel(): void {
 export function placeBrowserView(): void {
   if (modalOpen()) return // 대화상자 위를 덮지 않게 — 닫힐 때 syncModal 이 다시 붙인다
   if (popOpen()) return // 탭 줄 팝업 위를 덮지 않게 — 닫힐 때 closePops 가 다시 붙인다
+  if (detailPane !== null) return // pane 상세 위를 덮지 않게 — 닫힐 때 closePaneDetail 이 다시 붙인다
   if (!browserOpen || $('browser').hidden || document.body.classList.contains('edge-resizing-x')) return
   const rect = $('browser-slot').getBoundingClientRect()
   // 자리가 없다(작업 창이 가려짐 — 처음 화면 등) — 떠 있는 페이지도 뗀다
@@ -105,12 +110,12 @@ export function initBrowser(): void {
   applyMode()
   StudioUi.sim.mode.subscribe(applyMode)
   $('browser-toggle').addEventListener('click', toggleBrowserPanel)
-  studio.onBrowserOpen((url) => {
+  studio.onBrowserOpen((url, background) => {
     // 링크로 열면 웹 탭으로
     StudioUi.sim.setMode('web')
     StudioUi.browser.setUrl(url)
     StudioUi.browser.showError('')
-    openBrowserPanel()
+    openBrowserPanel(Boolean(background))
   })
   // 팩을 바꿨다 — 서랍을 닫고 주소 칸을 비운다(새 팩에서 열면 그 팩에서 보던 페이지로)
   studio.onBrowserReset(() => {
