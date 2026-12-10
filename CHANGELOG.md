@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add new terminal panes from the phone — opens an empty shell tab in the chosen workspace on the Mac
 
+### Fixed
+- Fix pane details hidden under the side web view or simulator — the one opened last stays on top
+
 ## 0.88 (v0.88.0 – · Dec 9, 2026)
 
 ### New
