@@ -47,7 +47,7 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add collapsible repo rows in Settings — folded by default with a short summary
 
-### Improved
+### Fixed
 - Shorten the collapsed repo row summary in Settings — drop the repeated "Auto"
 
 ## 0.91 (v0.91.0 – · Dec 13, 2026)
