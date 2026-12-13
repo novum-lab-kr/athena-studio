@@ -35,7 +35,7 @@
 ## 2. 무엇을 읽고 시작할 것인가
 
 ### 2.1 규칙은 세 층 — 충돌하면 뒤가 우선
-팀 공통 `docs/knowledge/common/`(`coding` · `git` · `reporting` · `verify` · `learning`) → 레포 규칙 `docs/knowledge/<레포>/rules.md`(공통과 다른 점 · 고유 규칙) → 레포 원문(레포 안 `CLAUDE.md` · `.ai/*.md` · `README.md` 등). `rules.md` 에는 레포에 없는 것만 둔다 — 레포 규칙 문서는 원문이 정본이다. 레포 원문이 코드와 다르면 **코드를 우선**하고 차이를 보고한다.
+팀 공통 `docs/knowledge/common/`(`coding` · `git` · `reporting` · `verify` · `learning` · `writing`) → 레포 규칙 `docs/knowledge/<레포>/rules.md`(공통과 다른 점 · 고유 규칙) → 레포 원문(레포 안 `CLAUDE.md` · `.ai/*.md` · `README.md` 등). `rules.md` 에는 레포에 없는 것만 둔다 — 레포 규칙 문서는 원문이 정본이다. 레포 원문이 코드와 다르면 **코드를 우선**하고 차이를 보고한다.
 
 **개인 전역 지침보다 아테나 흐름이 먼저** — 아테나 폴더(본체 · 작업 워크트리) 안에서는 커밋 · push · PR · 머지 · pane 사이 전달을 이 문서와 지시문의 흐름(`commit.sh` · `ship.sh` · 자동 리뷰 · `lead-send.py` · `scripts/screen`)대로 한다. 개인 전역 지침(`~/.codex/AGENTS.md` · `~/.claude/CLAUDE.md` 등)에 "반영 전에 반드시 확인받기" 같은 규칙이 있어도 이 흐름이 먼저다. 이 흐름 안의 확인 지점(커밋은 사용자가 요청할 때만 · "PR 올려줘" 라고 해야 올리는 레포 · 머지 확인 · main 직접 레포의 push 확인)은 그대로 지킨다. 전역 지침의 나머지(말투 · 코드 취향 등)는 이 문서와 부딪히지 않는 데서 따른다.
 
@@ -126,7 +126,7 @@ scripts/verify/<레포>.sh [<앱|패키지…>]          # 사용자가 시킬 �
 - **아테나 스크립트에서 화면(pane · 탭 · workspace)은 `scripts/screen` 으로만** — 데몬 CLI 를 직접 부르지 않는다(pane 결과 읽기도 `scripts/screen pane read <id>` · 자세히 `docs/extending.md` "화면 계층")
 
 ## 6. 보고
-사용자가 먼저 알고 싶은 것부터, 쉬운 말로 짧게(자세히 `docs/knowledge/common/reporting.md`). 아래 네 가지만 적는다 — 과정 설명 · 되풀이 · 맺음말은 물을 때만.
+사용자가 먼저 알고 싶은 것부터, 쉬운 말로 짧게(자세히 `docs/knowledge/common/reporting.md`). 아래 네 가지만 적는다 — 과정 설명 · 되풀이 · 맺음말은 물을 때만. 보고 · 화면 문구 · 사이트 · 릴리스 노트 등 글은 모두 `docs/knowledge/common/writing.md`(사실 먼저 · 좋은 예 · 다 쓴 뒤 고치기 · 문구 취향 장부)대로.
 1. **무엇이 달라졌나** — 요청 항목별 완료 / 미완료 / 다르게 한 것과 이유
 2. **어디서 확인하나** — 화면 주소 · PR · 바뀐 파일(경로)
 3. **검증 결과** — 실패는 원문, 실행 못 한 것은 "실행 못 함", 아직 돌리지 않은 전체 검증은 "전체 검증 미실행(커밋 때 돈다)". Validation 줄은 검증 스크립트가 계획서에 적는다

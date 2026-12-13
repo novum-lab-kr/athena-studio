@@ -341,5 +341,6 @@
   "Add new terminal panes from the phone — opens an empty shell tab in the chosen workspace on the Mac": "スマホから新しいターミナル pane を開く機能を追加 — 選んだワークスペースに Mac の空のシェルタブを開く",
   "Add a Claude Code install button — shown when Claude Code is missing (official installer in a pane)": "Claude Code インストールボタンを追加 — ないときに表示し pane で公式インストール",
   "Run Athena on Claude Code only — no tool choice on first run (Codex stays as a PR reviewer)": "アテナを Claude Code 専用に — 初回のツール選択なし(Codex は PR レビューのみ)",
-  "Fix pane details hidden under the side web view or simulator — the one opened last stays on top": "横の Web・シミュレーターに pane 詳細が隠れる問題を修正 — 後から開いたものが上"
+  "Fix pane details hidden under the side web view or simulator — the one opened last stays on top": "横の Web・シミュレーターに pane 詳細が隠れる問題を修正 — 後から開いたものが上",
+  "Add writing rules for agents — they follow a log of your copy edits": "エージェントの文章ルールを追加 — 文言の指摘ログに沿う"
 }
