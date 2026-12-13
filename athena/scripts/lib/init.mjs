@@ -657,8 +657,10 @@ const addSpeakFirst = (text, parts) => {
   const listAt = lines.findIndex((line) => (line.startsWith('지식은 ') || line.startsWith('`docs/knowledge/servers/')) && line.includes('`gotchas.md`') && !line.includes('judgment.md'))
   if (listAt >= 0) {
     const line = lines[listAt] ?? ''
-    lines[listAt] = line.includes('`gotchas.md`(공책)')
-      ? line.replace('`gotchas.md`(공책)', '`gotchas.md`(공책) · `judgment.md`(판단 재료 — 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚)')
+    // '공책' 은 옛 이름 — 이미 만든 에이전트 문서에 남은 글을 찾을 때만 쓰고, 넣는 글은 지식 베이스로
+    const named = ['`gotchas.md`(공책)', '`gotchas.md`(지식 베이스)'].find((text) => line.includes(text))
+    lines[listAt] = named
+      ? line.replace(named, '`gotchas.md`(지식 베이스) · `judgment.md`(판단 재료 — 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚)')
       : line.replace('`gotchas.md`', '`gotchas.md` · `judgment.md`')
     added.push('지식 목록')
   }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * 지난 정식 계획서의 확정 결정 → judgment.md "결정 기록" 줄 초안. **출력만 한다** — 판단 재료 · 공책 파일은 쓰지 않는다.
+ * 지난 정식 계획서의 확정 결정 → judgment.md "결정 기록" 줄 초안. **출력만 한다** — 판단 재료 · 지식 베이스 파일은 쓰지 않는다.
  * /setup 5단계 작업자가 judgment.md 초안을 쓸 때 부른다(docs/setup.md).
  *
  *   node scripts/judgment-decisions.mjs                 # 모든 영역 — 영역마다 줄 묶음

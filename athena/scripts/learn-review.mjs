@@ -90,7 +90,7 @@ for (const repo of config.repos) {
   for (const agent of repo.agents ?? []) knowledgeOfAgent.set(agent, repo.name)
   for (const [app, spec] of Object.entries(repo.apps ?? {})) knowledgeOfAgent.set(spec.agent, `${repo.name}/${app}`)
 }
-// 모노레포 공통 패키지 담당 — 공책은 <레포>/packages (앱 에이전트 뒤에 둔다)
+// 모노레포 공통 패키지 담당 — 지식 베이스는 <레포>/packages (앱 에이전트 뒤에 둔다)
 for (const repo of config.repos) if (repo.packagesAgent) knowledgeOfAgent.set(repo.packagesAgent, `${repo.name}/packages`)
 
 const planAgents = (planText) => [...knowledgeOfAgent.keys()].filter((agent) => new RegExp(`(^|[^\\w-])${agent}([^\\w-]|$)`, 'm').test(planText))
@@ -279,17 +279,17 @@ export const LEARN_SCHEMA = {
         type: 'object',
         additionalProperties: false,
         properties: {
-          kind: { type: 'string', enum: ['gotchas', 'skill', 'guard'], description: 'gotchas 공책 함정 · skill 스킬 후보 · guard 정비 후보(구조 · 훅 · 검증 스크립트 · lint · 테스트로 막을 수 있는 것 — 학습 기준 1-2)' },
+          kind: { type: 'string', enum: ['gotchas', 'skill', 'guard'], description: 'gotchas 지식 베이스 함정 · skill 스킬 후보 · guard 정비 후보(구조 · 훅 · 검증 스크립트 · lint · 테스트로 막을 수 있는 것 — 학습 기준 1-2)' },
           section: { type: 'string', description: '그 knowledge 파일에서 넣을 절 제목(## 제목 글자 그대로, 새 절이면 지을 이름). guard 면 정비 이름(무엇을 막나 — 짧게 · 같은 정비는 같은 이름). skill 이면 빈 문자열' },
           knowledge: { type: 'string', description: 'knowledge 폴더(예 <레포> 또는 모노레포 <레포>/<앱>). guard 면 막을 곳이 있는 영역(레포 또는 athena). skill 이면 빈 문자열' },
           scope: { type: 'string', description: '어디에 걸리나 — 레포 어디서든 밟으면 "common", 특정 화면을 만질 때만이면 그 코드 폴더(예 app/orders · pages/auth · src/screens/tabs). 애매하면 common. skill · guard 면 빈 문자열' },
           skill: { type: 'string', description: 'kind 가 skill 일 때 스킬 이름(소문자·숫자·-). 아니면 빈 문자열' },
           title: { type: 'string', description: '무엇을 학습했는지 쉬운 한 줄(파일명·함수명 대신 무슨 일이 생기나로). 50자 안팎' },
           explain: { type: 'string', description: '무엇을 배웠나 — 그 작업을 모르는 사람도 알게 2~3문장. 배경부터 짧게, 용어는 풀어서. 대화·로그 문장을 그대로 붙이지 않는다' },
-          rule: { type: 'string', description: '공책(gotchas)에 실제로 들어갈 한 줄 — 규칙 + 이유 한 마디. 에이전트가 읽고 바로 행동할 수 있게. guard 면 무엇을 어디에 박을지 한 줄(파일 · 검사 · 막혔을 때 보일 해결법)' },
+          rule: { type: 'string', description: '지식 베이스(gotchas)에 실제로 들어갈 한 줄 — 규칙 + 이유 한 마디. 에이전트가 읽고 바로 행동할 수 있게. guard 면 무엇을 어디에 박을지 한 줄(파일 · 검사 · 막혔을 때 보일 해결법)' },
           basis: { type: 'string', enum: ['code', 'run', 'user-said'], description: '근거 종류 — code(코드·설정·문서 파일:줄) · run(에러 메시지·요청 기록·테스트 결과) · user-said(사용자가 그렇게 말한 것뿐). 사용자 말만 있으면 반드시 user-said' },
           evidence: { type: 'string', description: '근거 — basis 가 code 면 파일:줄, run 이면 확인한 실행 결과 한 줄. 비밀값·긴 인용 금지' },
-          strengthen: { type: 'string', description: '이미 있는 공책 줄을 고치는 것이면 그 줄을 공책에 적힌 그대로(앞의 "- " 와 <!-- --> 표시는 빼도 된다), 아니면 빈 문자열. guard 면 빈 문자열' },
+          strengthen: { type: 'string', description: '이미 있는 지식 베이스 줄을 고치는 것이면 그 줄을 지식 베이스에 적힌 그대로(앞의 "- " 와 <!-- --> 표시는 빼도 된다), 아니면 빈 문자열. guard 면 빈 문자열' },
           ifUnknown: { type: 'string', description: '왜 중요한가 — 모르면 다음 작업에서 구체적으로 무엇이 잘못되나 한 줄(쉬운 말). 구체적으로 못 쓰면 이 항목을 내지 않는다' },
           repeatOf: { type: 'string', description: '같은 함정이 이미 나왔으면 그 표시 — "한 번 본 후보" 목록의 id(seen-…) 또는 "열린 learn 이슈" 목록의 파일 이름. 대상(target)이 같은 것만 가리킨다. 처음 보는 함정이면 빈 문자열. 비슷해 보여도 내용이 다르면 비운다' },
           signal: { type: 'string', enum: ['correction', 'repeat-error', 'done'] },
@@ -469,7 +469,7 @@ const issueTarget = (item) => {
 // 카드 제목 — 규칙의 첫 문장만, 길면 자른다(본문에 전체가 있다)
 const cardTitle = (rule) => clip((rule.replace(/\n/g, ' ').match(/^.+?(?:다\.|\.\s)/) ?? [rule])[0].replace(/\.\s*$/, '').trim(), 80)
 
-// 공책이 실제로 있는 영역 — 앱(<레포>/<앱>)·레포 공통(<레포>)·athena 모두. learned/ 는 공책이 아니다
+// 지식 베이스가 실제로 있는 영역 — 앱(<레포>/<앱>)·레포 공통(<레포>)·athena 모두. learned/ 는 지식 베이스가 아니다
 const knownKnowledge = new Set()
 const collectNotebooks = (dir, prefix = '') => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -486,13 +486,13 @@ const scopeOf = (item) => {
   return /^[\w.-]+(?:\/[\w.\-[\]()]+)+$/.test(scope) && !scope.includes('..') ? scope : 'common'
 }
 export const writeIssue = (item, planFile, dryRun) => {
-  // 근거가 사용자 말뿐이면 취향일 수 있다 — 공용 공책에 넣지 않는다(learning.md 1-1). LLM 판단이 아니라 여기서 기계적으로 거른다
+  // 근거가 사용자 말뿐이면 취향일 수 있다 — 공용 지식 베이스에 넣지 않는다(learning.md 1-1). LLM 판단이 아니라 여기서 기계적으로 거른다
   if (item.basis !== 'code' && item.basis !== 'run') return `건너뜀 — 근거가 사용자 말뿐(basis: ${item.basis || '없음'}) · 취향일 수 있어 메모리 몫`
   if (item.kind !== 'skill' && !knownKnowledge.has(item.knowledge)) return `건너뜀 — 모르는 knowledge 폴더 "${maskSecrets(item.knowledge).masked}"`
   const target = issueTarget(item)
   const { masked: rule } = maskSecrets(item.rule)
   const { masked: evidence } = maskSecrets(item.evidence)
-  // 정비 후보는 공책 줄을 고치지 않는다 — strengthen 은 공책 함정에만
+  // 정비 후보는 지식 베이스 줄을 고치지 않는다 — strengthen 은 지식 베이스 함정에만
   const { masked: strengthen } = maskSecrets(item.kind === 'gotchas' ? item.strengthen ?? '' : '')
   // 이슈를 여는 건 실행으로 확인한 것(run)이나 같은 함정이 두 번째 나온 것뿐 — code 한 번짜리는 보관소에 가볍게 남긴다(scripts/lib/learn-seen.mjs)
   const seen = readSeen(ROOT)
@@ -517,7 +517,7 @@ export const writeIssue = (item, planFile, dryRun) => {
       const repeats = (text.match(/^- 반복 \+1/gm) ?? []).length
       if (repeats >= 2 && !/^title:\s*🛠/m.test(text)) text = text.replace(/^title:\s*/m, 'title: 🛠 스킬로 만들까요? ')
     } else {
-      text = `${text.trimEnd()}\n\n## 덧붙임 (${today} · ${planFile})\n- ${maskSecrets(item.explain ?? '').masked}\n- 공책 문장 후보: ${rule}${strengthen ? `\n- 기존 줄 강화: ${strengthen}` : ''}\n- 근거: ${evidence}\n`
+      text = `${text.trimEnd()}\n\n## 덧붙임 (${today} · ${planFile})\n- ${maskSecrets(item.explain ?? '').masked}\n- 지식 베이스 문장 후보: ${rule}${strengthen ? `\n- 기존 줄 강화: ${strengthen}` : ''}\n- 근거: ${evidence}\n`
     }
     if (!dryRun) writeFileSync(path, text)
     return `${dryRun ? '(예정) ' : ''}덧붙임 → issues/${existing.file}`
@@ -547,7 +547,7 @@ ${maskSecrets(item.explain ?? '').masked}
 ## 왜 중요한가
 ${maskSecrets(item.ifUnknown ?? '').masked}
 
-## ${item.kind === 'guard' ? '정비할 곳' : '공책에 넣을 문장'}
+## ${item.kind === 'guard' ? '정비할 곳' : '지식 베이스에 넣을 문장'}
 ${rule}
 ${strengthen ? `\n(새 줄이 아니라 기존 줄을 고친다: ${strengthen})\n` : ''}
 ## 어디서 배웠나
@@ -562,7 +562,7 @@ ${item.kind === 'skill' ? `\n## 절차\n- (검토자가 본 반복 절차 — �
 
 // ── 판단 재료 "결정 기록" 후보 — 끝난 정식 계획서의 확정 결정(검토자 없이 결정적으로) ─────────────
 // 이유가 있는 결정만 후보로 — 이유가 빈 결정은 지어 넣지 않는다(docs/setup.md 5단계 · 사용자가 답하면 그때 채운다).
-// 영역을 하나로 못 가르거나 그 영역에 judgment.md 가 없으면 건너뛴다. 공책에는 쓰지 않는다 — [학습] 탭 [넣기] 해야 들어간다
+// 영역을 하나로 못 가르거나 그 영역에 judgment.md 가 없으면 건너뛴다. 지식 베이스에는 쓰지 않는다 — [학습] 탭 [넣기] 해야 들어간다
 const judgmentSeen = (hash, notebook, planFile, id) => {
   const tag = `-learn-judgment-${hash}`
   const issuesDir = join(ROOT, 'issues')
@@ -616,7 +616,7 @@ ${planFile} 에서 사용자가 확정한 결정이다(${item.id || 'id 없음'}
 ## 왜 중요한가
 다음 작업이 이 결정과 어긋나면 담당 에이전트가 고치기 전에 먼저 말한다(프로필 "먼저 말하기").
 
-## 공책에 넣을 문장
+## 지식 베이스에 넣을 문장
 ${line}
 
 ## 어디서 배웠나
@@ -669,7 +669,7 @@ const reviewPlan = async (planArg, { head = '', dryRun = false, force = false } 
   logEvent(ROOT, 'learn.review', { plan: planFile, tool, tokens: tokens ?? null, items: items.length, dryRun })
   console.log(`  검토자 답 ${items.length}건 · 비용 $${Number(cost).toFixed(3)}`)
   const written = items.map((item) => writeIssue(item, planFile, dryRun))
-  const results = items.map((item, index) => `  - [${item.signal}·${item.kind}${item.kind === 'gotchas' ? `·${scopeOf(item)}` : ''}] ${maskSecrets(item.title ?? '').masked}\n    무엇을 배웠나: ${maskSecrets(item.explain ?? '').masked}\n    왜 중요한가: ${maskSecrets(item.ifUnknown ?? '').masked}\n    공책 문장: ${maskSecrets(item.rule).masked}\n    근거(${item.basis}): ${maskSecrets(item.evidence ?? '').masked}\n    ${written[index]}`)
+  const results = items.map((item, index) => `  - [${item.signal}·${item.kind}${item.kind === 'gotchas' ? `·${scopeOf(item)}` : ''}] ${maskSecrets(item.title ?? '').masked}\n    무엇을 배웠나: ${maskSecrets(item.explain ?? '').masked}\n    왜 중요한가: ${maskSecrets(item.ifUnknown ?? '').masked}\n    지식 베이스 문장: ${maskSecrets(item.rule).masked}\n    근거(${item.basis}): ${maskSecrets(item.evidence ?? '').masked}\n    ${written[index]}`)
   if (results.length) console.log(results.join('\n'))
   // Jev 나란히 판정의 실제 결과 — 점수가 낮은데 이슈가 나온 작업이 거름망이 놓쳤을 것(node scripts/lib/jev.mjs --report)
   if (jevScore !== undefined) logJev({ purpose: 'learn-review-outcome', plan: planFile, jev: jevScore, items: items.length, written: written.filter((line) => !line.startsWith('건너뜀')).length, dryRun })

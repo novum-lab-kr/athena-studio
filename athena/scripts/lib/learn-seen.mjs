@@ -24,7 +24,7 @@ export const SEEN_MAX = 80   // 오래된 것부터 잊는다 — 가볍게 남�
 const seenFile = (root) => join(root, '.sync', 'learn-seen.json')
 
 /**
- * 보관소 id — 같은 문장이라도 target(공책·절)이 다르면 다른 후보다.
+ * 보관소 id — 같은 문장이라도 target(지식 베이스·절)이 다르면 다른 후보다.
  * @param {string} target
  * @param {string} rule
  */
@@ -58,7 +58,7 @@ export const writeSeen = (root, list) => {
  *   repeat-open  이미 열린 learn 이슈에 "반복 +1" 만 덧붙인다(file)
  *   repeat-seen  한 번 본 후보와 같은 함정 — 이슈를 열고 보관소에서 뺀다(entry)
  *   hold         basis: code 한 번짜리 — 이슈를 열지 않고 보관소에 남긴다
- * repeatOf 가 가리킨 것은 target 이 같을 때만 같은 함정으로 본다(레포·공책이 다르면 문장이 같아도 다른 후보).
+ * repeatOf 가 가리킨 것은 target 이 같을 때만 같은 함정으로 본다(레포·지식 베이스가 다르면 문장이 같아도 다른 후보).
  * 보관소 조회가 basis: run 검사보다 앞이다 — run 후보가 한 번 본 후보를 가리켜도 처음 본 곳을 남기고 보관소에서 뺀다.
  * @param {{ item: { kind?: string, basis?: string, repeatOf?: string }, target: string, seen: SeenEntry[], openIssues: OpenIssue[] }} input
  * @returns {Gate}

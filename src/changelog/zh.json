@@ -140,7 +140,7 @@
   "Fix option prompts in an unviewed Athena pane not reaching Work": "修复未查看的 Athena 窗格中的选项提问未进入 Work 的问题",
   "Per-repo PR, auto review and merge settings — direct merge when auto PR is off": "按仓库设置 PR、自动审查和合并 — 关闭自动 PR 时直接合并",
   "Athena notified when a delegated agent finishes a turn": "委派代理完成一轮时自动通知 Athena",
-  "Board Learn tab groups candidates by notebook — bulk approve, edit, delete": "看板学习页按笔记本分组候选 — 批量批准、编辑、删除",
+  "Board Learn tab groups candidates by notebook — bulk approve, edit, delete": "看板学习页按知识库分组候选 — 批量批准、编辑、删除",
   "Layered QA cases from each repo's flow documents": "基于仓库流程文档的分层 QA 用例",
   "Heavy commands run two at a time when memory and CPU allow": "内存和 CPU 允许时重型命令可同时运行两个",
   "New worktrees install dependencies and set up the dev app": "新工作树自动安装依赖并准备开发版",

@@ -11,7 +11,7 @@
  *   node scripts/lib/jev.mjs --report      # 쓰임새별 호출 수·실패·입력 토큰·추정 비용, 배우기 검토 나란히 판정 표
  *
  * 쓰는 곳 (도입 2026-10-15 — 틀려도 되돌릴 수 있고 눈에 띄는 곳만 Jev 단독)
- *   learn-dedupe     학습 후보가 공책 기존 줄과 같은지(scripts/board/learn.mjs) — 아주 높으면 휴지통, 중간이면 [학습] 탭 힌트
+ *   learn-dedupe     학습 후보가 지식 베이스 기존 줄과 같은지(scripts/board/learn.mjs) — 아주 높으면 휴지통, 중간이면 [학습] 탭 힌트
  *   learn-review     배우기 검토 나란히 판정(scripts/learn-review.mjs) — 건너뛰지 않고 기록만, 놓치는 비율을 잰 뒤 바꾼다
  *
  * 키 — 사람마다 본인 키(나눠 쓰지 않는다 — 사용량은 키 주인에게, SaaS 에서도 고객이 자기 키를 넣는 방식). 값은 어디에도 출력하지 않는다

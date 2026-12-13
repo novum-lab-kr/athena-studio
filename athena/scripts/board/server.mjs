@@ -21,7 +21,7 @@
  *   - POST /api/archive 끝난 카드를 archive/<이름>/ 한 폴더로 보관 — issue.md · plan.md(· plan.html) · meta.json(archive.mjs), 이슈 워크트리 정리. 보드에서 사라지고 히스토리 탭에 뜬다
  *   - GET  /api/history      보관된 일 목록 · /api/history/item?dir= 한 건의 이슈·계획서 원문
  *   - GET  /api/memory       아테나 메모리(~/.claude/projects/<원본 레포>/memory · autoMemoryDirectory) 목록·본문 — 읽기 전용
- *   - GET  /api/learn        [학습] 탭 — 학습 후보·학습한 내용·넣기/버리기 수 · POST /api/learn-{apply,batch,discard,edit,candidate-edit,remove,tidy}(learn.mjs — tidy 는 공책 정리 후보의 줄 하나 지우기·그대로 두기)
+ *   - GET  /api/learn        [학습] 탭 — 학습 후보·학습한 내용·넣기/버리기 수 · POST /api/learn-{apply,batch,discard,edit,candidate-edit,remove,tidy}(learn.mjs — tidy 는 지식 베이스 정리 후보의 줄 하나 지우기·그대로 두기)
  *   - POST /api/hermes-new 이슈 [작업 시작] → 아테나: 새 아테나 pane(이름은 '<레포> · <이슈 제목>')을 열어 그 안에서 처리한다 — 떠 있는 아테나 대화에 섞지 않는다
  *   - GET  /api/github-issues GitHub 이슈 감시(github-issues.mjs · 팩 레포 "githubIssues": true)가 5분마다 가져와 새 아테나 pane 에 맡긴 것(최근 24시간) — 스튜디오 모니터가 읽는다
  *   - POST /api/action 이미 떠 있는 아테나·에이전트 pane 에 지시문을 입력한다(scripts/screen pane send-text + Enter)
@@ -371,7 +371,7 @@ const enqueueLearn = (planId, mark, infos = []) => {
 const mergedMark = (infos) => `merged-${infos.map((info) => info.number).sort().join('-')}`
 
 // ── Jev(scripts/lib/jev.mjs) — 키(TYPESAFE_API_KEY)가 없으면 아무것도 하지 않는다 ─────────────
-// 학습 후보가 공책 기존 줄과 같은지(scripts/board/learn.mjs checkLearnWithJev) — 1분에 한 번, 겹쳐 돌지 않게(한 번에 후보 몇 개까지는 learn.mjs JEV_PER_RUN)
+// 학습 후보가 지식 베이스 기존 줄과 같은지(scripts/board/learn.mjs checkLearnWithJev) — 1분에 한 번, 겹쳐 돌지 않게(한 번에 후보 몇 개까지는 learn.mjs JEV_PER_RUN)
 const LEARN_JEV_EVERY_MS = 60 * 1000
 let learnJevAt = 0
 let learnJevRunning = false

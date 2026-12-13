@@ -140,7 +140,7 @@
   "Fix option prompts in an unviewed Athena pane not reaching Work": "表示していないアテナペインの選択式質問が Work に届かない問題を修正",
   "Per-repo PR, auto review and merge settings — direct merge when auto PR is off": "リポジトリ別の PR・自動レビュー・マージ設定 — 自動 PR オフで直接マージ",
   "Athena notified when a delegated agent finishes a turn": "委任エージェントのターン終了時にアテナへ自動通知",
-  "Board Learn tab groups candidates by notebook — bulk approve, edit, delete": "ボードの学習タブで候補をノート別にグループ化 — 一括承認・編集・削除",
+  "Board Learn tab groups candidates by notebook — bulk approve, edit, delete": "ボードの学習タブで候補をナレッジベース別にグループ化 — 一括承認・編集・削除",
   "Layered QA cases from each repo's flow documents": "リポジトリのフロー文書に基づく階層型 QA ケース",
   "Heavy commands run two at a time when memory and CPU allow": "メモリ・CPU に余裕があるとき重いコマンドを 2 つ同時実行",
   "New worktrees install dependencies and set up the dev app": "新しいワークツリーで依存関係のインストールと開発アプリの準備を自動化",

@@ -29,7 +29,7 @@ tools: Read, Glob, Grep, Edit, Write, Bash, AskUserQuestion
 - "judgment.md 에 해당 줄이 없다"고 쓰기 전에 네 절을 다시 훑는다 — 확인하지 않은 없음은 쓰지 않는다
 
 ## 지식
-`docs/knowledge/servers/{{name}}/` — `rules.md`(이 서버에서 지킬 것) · `structure.md`(서비스 · 포트 · 프록시 · 배포 경로 · 로그 · 크론 · 팩 레포 연결) · `gotchas.md`(공책) · `judgment.md`(판단 재료 — 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚).
+`docs/knowledge/servers/{{name}}/` — `rules.md`(이 서버에서 지킬 것) · `structure.md`(서비스 · 포트 · 프록시 · 배포 경로 · 로그 · 크론 · 팩 레포 연결) · `gotchas.md`(지식 베이스) · `judgment.md`(판단 재료 — 결정 기록 · 위험 지도 · 중요한 것 · 알려진 빚).
 비어 있으면(등록 직후) **분석부터** — `docs/setup.md` "서버 하나 더하기" 의 분석 단계를 읽기 명령만으로 돈다.
 
 ## 기록
