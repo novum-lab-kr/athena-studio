@@ -752,6 +752,8 @@
   "settings.title": "설정",
   "settings.autoPr": "자동 PR",
   "settings.autoReview": "자동 리뷰",
+  "settings.summaryPr": "PR",
+  "settings.summaryReview": "리뷰",
   "settings.merge": "머지",
   "settings.mergeAuto": "자동",
   "settings.mergeConfirm": "확인 후",

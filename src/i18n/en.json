@@ -752,6 +752,8 @@
   "settings.title": "Settings",
   "settings.autoPr": "Auto PR",
   "settings.autoReview": "Auto review",
+  "settings.summaryPr": "PR",
+  "settings.summaryReview": "Review",
   "settings.merge": "Merge",
   "settings.mergeAuto": "Auto",
   "settings.mergeConfirm": "Confirm",

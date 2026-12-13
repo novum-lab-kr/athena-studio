@@ -1,5 +1,6 @@
 {
   "Add collapsible repo rows in Settings — folded by default with a short summary": "設定のレポ欄の折りたたみを追加 — 既定で折りたたみ · 現在の値を一行で表示",
+  "Shorten the collapsed repo row summary in Settings \u2014 drop the repeated \"Auto\"": "設定の折りたたんだレポ行の要約を改善 — 繰り返す「自動」を削除",
   "Add item workspaces for role agents — roles for the same item share one workspace": "ロールエージェントをアイテム名のワークスペースで開く機能を追加 — 同じアイテムのロールは1つのワークスペースに",
   "Add one decision console for role agent questions — all answers return to the pane at once": "ロールエージェントの質問を決定コンソール1枚にまとめる機能を追加 — 回答はその pane にまとめて届く",
   "Fix role agents leaving answered questions unreceived — automatic receipt when the answer arrives": "ロールエージェントが回答を受信済みにできない問題を修正 — 回答到着で自動受信",
