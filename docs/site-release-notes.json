@@ -1,4 +1,13 @@
 {
+  "0.92": [
+    {
+      "tag": "new",
+      "en": "Add collapsible repo rows in Settings — folded by default with a short summary",
+      "ko": "설정 창 레포 칸 접기 추가 — 기본 접힘 · 접힌 줄에 지금 값 요약",
+      "ja": "設定のレポ欄の折りたたみを追加 — 既定で折りたたみ · 現在の値を一行で表示",
+      "zh": "新增设置中仓库栏折叠 — 默认折叠 · 折叠行显示当前设置摘要"
+    }
+  ],
   "0.91": [
     {
       "tag": "new",

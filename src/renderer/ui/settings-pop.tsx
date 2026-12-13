@@ -104,14 +104,61 @@ const MERGE_MODES: { mode: MergeMode; label: string }[] = [
 // 레포 묶음 — 자동 PR · 자동 리뷰 · 머지 3가지.
 // 흐름은 셋: 자동 PR(pr) · PR 끔(direct — PR · 리뷰 없이 prBase 에 바로 머지, 머지 설정은 그대로) · 자동 흐름 없음(none — autoMerge 키 없음).
 // PR 이 아니면 리뷰는 꺼진 채 고를 수 없다(저장된 값은 두고 표시만 끔). 자동 흐름 없음이면 머지도 고를 수 없다(직접)
+// 레포 칸은 기본 접힘 — 이름 줄을 누르면 펴고 접는다. 펼친 레포 이름은 localStorage 에 두어 창을 다시 열어도 그대로
+const OPEN_REPOS_KEY = 'studio.settingsOpenRepos'
+
+function readOpenRepos(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(OPEN_REPOS_KEY) || '[]')
+    return Array.isArray(saved) ? saved.filter((name): name is string => typeof name === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function rememberOpen(name: string, open: boolean): void {
+  const others = readOpenRepos().filter((saved) => saved !== name)
+  localStorage.setItem(OPEN_REPOS_KEY, JSON.stringify(open ? [...others, name] : others))
+}
+
+// 접힌 줄 요약 — 켜진 것만(자동 PR · 자동 리뷰) + 머지 모드
+function repoSummary(say: Say, flow: 'pr' | 'direct' | 'none', review: boolean, merge: MergeMode): string {
+  const parts: string[] = []
+  if (flow === 'pr') parts.push(say('settings.autoPr'))
+  if (review) parts.push(say('settings.autoReview'))
+  const mergeLabel = MERGE_MODES.find((item) => item.mode === merge)?.label || 'settings.mergeManual'
+  parts.push(`${say('settings.merge')} ${say(mergeLabel)}`)
+  return parts.join(' · ')
+}
+
 function RepoSection({ repo, say, save }: { repo: MergeRepo; say: Say; save: SaveMerge }) {
+  const [open, setOpen] = useState(() => readOpenRepos().includes(repo.name))
   const flow: 'pr' | 'direct' | 'none' = !repo.autoMerge ? 'none' : repo.autoPr ? 'pr' : 'direct'
   const locked = flow === 'none'
   const review = flow === 'pr' && repo.review
   const merge: MergeMode = locked ? 'manual' : repo.mergeMode
+  const toggle = () => {
+    rememberOpen(repo.name, !open)
+    setOpen(!open)
+  }
   return (
     <section className="settings-repo">
-      <h4 className="settings-repo-name">{repo.name}</h4>
+      <button className="settings-repo-head" type="button" data-key={`${repo.name}:open`} aria-expanded={open} onClick={toggle}>
+        <svg className="settings-repo-chevron" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M3.5 2l3 3-3 3" />
+        </svg>
+        <span className="settings-repo-name">{repo.name}</span>
+        {!open && <span className="settings-repo-summary">{repoSummary(say, flow, review, merge)}</span>}
+      </button>
+      {open && <RepoBody repo={repo} say={say} save={save} flow={flow} review={review} merge={merge} />}
+    </section>
+  )
+}
+
+function RepoBody({ repo, say, save, flow, review, merge }: { repo: MergeRepo; say: Say; save: SaveMerge; flow: 'pr' | 'direct' | 'none'; review: boolean; merge: MergeMode }) {
+  const locked = flow === 'none'
+  return (
+    <>
       <Switch id={`${repo.name}:auto`} kind="sub" label={say('settings.autoPr')} checked={flow === 'pr'} onClick={() => save(repo, { auto: flow === 'pr' ? 'direct' : 'on' }, `${repo.name}:auto`)} />
       <Switch id={`${repo.name}:review`} kind="sub" label={say('settings.autoReview')} checked={review} disabled={flow !== 'pr'} onClick={() => save(repo, { review: !repo.review }, `${repo.name}:review`)} />
       <div className="settings-merge sub" role="radiogroup" aria-label={say('settings.merge')}>
@@ -127,7 +174,7 @@ function RepoSection({ repo, say, save }: { repo: MergeRepo; say: Say; save: Sav
       {flow === 'none' && <p className="settings-note settings-flow-note">{say('settings.flowNone')}</p>}
       {flow === 'direct' && <p className="settings-note settings-flow-note">{say(PR_OFF_NOTES[repo.mergeMode], { base: repo.prBase || '-' })}</p>}
       {flow !== 'none' && !review && repo.mergeMode === 'auto' && <p className="settings-note settings-merge-warning">{say('settings.noReviewWarning')}</p>}
-    </section>
+    </>
   )
 }
 
