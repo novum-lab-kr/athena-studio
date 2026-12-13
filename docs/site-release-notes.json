@@ -1,4 +1,13 @@
 {
+  "0.91": [
+    {
+      "tag": "new",
+      "en": "Add writing rules for agents — they follow a log of your copy edits",
+      "ko": "에이전트 글쓰기 규칙 추가 — 문구 지적 장부를 따름",
+      "ja": "エージェントの文章ルールを追加 — 文言の指摘ログに沿う",
+      "zh": "新增代理写作规则 — 遵循文案修改记录"
+    }
+  ],
   "0.90": [
     {
       "tag": "new",

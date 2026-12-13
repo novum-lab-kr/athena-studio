@@ -500,6 +500,9 @@ export const ROLE_LINE_UPDATES = [
     ITEMS_README_ROLES_LINE],
   ['처음 쓰는 역할이 아이템 이름(영문 소문자 · `-`)을 물어 `docs/templates/pack/item-context.md` 를 복사해 만든다. 팩과 함께 내보내진다.',
     '처음 쓰는 역할이 아이템 이름(영문 소문자 · `-`)을 물어 `docs/templates/pack/item-context.md` 를 복사해 만든다. 팩과 함께 내보내진다.\n역할끼리 넘기는 글은 `<아이템>/send/<받는 역할>.md` 에 쓰면 훅이 넘기고 `<아이템>/send/sent/` 에 남긴다.'],
+  // 글쓰기 규칙 · 문구 취향 장부(2026-12-13 사용자 결정 — docs/knowledge/common/writing.md)
+  ['결론(입장 · 확신) / 근거(강도 · 출처) / 맥락 문서에 바꾼 줄 / 다음 한 걸음(현실 행동 하나) / 평가 못 한 것.',
+    '결론(입장 · 확신) / 근거(강도 · 출처) / 맥락 문서에 바꾼 줄 / 다음 한 걸음(현실 행동 하나) / 평가 못 한 것.\n글(보고 · 초안 · 문구 · 메시지)은 `docs/knowledge/common/writing.md` 대로 — 쓰기 전에 사실을 모으고 문구 취향 장부 `docs/knowledge/items/writing-taste.md` 를 읽는다 · 다 쓴 뒤 따로 한 번 읽어 고친다. 사용자가 글을 고치면 장부 맨 위에 한 줄(쓰기 전에 보여 주고 확인).'],
 ]
 // 새 줄이 옛 줄을 그대로 품은 여러 줄짜리(옛 줄 + 덧붙인 절)는 덧붙인 둘째 줄이 이미 있으면 다시 넣지 않는다 — 두 번 돌려도 겹치지 않게
 /** @param {string} text */

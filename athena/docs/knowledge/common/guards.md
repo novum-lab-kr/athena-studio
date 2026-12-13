@@ -19,6 +19,7 @@
 | 추측 금지 · 돌려 보면 아는 것은 묻지 않기 | 물을 때의 길만 — `ask-to-request.py`(고르기 질문 → 요청 · 위임 에이전트는 늘 · 아테나는 pane 을 안 볼 때) | 추측 · 물을지 말지 판단 |
 | 작은 변경 · 범위 밖 정리 금지 | 없음 | 글만 |
 | 생성물 직접 편집 금지 | 없음 | 글만 |
+| 글은 `writing.md` 대로 · 문구 취향 장부 먼저(6절) | 없음 — 표현 자동 검사는 아직 없다(2026-12-13) | 글만 |
 | 무거운 명령은 `heavy.sh` 로 | 검증 스크립트 · `commit.sh` 는 스스로 줄을 선다(`heavy.sh` 잠금) | 에이전트가 직접 치는 install · build · test |
 | 멈춘 명령은 pid 로만 끄기 | `process-guard.py` — pkill · killall · 0 · 음수 대상 kill · 이름으로 찾은 pid kill | 스크립트 안 · timeout/find -exec 로 감싼 kill |
 | 커밋은 `commit.sh` 로만 | `commit-guard.py`(위임 에이전트만) — git commit · `add -A` · merge · revert · stash · `reset --hard` · rebase … | 아테나 세션 · "사용자가 요청할 때만" |
