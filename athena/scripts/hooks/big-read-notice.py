@@ -22,7 +22,7 @@ DOC_SUFFIX = {'.md', '.markdown'}
 
 
 def whole_read_rule(path: pathlib.Path) -> bool:
-    """AGENTS.md 2.2 가 전체를 읽으라고 한 공책 — gotchas.md · gotchas/<폴더>.md"""
+    """AGENTS.md 2.2 가 전체를 읽으라고 한 지식 베이스 — gotchas.md · gotchas/<폴더>.md"""
     return path.name == 'gotchas.md' or (path.parent.name == 'gotchas' and path.suffix == '.md')
 
 

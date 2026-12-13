@@ -138,11 +138,11 @@ const file = writeIssue(item, 'plans/task/t.md', false).match(/issues\/(\S+\.md)
 const text = readFileSync(`issues/${file}`, 'utf8')
 assert.match(text, /^target: guard:athena#직접 커밋$/m)
 assert.match(text, /^## 정비할 곳\n.*commit-guard/m)
-assert.ok(!/^scope:|^strengthen:|## 공책에 넣을 문장/m.test(text))
+assert.ok(!/^scope:|^strengthen:|## (지식 베이스|공책)에 넣을 문장/m.test(text))
 const card = listLearn().candidates.find((candidate) => candidate.id === `issues/${file}`)
 assert.equal(card.guard, true)
 assert.equal(card.rule, item.rule)
 assert.match(applyLearn(`issues/${file}`).error, /정비 후보/)
-console.log('  ✔ 정비 후보(guard) — 이슈 쓰기 · [학습] 탭 읽기 · 공책에 넣기 거부')
+console.log('  ✔ 정비 후보(guard) — 이슈 쓰기 · [학습] 탭 읽기 · 지식 베이스에 넣기 거부')
 JS
 echo '✅ 통과'

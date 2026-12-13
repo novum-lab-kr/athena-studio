@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 판단 재료(judgment.md) — 뼈대 만들기 · 이미 쓰던 팩 채우기(judgment backfill) · 결정 기록 초안 도구 · 끝난 정식 계획서의 결정 후보 · [넣기] 자리 · 공책 점검의 낡은 줄.
+# 판단 재료(judgment.md) — 뼈대 만들기 · 이미 쓰던 팩 채우기(judgment backfill) · 결정 기록 초안 도구 · 끝난 정식 계획서의 결정 후보 · [넣기] 자리 · 지식 베이스 점검의 낡은 줄.
 # 임시 본체(scripts 사본 · 가짜 계획서 · 가짜 레포)에서만 돈다 — 진짜 본체 · GitHub 를 건드리지 않는다. 몇 초.
 . "$(dirname "$0")/_lib.sh"
 set -euo pipefail
@@ -116,7 +116,7 @@ check('decidedDecisions — id · 제목이 빈 결정은 md 표의 아무 줄 �
   assert.equal(special?.reason, '맞는 이유')
 })
 
-// 결정 후보 — 공책(judgment.md)이 있어야 올린다
+// 결정 후보 — 지식 베이스(judgment.md)가 있어야 올린다
 const { proposeJudgment } = await import(join(process.cwd(), 'scripts/learn-review.mjs'))
 const cachePlan = 'plans/feature/20261201-svc-cache.md'
 check('proposeJudgment — judgment.md 가 없으면 건너뜀', () => {
@@ -168,7 +168,7 @@ check('[넣기] — judgment.md 의 "결정 기록" 절 끝(다음 절 앞)에 �
 JS
 echo "  ✔ 판단 재료 — 뼈대 · 초안 도구 · 결정 후보 · [넣기]"
 
-# 공책 점검 — judgment.md 의 사라진 경로도 낡은 줄로(길이 · 화면 몰림은 gotchas.md 만)
+# 지식 베이스 점검 — judgment.md 의 사라진 경로도 낡은 줄로(길이 · 화면 몰림은 gotchas.md 만)
 mkdir -p repos/svc/src
 git -C repos/svc init -q
 printf 'x\n' > repos/svc/src/alive.ts

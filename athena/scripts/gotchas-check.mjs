@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * 공책(gotchas) 점검 — 낡은 줄과 길이·화면 몰림을 재서 "정리 후보"로 올린다. 공책 줄은 지우지 않는다.
+ * 지식 베이스(gotchas) 점검 — 낡은 줄과 길이·화면 몰림을 재서 "정리 후보"로 올린다. 지식 베이스 줄은 지우지 않는다.
  * 기준 정본: docs/knowledge/common/learning.md 7절
  *
  *   node scripts/gotchas-check.mjs            # 미리보기 — 표만 출력, 아무것도 쓰지 않는다
- *   node scripts/gotchas-check.mjs --write    # 공책마다 정리 후보 이슈(issues/<날짜>-<영역>-learn-gotchas-tidy.md)를 만들거나 갱신
+ *   node scripts/gotchas-check.mjs --write    # 지식 베이스마다 정리 후보 이슈(issues/<날짜>-<영역>-learn-gotchas-tidy.md)를 만들거나 갱신
  *   옵션 --area <일부> : 그 영역만(예 <레포 일부>, <레포>/<앱>)
  *
  * 무엇을 보나
@@ -14,11 +14,11 @@
  *     판단하지 않는 것: 경로가 없는 줄 · 경로 바로 뒤에 "없음·삭제·존재하지·만들지 않" 처럼 원래 없다는 말이 붙은 경로 ·
  *     문서와 코드가 어긋난다고 적은 줄(낡·불일치·↔·"라고 하지만" — 그 아래 들여쓴 줄까지) ·
  *     아테나 쪽 파일(athena.config.json · rules.md · scripts/… · issues/… 처럼 아테나에 있는 것) · 별칭(@x/…, @/ 는 떼고 찾는다)
- *     fetch 는 하지 않는다 — /sync 가 막 받아온 origin/<branch> 를 본다(없으면 그 공책은 건너뛴다)
+ *     fetch 는 하지 않는다 — /sync 가 막 받아온 origin/<branch> 를 본다(없으면 그 지식 베이스는 건너뛴다)
  *     판단 재료(<영역>/judgment.md — 위험 지도 · 알려진 빚이 코드 경로를 적는다)도 같은 방법으로 낡은 줄만 본다(길이 · 화면 몰림은 세지 않는다).
- *   - 길이: 공통 공책(gotchas.md)이 2만 자를 넘으면 "나눌까요?" (화면 파일 gotchas/<폴더>.md 는 그 화면 작업 때만 읽으므로 세지 않는다)
- *   - 화면 몰림: 공통 공책에서 같은 화면(코드 폴더 — 줄 앞 [화면 <폴더>] 표시나 줄의 경로 app/<x>/… 로 판단) 줄이 5개 이상이면 그 화면만 떼자고
- * 이슈에는 공책 줄·경로·숫자만 적는다(코드 내용은 옮기지 않는다).
+ *   - 길이: 공통 지식 베이스(gotchas.md)가 2만 자를 넘으면 "나눌까요?" (화면 파일 gotchas/<폴더>.md 는 그 화면 작업 때만 읽으므로 세지 않는다)
+ *   - 화면 몰림: 공통 지식 베이스에서 같은 화면(코드 폴더 — 줄 앞 [화면 <폴더>] 표시나 줄의 경로 app/<x>/… 로 판단) 줄이 5개 이상이면 그 화면만 떼자고
+ * 이슈에는 지식 베이스 줄·경로·숫자만 적는다(코드 내용은 옮기지 않는다).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -62,7 +62,7 @@ const filesAt = ({ dir, ref }) => {
   return treeCache.get(key)
 }
 
-// ── 공책 목록 — <영역>/gotchas.md (+ 나뉜 화면 파일 <영역>/gotchas/*.md · 판단 재료 <영역>/judgment.md) ──────
+// ── 지식 베이스 목록 — <영역>/gotchas.md (+ 나뉜 화면 파일 <영역>/gotchas/*.md · 판단 재료 <영역>/judgment.md) ──────
 const notebooks = []
 const walk = (dir, area = '') => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -87,11 +87,11 @@ const FILE_RE = /^[\w@.\-[\]()]+(?:\/[\w@.\-[\]()]+)*\.(?:tsx?|jsx?|mjs|cjs|json
 const ABSENT_AFTER = /^[^`.,;:!?()·—]{0,15}?(없음|없다|없는|존재하지|삭제|사라|잔재|만들지 않)/
 // 문서와 코드가 어긋난다고 적은 줄(그 아래 들여쓴 줄 포함)은 없는 경로를 일부러 적는다 — 판단하지 않는다
 const MISMATCH = /낡|불일치|라고 하지만|라고 적혀|가리키는|↔/
-// 아테나 쪽 파일 — 공책이 아테나 문서·스크립트를 가리키는 경우(레포 파일이 아니다)
+// 아테나 쪽 파일 — 지식 베이스가 아테나 문서·스크립트를 가리키는 경우(레포 파일이 아니다)
 const isHermesFile = (path, area) => /^(issues|plans|archive)\//.test(path)
   || [path, `docs/knowledge/${area}/${path}`, `docs/knowledge/${area.split('/')[0]}/${path}`, `docs/knowledge/${path}`].some((candidate) => existsSync(join(ROOT, candidate)))
 const isRow = (row) => /^\s*[-*]\s+/.test(row)
-// [학습] 탭에서 [그대로 두기] 한 줄(R1) — 같은 공책·같은 줄·사라진 경로가 그대로면 다시 올리지 않는다
+// [학습] 탭에서 [그대로 두기] 한 줄(R1) — 같은 지식 베이스·같은 줄·사라진 경로가 그대로면 다시 올리지 않는다
 const KEEP_FILE = join(ROOT, '.sync/gotchas-keep.json')
 const kept = (() => { try { return JSON.parse(readFileSync(KEEP_FILE, 'utf8')) } catch { return [] } })()
 const isKept = (file, line, missing) => kept.some((entry) => entry.file === file && entry.line === line && missing.every((path) => entry.missing?.includes(path)))
@@ -192,8 +192,8 @@ const results = notebooks.filter((notebook) => !areaFilter || notebook.area.incl
 // ── 출력 ────────────────────────────────────────────────────────────────
 const bare = (row) => row.replace(/^\s*[-*]\s+/, '').replace(/\s*<!-- learn:[^>]+ -->\s*$/, '').trim()
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
-console.log(`공책 점검 — 기준: 공통 공책 ${MAX_CHARS.toLocaleString()}자 · 같은 화면 ${SCREEN_LINES}줄 · 낡은 줄 = 가리키는 파일이 운영 브랜치에 없음\n`)
-console.log('| 공책 | 글자 | 화면 최다 | 낡은 줄 | 나누기 | 확인한 ref |')
+console.log(`지식 베이스 점검 — 기준: 공통 지식 베이스 ${MAX_CHARS.toLocaleString()}자 · 같은 화면 ${SCREEN_LINES}줄 · 낡은 줄 = 가리키는 파일이 운영 브랜치에 없음\n`)
+console.log('| 지식 베이스 | 글자 | 화면 최다 | 낡은 줄 | 나누기 | 확인한 ref |')
 console.log('|---|---:|---|---:|---|---|')
 for (const result of results) {
   const top = result.screenCounts[0] ? `${result.screenCounts[0][0]} ${result.screenCounts[0][1]}줄` : '—'
@@ -211,7 +211,7 @@ const issueSlug = (area) => area.replace(/\//g, '-')
 const openTidy = (area) => (existsSync(join(ROOT, 'issues')) ? readdirSync(join(ROOT, 'issues')) : [])
   .filter((file) => file.endsWith(`-${issueSlug(area)}-learn-gotchas-tidy.md`))
   .find((file) => !/^status:\s*(done|wontfix)/m.test(readFileSync(join(ROOT, 'issues', file), 'utf8')))
-// 공통 공책이 아닌 줄의 자리 — 화면 파일 또는 판단 재료
+// 공통 지식 베이스가 아닌 줄의 자리 — 화면 파일 또는 판단 재료
 const fileNote = (file, target) => {
   if (file === target) return ''
   return file.endsWith('/judgment.md') ? ` · 판단 재료 \`${file}\`` : ` · 화면 파일 \`${file}\``
@@ -220,14 +220,14 @@ const issueText = (result) => {
   const target = relative(ROOT, result.main)
   const counts = [result.stale.length ? `낡은 줄 ${result.stale.length}` : '', result.split.length ? `나누기 ${result.split.length}` : ''].filter(Boolean).join(' · ')
   const explain = [
-    result.stale.length ? `운영 브랜치(${result.ref})를 보니 이 공책의 줄 ${result.stale.length}개가 가리키는 파일이 더 이상 없다. 코드가 옮겨졌거나 지워졌으면 그 줄은 이제 틀린 안내일 수 있다 — 줄마다 [지우기] 또는 [그대로 두기].` : '',
+    result.stale.length ? `운영 브랜치(${result.ref})를 보니 이 지식 베이스의 줄 ${result.stale.length}개가 가리키는 파일이 더 이상 없다. 코드가 옮겨졌거나 지워졌으면 그 줄은 이제 틀린 안내일 수 있다 — 줄마다 [지우기] 또는 [그대로 두기].` : '',
     ...result.split.map((entry) => (entry.reason === 'chars'
-      ? `공통 공책이 ${entry.chars.toLocaleString()}자로 기준(${MAX_CHARS.toLocaleString()}자)을 넘었다. 한 화면에만 걸리는 줄을 화면 파일(gotchas/<폴더>.md)로 떼면 그 화면을 안 만지는 작업은 읽지 않아도 된다.`
-      : `화면 \`${entry.folder}\` 함정이 공통 공책에 ${entry.lines}줄 모였다. 그 줄만 \`${entry.to}\` 로 떼면 다른 화면 작업은 읽지 않아도 된다.`)),
+      ? `공통 지식 베이스가 ${entry.chars.toLocaleString()}자로 기준(${MAX_CHARS.toLocaleString()}자)을 넘었다. 한 화면에만 걸리는 줄을 화면 파일(gotchas/<폴더>.md)로 떼면 그 화면을 안 만지는 작업은 읽지 않아도 된다.`
+      : `화면 \`${entry.folder}\` 함정이 공통 지식 베이스에 ${entry.lines}줄 모였다. 그 줄만 \`${entry.to}\` 로 떼면 다른 화면 작업은 읽지 않아도 된다.`)),
   ].filter(Boolean).join('\n\n')
   const machine = { stale: result.stale.map(({ file, line, missing }) => ({ file, line, missing })), split: result.split, ref: result.ref, checked: today }
   return `---
-title: 🧹 공책 정리 후보 — ${result.area} (${counts})
+title: 🧹 지식 베이스 정리 후보 — ${result.area} (${counts})
 status: open
 repo: ${selfIssueRepo(config)}
 agent:
@@ -246,8 +246,8 @@ reason:
 ${explain}
 
 ## 왜 중요한가
-에이전트는 작업마다 공책을 읽는다. 틀린 줄은 잘못 이끌고, 공책이 길어지면 정말 중요한 함정이 묻힌다.
-${result.stale.length ? `\n## 낡았을 수 있는 줄\n${result.stale.map((entry) => `- ${bare(entry.line)}\n  - 사라진 경로: ${entry.missing.map((file) => `\`${file}\``).join(', ')}${fileNote(entry.file, target)}`).join('\n')}\n` : ''}${result.split.length ? `\n## 나눌까요\n${result.split.map((entry) => (entry.reason === 'chars' ? `- 공통 공책 ${entry.chars.toLocaleString()}자 — 화면별로 떼기` : `- 화면 \`${entry.folder}\` ${entry.lines}줄 → \`${entry.to}\``)).join('\n')}\n- [아테나에게 맡기기]를 누르면 아테나가 줄 내용은 그대로 두고 옮기기만 한다(learning.md 7절)\n` : ''}
+에이전트는 작업마다 지식 베이스를 읽는다. 틀린 줄은 잘못 이끌고, 지식 베이스가 길어지면 정말 중요한 함정이 묻힌다.
+${result.stale.length ? `\n## 낡았을 수 있는 줄\n${result.stale.map((entry) => `- ${bare(entry.line)}\n  - 사라진 경로: ${entry.missing.map((file) => `\`${file}\``).join(', ')}${fileNote(entry.file, target)}`).join('\n')}\n` : ''}${result.split.length ? `\n## 나눌까요\n${result.split.map((entry) => (entry.reason === 'chars' ? `- 공통 지식 베이스 ${entry.chars.toLocaleString()}자 — 화면별로 떼기` : `- 화면 \`${entry.folder}\` ${entry.lines}줄 → \`${entry.to}\``)).join('\n')}\n- [아테나에게 맡기기]를 누르면 아테나가 줄 내용은 그대로 두고 옮기기만 한다(learning.md 7절)\n` : ''}
 ## 어디서 배웠나
 - \`node scripts/gotchas-check.mjs\` (${today}) — ${result.ref} 파일 목록과 대조
 

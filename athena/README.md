@@ -26,7 +26,7 @@ Claude Code 위에 만든 **멀티 레포 팀 리드**(프론트엔드 · 백엔
    ▼
  [현황판 /board]  이슈 · 학습 · 아카이브 · 지표
    │
-   └─ [학습] 탭에서 [넣기] → 레포 공책(gotchas.md) → 다음 작업이 읽는다
+   └─ [학습] 탭에서 [넣기] → 레포 지식 베이스(gotchas.md) → 다음 작업이 읽는다
 ```
 
 ## 팀
@@ -79,13 +79,13 @@ Claude Code 위에 만든 **멀티 레포 팀 리드**(프론트엔드 · 백엔
                                          현황판 [학습] 탭 — 사람이 [넣기]
                                                   │
                                                   ▼
-                   레포 공책 gotchas.md (팩 레포 — git 으로 팀 공유)
+                   레포 지식 베이스 gotchas.md (팩 레포 — git 으로 팀 공유)
                                                   │
                                                   ▼
                                        다음 작업이 시작 전에 읽는다
 ```
 
-다시 마주치고 · 모르면 실제로 잘못되고 · 코드만 봐서는 모르는 **코드 함정**만, 근거가 코드·실행 결과일 때만. 취향은 공용 공책에 넣지 않는다(Claude · Codex 개인 메모리 몫). 현황판 [학습] → [개인 메모리]에서 최신 날짜순으로 함께 읽고, 출처 로고·전체/Claude/Codex 필터로 구분한다. 배우기 검토는 Claude 를 먼저 쓰고 없으면 Codex 를 쓴다. PR 자동 리뷰는 리뷰어 하나(Codex · 못 쓰면 Claude)가 본다(`docs/pr-auto.md`). 기준 정본 `docs/knowledge/common/learning.md` · 채점 `node scripts/learn-eval.mjs`
+다시 마주치고 · 모르면 실제로 잘못되고 · 코드만 봐서는 모르는 **코드 함정**만, 근거가 코드·실행 결과일 때만. 취향은 공용 지식 베이스에 넣지 않는다(Claude · Codex 개인 메모리 몫). 현황판 [학습] → [개인 메모리]에서 최신 날짜순으로 함께 읽고, 출처 로고·전체/Claude/Codex 필터로 구분한다. 배우기 검토는 Claude 를 먼저 쓰고 없으면 Codex 를 쓴다. PR 자동 리뷰는 리뷰어 하나(Codex · 못 쓰면 Claude)가 본다(`docs/pr-auto.md`). 기준 정본 `docs/knowledge/common/learning.md` · 채점 `node scripts/learn-eval.mjs`
 
 ## 구조
 
@@ -107,7 +107,7 @@ athena/                        ← 코어
 │   ├── team-lead.md           아테나 역할 · 흐름 · 스킬
 │   ├── knowledge/             지식 노트 — 에이전트가 일할 때 읽는다
 │   │   ├── common/            팀 공통 (coding · git · verify · reporting · learning)
-│   │   ├── athena/            아테나 자체 함정 공책
+│   │   ├── athena/            아테나 자체 함정 지식 베이스
 │   │   └── <레포>/ · company/ · learned/   레포 지식 · 회사 관례 · 학습 기록(팩)
 │   ├── diagrams/              서비스 그림 · 아테나 작업 흐름 목록 (앱 🗺 다이어그램 · /diagram)
 │   ├── templates/pack/        새 회사 뼈대 템플릿 — 에이전트 · rules · structure · gotchas · verify
@@ -144,7 +144,7 @@ athena/                        ← 코어
     ├── 학습
     │   ├── learn-review.mjs               배우기 검토자 — 머지된 내 PR 로 학습 후보(뒤에서 돈다)
     │   ├── learn-curator.mjs              30일 안 쓴 스킬 정리 후보 (/sync 끝)
-    │   ├── gotchas-check.mjs              낡은 공책 줄 · 나눌 때가 된 공책 정리 후보 (/sync 끝)
+    │   ├── gotchas-check.mjs              낡은 지식 베이스 줄 · 나눌 때가 된 지식 베이스 정리 후보 (/sync 끝)
     │   └── learn-eval.mjs                 학습 품질 채점 (정답지는 팩)
     ├── 지식 문서
     │   ├── sync-fingerprint.mjs           /sync — 운영 브랜치 지문 (기준은 .sync — 팩)

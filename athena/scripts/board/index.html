@@ -264,7 +264,7 @@
   .learned-pop .actions { display: flex; gap: 6px; align-items: center; }
   .md-sections ul { margin: 2px 0 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13px; line-height: 1.6; }
   .md-sections .text p { margin: 0 0 6px; }
-  /* 공책 정리 후보 제목 — 어느 레포 공책인지가 먼저 보이게 */
+  /* 지식 베이스 정리 후보 제목 — 어느 레포 지식 베이스인지가 먼저 보이게 */
   .tidy-title .tidy-prefix { color: var(--muted); font-weight: 500; }
   .tidy-title .tidy-repo { display: inline-block; margin: 0 4px; padding: 1px 8px; border-radius: 6px; font-weight: 700; font-size: 15px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
   .tidy-title .tidy-rest { color: var(--muted); font-weight: 500; font-size: 13px; }
@@ -987,7 +987,7 @@
     <span class="tip" role="tooltip"><span id="live-state"></span><span id="updated"></span><span id="sync"></span></span></h1>
   <nav class="tabs" role="tablist" aria-label="보기" data-i18n-aria="tabs.label">
     <button type="button" role="tab" id="tab-now" data-tab="now" aria-selected="true" title="해결할 이슈 — 골라서 작업 시작" data-i18n-title="tab.now.title" data-i18n="tab.now">이슈</button>
-    <button type="button" role="tab" id="tab-learn" data-tab="learn" aria-selected="false" title="아테나 학습(레포 함정 공책) · 개인 메모리(Claude · Codex)" data-i18n-title="tab.learn.title" data-i18n="tab.learn">학습</button>
+    <button type="button" role="tab" id="tab-learn" data-tab="learn" aria-selected="false" title="아테나 학습(레포 함정 지식 베이스) · 개인 메모리(Claude · Codex)" data-i18n-title="tab.learn.title" data-i18n="tab.learn">학습</button>
     <button type="button" role="tab" id="tab-history" data-tab="history" aria-selected="false" title="끝나서 보관한 일" data-i18n-title="tab.history.title" data-i18n="tab.history">아카이브</button>
     <button type="button" role="tab" id="tab-metrics" data-tab="metrics" aria-selected="false" title="완료 · 소요 · 질문 · 검증 · 리뷰 (state/events.jsonl)" data-i18n-title="tab.metrics.title" data-i18n="tab.metrics">지표</button>
   </nav>
@@ -1051,8 +1051,8 @@
       <button type="button" role="tab" data-learnview="claude" aria-selected="false" data-i18n="memory.title">개인 메모리</button>
     </div>
     <div id="learn-view-hermes">
-    <h2 data-i18n-html="learn.heading">아테나 학습 — 작업하며 알게 된 <b>레포 함정</b>을 서비스별 공책(gotchas)에 넣는다. 에이전트가 작업 전에 읽고, git 으로 팀과 공유된다 (기준: docs/knowledge/common/learning.md)</h2>
-    <h3 class="learn-h"><span data-i18n="learn.candidates">학습 후보</span> <span class="n" id="learn-candidate-count"></span> <span class="hint" data-i18n="learn.candidatesHint">넣을지 골라 주세요 — 넣은 것만 공책에 들어갑니다</span></h3>
+    <h2 data-i18n-html="learn.heading">아테나 학습 — 작업하며 알게 된 <b>레포 함정</b>을 서비스별 지식 베이스(gotchas)에 넣는다. 에이전트가 작업 전에 읽고, git 으로 팀과 공유된다 (기준: docs/knowledge/common/learning.md)</h2>
+    <h3 class="learn-h"><span data-i18n="learn.candidates">학습 후보</span> <span class="n" id="learn-candidate-count"></span> <span class="hint" data-i18n="learn.candidatesHint">넣을지 골라 주세요 — 넣은 것만 지식 베이스에 들어갑니다</span></h3>
     <div id="learn-jev" class="where" hidden></div>
     <div id="learn-batches" class="learn-list"></div>
     <div id="learn-candidates" class="learn-list"><div class="empty-history" data-i18n="common.loading">불러오는 중이에요…</div></div>
@@ -2132,8 +2132,8 @@
   const learnField = (key, label, value, editing, rows) => editing
     ? `<div class="${key === 'title' ? 'grow' : ''}"><div class="label">${label}</div>${rows ? `<textarea data-k="${key}" rows="${rows}">${esc(value)}</textarea>` : `<input data-k="${key}" value="${esc(value)}">`}</div>`
     : (value ? `<div class="${key === 'why' ? 'why' : ''}"><div class="label">${label}</div><div class="text">${esc(value)}</div></div>` : '');
-  // 공책 정리 후보(kind: tidy) — 낡은 줄마다 [지우기]·[그대로 두기], 나누기는 아테나에게
-  // '🧹 공책 정리 후보 — <레포> (낡은 줄 N)' → 레포 이름을 배지로 크게
+  // 지식 베이스 정리 후보(kind: tidy) — 낡은 줄마다 [지우기]·[그대로 두기], 나누기는 아테나에게
+  // '🧹 지식 베이스 정리 후보 — <레포> (낡은 줄 N)' → 레포 이름을 배지로 크게
   const tidyTitle = (title) => {
     const hit = /^(.*?) — (\S+)(.*)$/.exec(title || '');
     if (!hit) return esc(title || '');
@@ -2162,7 +2162,7 @@
     if (item.guard) return '🔧';
     return '📚';
   };
-  // 정비 후보(target: guard:<영역>#<이름>)는 공책 문장 대신 정비할 곳을 보인다 — learning.md 1-2
+  // 정비 후보(target: guard:<영역>#<이름>)는 지식 베이스 문장 대신 정비할 곳을 보인다 — learning.md 1-2
   const ruleView = (item) => item.guard
     ? `<div><div class="label">${t('learn.guardWhere')}</div><div class="rule">${esc(item.rule)}</div></div>`
     : `<div><div class="label">${t('learn.ruleLabel')}${item.strengthen ? t('learn.strengthen') : ''}</div><div class="rule">${esc(item.rule)}</div>${item.strengthen ? `<div class="where">${esc(t('learn.originalLine', { line: item.strengthen }))}</div>` : ''}${item.original ? `<div class="where">${esc(t('learn.beforeLine', { line: item.original }))}</div>` : ''}</div>`;
@@ -2238,8 +2238,8 @@
     await loadLearn();
     if (act === 'save') openLearned(id, false); else document.getElementById('detail').close();
   });
-  // 레포별 묶음 — 그 레포 공책에 넣을 후보를 모아 한 번에 넣는다(빼고 싶은 건 체크 해제). 같은 문장은 서버가 하나로 합쳐 보낸다
-  // 줄마다 내용 보기 · 수정 · 삭제 — 수정은 공책에 넣지 않고 묶음에 남는다. 다시 그릴 때 체크 해제 · 펼침을 잃지 않게 id 로 기억한다
+  // 레포별 묶음 — 그 레포 지식 베이스에 넣을 후보를 모아 한 번에 넣는다(빼고 싶은 건 체크 해제). 같은 문장은 서버가 하나로 합쳐 보낸다
+  // 줄마다 내용 보기 · 수정 · 삭제 — 수정은 지식 베이스에 넣지 않고 묶음에 남는다. 다시 그릴 때 체크 해제 · 펼침을 잃지 않게 id 로 기억한다
   const batchUnchecked = new Set();
   const batchOpen = new Set();
   const batchEditing = new Set();   // 수정 중인 줄 — 여러 줄을 동시에 열 수 있다
@@ -2342,7 +2342,7 @@
     const { candidates, learned, stats = {} } = learnData;
     renderBatches();
     document.getElementById('learn-candidate-count').textContent = candidates.length;
-    // Jev 가 공책 기존 줄과 같다고 보고 휴지통으로 옮긴 후보(scripts/board/learn.mjs checkLearnWithJev)
+    // Jev 가 지식 베이스 기존 줄과 같다고 보고 휴지통으로 옮긴 후보(scripts/board/learn.mjs checkLearnWithJev)
     const jevBox = document.getElementById('learn-jev');
     jevBox.hidden = !stats.jevDiscarded;
     jevBox.innerHTML = stats.jevDiscarded ? `${t('learn.jevDiscarded', { n: stats.jevDiscarded })}${(stats.jevRecent || []).slice(0, 5).map((entry) => `<br>· ${esc(entry.at)} ${esc(entry.title)} (${Math.round(entry.score * 100)}%) ← ${esc(entry.line)}`).join('')}` : '';
@@ -2404,11 +2404,11 @@
     if (act === 'discard' && !confirm(card.querySelector('[data-act="tidy-split"], [data-act="tidy-remove"]') ? t('learn.tidy.closeConfirm') : t('learn.discardConfirm'))) return;
     if (act === 'remove' && !confirm(t('learn.removeConfirm'))) return;
     const path = { apply: '/api/learn-apply', save: '/api/learn-edit', discard: '/api/learn-discard', remove: '/api/learn-remove', skill: '/api/hermes-new', guard: '/api/hermes-new', 'tidy-split': '/api/hermes-new' }[act];
-    // 아테나 pane 에 보낼 지시 — 스킬 만들기·정비·공책 나누기
+    // 아테나 pane 에 보낼 지시 — 스킬 만들기·정비·지식 베이스 나누기
     const hermesText = {
       skill: `학습 후보 ${id} 의 스킬 후보로 스킬을 만들어 주세요 — docs/extending.md "학습으로 스킬 만들기" 틀, 기존 스킬에 넣을 수 있으면 그쪽으로`,
       guard: `학습 후보 ${id} 의 "정비할 곳" 대로 같은 실수를 구조 · 훅 · 검증 스크립트 · 테스트로 막아 주세요 — docs/knowledge/common/learning.md 1-2 (새 검사는 그 실수를 되살렸을 때 실제로 실패하는지 확인 · 그 레포 작업이면 담당 에이전트에게 맡기기). 막고 나면 이 후보 이슈의 status 를 done 으로 바꿔 주세요`,
-      'tidy-split': `공책 정리 후보 ${id} 의 "나눌까요" 대로 공책을 나눠 주세요 — docs/knowledge/common/learning.md 7-2 (그 화면 줄만 gotchas/<폴더>.md 로 옮기기만 · 문장·학습 표시는 그대로 · gotchas.md 맨 위 화면 목차). 끝나면 node scripts/gotchas-check.mjs --write 로 후보를 닫아 주세요`,
+      'tidy-split': `지식 베이스 정리 후보 ${id} 의 "나눌까요" 대로 지식 베이스를 나눠 주세요 — docs/knowledge/common/learning.md 7-2 (그 화면 줄만 gotchas/<폴더>.md 로 옮기기만 · 문장·학습 표시는 그대로 · gotchas.md 맨 위 화면 목차). 끝나면 node scripts/gotchas-check.mjs --write 로 후보를 닫아 주세요`,
     }[act];
     const body = hermesText ? { id, text: hermesText } : { id, edits: card.querySelector('[data-k]') ? edits() : {} };
     button.disabled = true;
@@ -2425,7 +2425,7 @@
     await loadLearn();
   });
 
-  // 학습 탭 안 — 아테나 학습(공책) / 개인 메모리(Claude · Codex)
+  // 학습 탭 안 — 아테나 학습(지식 베이스) / 개인 메모리(Claude · Codex)
   let learnView = 'hermes';
   const showLearnView = (view) => {
     learnView = view;
