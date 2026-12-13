@@ -121,11 +121,11 @@ function rememberOpen(name: string, open: boolean): void {
   localStorage.setItem(OPEN_REPOS_KEY, JSON.stringify(open ? [...others, name] : others))
 }
 
-// 접힌 줄 요약 — 켜진 것만(자동 PR · 자동 리뷰) + 머지 모드
+// 접힌 줄 요약 — 켜진 것만(PR · 리뷰) + 머지 모드
 function repoSummary(say: Say, flow: 'pr' | 'direct' | 'none', review: boolean, merge: MergeMode): string {
   const parts: string[] = []
-  if (flow === 'pr') parts.push(say('settings.autoPr'))
-  if (review) parts.push(say('settings.autoReview'))
+  if (flow === 'pr') parts.push(say('settings.summaryPr'))
+  if (review) parts.push(say('settings.summaryReview'))
   const mergeLabel = MERGE_MODES.find((item) => item.mode === merge)?.label || 'settings.mergeManual'
   parts.push(`${say('settings.merge')} ${say(mergeLabel)}`)
   return parts.join(' · ')

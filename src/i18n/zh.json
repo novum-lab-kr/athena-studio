@@ -752,6 +752,8 @@
   "settings.title": "设置",
   "settings.autoPr": "自动 PR",
   "settings.autoReview": "自动审查",
+  "settings.summaryPr": "PR",
+  "settings.summaryReview": "审查",
   "settings.merge": "合并",
   "settings.mergeAuto": "自动",
   "settings.mergeConfirm": "确认后",

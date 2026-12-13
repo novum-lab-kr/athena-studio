@@ -752,6 +752,8 @@
   "settings.title": "設定",
   "settings.autoPr": "自動 PR",
   "settings.autoReview": "自動レビュー",
+  "settings.summaryPr": "PR",
+  "settings.summaryReview": "レビュー",
   "settings.merge": "マージ",
   "settings.mergeAuto": "自動",
   "settings.mergeConfirm": "確認後",
