@@ -13,8 +13,6 @@ const RETRY_MS = 1000
 const GAP = 10
 const EDGE = 8
 const BUBBLE_WIDTH = 300
-// 다른 탭으로 옮긴 pane 이 자리 잡을 때까지 다시 재는 때(데몬 상태가 와야 배치된다)
-const PANE_SETTLE_MS = [0, 80, 200, 400, 800]
 
 // 짚는 칸 — 지금 화면의 요소(index.html). 왼쪽 → 가운데 → 오른쪽 → 위 순. 문구 키는 tutorial.<id>.title · tutorial.<id>.body
 // target 은 쉼표 목록이면 보이는 첫 요소(접힌 칸이면 접힌 줄을 짚는다) · null 이면 hooks.athenaPane 이 찾은 pane
@@ -162,7 +160,8 @@ function Tutorial() {
     let alive = true
     let nodes: () => Iterable<HTMLElement> = () => document.querySelectorAll<HTMLElement>(step.target as string)
     const measure = () => setRect(targetRect(nodes()))
-    const timers: number[] = []
+    // 다른 탭으로 옮긴 pane 은 데몬 상태가 와야 배치된다 — 크기가 생기거나 바뀔 때마다 다시 잰다
+    let watch: ResizeObserver | null = null
     if (step.target === null) {
       setRect(null)
       hooks?.athenaPane().then((pane) => {
@@ -170,13 +169,15 @@ function Tutorial() {
         if (!pane) return next()
         nodes = () => [pane]
         nextRef.current?.focus() // pane 으로 옮기며 터미널에 간 포커스를 말풍선으로
-        for (const delay of PANE_SETTLE_MS) timers.push(setTimeout(measure, delay))
+        measure()
+        watch = new ResizeObserver(measure)
+        watch.observe(pane)
       })
     } else measure()
     addEventListener('resize', measure)
     return () => {
       alive = false
-      for (const timer of timers) clearTimeout(timer)
+      watch?.disconnect()
       removeEventListener('resize', measure)
     }
   }, [step])
