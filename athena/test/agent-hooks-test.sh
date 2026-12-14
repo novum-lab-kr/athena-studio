@@ -14,7 +14,7 @@ printf 'rules\n' > "$BODY/AGENTS.md"
 for name in fe reviewer; do printf -- '---\nname: %s\ndescription: x\n---\nbody\n' "$name" > "$BODY/.claude/agents/$name.md"; done
 
 python3 - "$SRC" "$BODY" "$TMP" <<'PY'
-import json, os, pathlib, shutil, subprocess, sys
+import json, os, pathlib, shutil, subprocess, sys, time
 src, body, tmp = sys.argv[1:4]
 fail = 0
 def check(label, ok, detail=""):
@@ -185,12 +185,15 @@ plan = pathlib.Path(body, "plans/task/gate.md"); plan.parent.mkdir(parents=True,
 shot = pathlib.Path(tmp, "shot-a.png"); shot.write_bytes(b"png")
 other = pathlib.Path(tmp, "shot-b.png"); other.write_bytes(b"png")
 transcript = pathlib.Path(tmp, "talk.jsonl")
-# 실제 대화 기록 모양 — tool_use 줄(id) 뒤에 user 줄 tool_result. Read 의 결과는 기본 그림(성공) · "error" 면 읽기 오류 · "none" 이면 결과 없음
+# 실제 대화 기록 모양 — tool_use 줄(id · 시각) 뒤에 user 줄 tool_result. Read 의 결과는 기본 그림(성공) · "error" 면 읽기 오류 · "none" 이면 결과 없음
+# 시각은 기본 지금(+1초 — 파일보다 뒤) · stamps 로 줄마다 정하고 None 이면 시각 칸을 뺀다
 def talk(*uses, stamps=None):
     rows = []
+    now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() + 1))
     for index, (name, path, *rest) in enumerate(uses):
         use_id = f"toolu_{index}"
-        rows.append(json.dumps({"type": "assistant", **({"timestamp": stamps[index]} if stamps else {}), "message": {"content": [{"type": "tool_use", "id": use_id, "name": name, "input": {"file_path": str(path)}}]}}))
+        stamp = stamps[index] if stamps else now
+        rows.append(json.dumps({"type": "assistant", **({"timestamp": stamp} if stamp else {}), "message": {"content": [{"type": "tool_use", "id": use_id, "name": name, "input": {"file_path": str(path)}}]}}))
         result = rest[0] if rest else ("image" if name == "Read" else "text")
         if result == "image":
             rows.append(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": use_id, "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AA=="}}]}]}}))
@@ -212,7 +215,8 @@ def gate(tool, tool_input, agent="fe", extra=None):
     return result.returncode, (json.loads(text)["hookSpecificOutput"] if text else None)
 def denied(out): return out is not None and out.get("permissionDecision") == "deny"
 def send(image): return ("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {image}'"})
-send_file = str(pathlib.Path(tmp, "docs/knowledge/items/tea/send/design.md"))
+send_file = str(pathlib.Path(body, "docs/knowledge/items/tea/send/design.md"))
+repo_send_file = str(pathlib.Path(tmp, "work/docs/knowledge/items/demo/send/design.md"))  # 작업 레포의 같은 하위 경로 — 본체 넘김 파일이 아니다
 plan.write_text("# 계획\n- Status: in_progress\n")
 talk(("Read", shot))
 code, out = gate(*send(shot))
@@ -241,6 +245,17 @@ code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 
 check("관문 — 공백 든 경로도 근거 줄 그림과 맞춤 → 통과", out is None, out)
 code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 \"{pathlib.Path(tmp, '다른 화면.png')}\"'"})
 check("관문 — 따옴표로 감싼 공백 경로가 근거 줄에 없음 → 막음", denied(out) and "다른 화면.png" in out["permissionDecisionReason"], out)
+pathlib.Path(f"{spaced}.webp").write_bytes(b"webp")
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}.webp'"})
+check("관문 — 근거 경로 뒤에 확장자를 붙인 다른 파일 → 막음", denied(out), out)
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}.'"})
+check("관문 — 근거 경로 뒤 문장 마침표 → 같은 파일로 통과", out is None, out)
+plan.write_text(f"# 계획\n## 지시\n````md\n## Checkpoint\n- Visual check: {spaced} — 예시\n````\n\n## Checkpoint\n- Status: in_progress\n")
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}'"})
+check("관문 — Checkpoint 제목까지 든 예시 코드 블록은 근거 아님 → 막음", denied(out), out)
+plan.write_text(f"# 계획\n## Checkpoint\n~~~\n## 예시 제목\n~~~\n- Visual check: {spaced} — 버튼 줄 맞춤\n## 지시\n")
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}'"})
+check("관문 — Checkpoint 안 코드 블록 속 제목은 절 끝이 아님 → 통과", out is None, out)
 plan.write_text(checkpoint(f"- Visual check: {shot} — 버튼 색을 금색으로"))
 talk(("Read", shot))
 talk(("Read", shot), ("Write", shot))
@@ -253,6 +268,12 @@ check("관문 — Read 뒤에 파일이 바뀜(다시 찍음) → 막음", denie
 talk(("Read", shot), stamps=["2999-01-01T00:00:00.000Z"])
 code, out = gate(*send(shot))
 check("관문 — Read 가 파일 시각보다 뒤 → 통과", out is None, out)
+talk(("Read", shot), stamps=[None])
+code, out = gate(*send(shot))
+check("관문 — 시각 없는 Read 는 근거 아님(뒤에 다시 찍었는지 모름) → 막음", denied(out), out)
+talk(("Read", shot), ("Read", shot), stamps=["2999-01-01T00:00:00.000Z", None])
+code, out = gate(*send(shot))
+check("관문 — 시각 없는 Read 앞의 시각 있는 Read 가 근거 → 통과", out is None, out)
 talk(("Write", shot), ("Read", shot))
 plan.write_text(checkpoint(f"- Visual check: {shot}"))
 code, out = gate(*send(shot))
@@ -270,8 +291,16 @@ code, out = gate("Bash", {"command": f"rg 'lead-send.py' scripts ; ls {other}"})
 check("관문 — lead-send.py 를 글자로만 찾는 명령 → 통과", out is None, out)
 code, out = gate("Bash", {"command": f"ATHENA_X=1 python3 -u scripts/lead-send.py p1 '[fe → 아테나] 시안 {other}'"})
 check("관문 — 환경값 · 옵션을 앞에 둔 lead-send 의 그림도 봄 → 막음", denied(out), out)
+code, out = gate("Bash", {"command": f"pwd\npython3 scripts/lead-send.py p1 '[fe → 아테나] 캡처 {other}'"})
+check("관문 — 여러 줄 명령의 둘째 줄 lead-send → 막음", denied(out), out)
+code, out = gate("Bash", {"command": f"pwd # 위치\npython3 scripts/lead-send.py p1 {other}"})
+check("관문 — 주석 다음 줄의 lead-send → 막음", denied(out), out)
+code, out = gate("Bash", {"command": f"rg -n 'lead-send.py' notes.md\nls {other}"})
+check("관문 — 여러 줄 조사 명령(lead-send.py 는 글자로만) → 통과", out is None, out)
 code, out = gate("Write", {"file_path": str(pathlib.Path(tmp, "docs/send/api.md")), "content": f"시안 {other}"})
 check("관문 — items/<아이템>/send 밖의 send/*.md → 통과", out is None, out)
+code, out = gate("Write", {"file_path": repo_send_file, "content": f"시안 {other}"})
+check("관문 — 작업 레포의 docs/knowledge/items/*/send/*.md(본체 밖) → 통과", out is None, out)
 code, out = gate("Write", {"file_path": send_file, "content": f"시안 {other}"})
 check("관문 — 역할 넘김 파일 Write 의 그림에 근거 줄 없음 → 막음", denied(out), out)
 code, out = gate("Edit", {"file_path": send_file, "old_string": "x", "new_string": f"시안 {other}"})

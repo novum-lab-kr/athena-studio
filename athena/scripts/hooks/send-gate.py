@@ -5,7 +5,7 @@
   경고는 무시돼 막는다(결정 D1).
 무엇을 막나:
   - Bash 로 lead-send.py 를 부르는데 글에 그림 경로(.png · .jpg · .jpeg · .webp · .gif)가 있을 때
-  - 역할 넘김 파일(docs/knowledge/items/<아이템>/send/<역할>.md)을 Write · Edit · MultiEdit 하는데 새 글에 그림 경로가 있을 때
+  - 본체의 역할 넘김 파일(docs/knowledge/items/<아이템>/send/<역할>.md)을 Write · Edit · MultiEdit 하는데 새 글에 그림 경로가 있을 때
 Artifact 올리기는 막지 않는다 — Artifact 를 가진 pm · design 은 Bash 가 없어 자기 HTML 을 찍지 못하고, 실제 화면 확인은 앱 담당이 한다(결정 R1 · D2).
 통과 조건은 scripts/lib/visual_check.py — 계획서 `- Visual check: <경로> — <전과 달라진 점>` 줄 · 그 파일을 고친 뒤 이 대화에서 Read.
 막으면 이유와 푸는 법을 한 줄로 돌려준다(permissionDecision deny). 끄기: 환경 ATHENA_SEND_GATE=off.
@@ -22,8 +22,6 @@ ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 import visual_check  # noqa: E402
 
-# 역할 넘김 파일 — 본체 docs/knowledge/items/<아이템>/send/<받는 역할>.md 만(레포의 docs/send/… 같은 일반 문서는 아니다)
-SEND_FILE = re.compile(r'(?:^|/)docs/knowledge/items/[^/]+/send/[^/]+\.md$')
 SHELL_BREAK = set(';|&()\n')
 PYTHON = re.compile(r'^python(?:3(?:\.\d+)?)?$')
 ENV_SET = re.compile(r'^[A-Za-z_]\w*=')
@@ -54,11 +52,13 @@ def script_and_args(words: list) -> list:
 
 def lead_send_args(command: str):
     """Bash 명령에서 실제 lead-send.py 호출들의 인자 — 호출이 없으면 []. 같은 줄의 다른 명령(rg 'lead-send.py' …)은 보지 않는다.
+    따옴표 밖 줄바꿈은 명령 구분(셸과 같다) · 따옴표 안 줄바꿈은 인자에 남는다. # 는 주석으로 보지 않는다(주석이 줄바꿈까지 먹어 다음 줄 명령을 놓치지 않게).
     셸 글로 못 나누면(따옴표가 안 닫힘 등) 명령 전체를 한 인자로 본다(이름이 들었을 때만)"""
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=';|&()')
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=';|&()\n')
         lexer.whitespace_split = True
         lexer.whitespace = ' \t\r'
+        lexer.commenters = ''
         tokens = list(lexer)
     except ValueError:
         return [command] if 'lead-send.py' in command else []
@@ -86,9 +86,18 @@ def written_text(name: str, tool_input: dict) -> str:
     return '\n'.join(str(edit.get('new_string') or '') for edit in edits if isinstance(edit, dict)) if isinstance(edits, list) else ''
 
 
-def send_file(path: str) -> bool:
-    """역할 넘김 파일인가 — 경로를 정리(.. · 링크)한 뒤 본다"""
-    return bool(path) and bool(SEND_FILE.search(os.path.realpath(os.path.expanduser(path)).replace(os.sep, '/')))
+def send_file(path: str, cwd: str = '') -> bool:
+    """역할 넘김 파일인가 — 본체 docs/knowledge/items 의 실제 경로 아래 <아이템>/send/<역할>.md 만(레포의 같은 하위 경로 · docs/send/… 는 아니다).
+    경로 · items 모두 링크를 풀어 본다(여러 팩 본체는 items 가 팩 폴더 링크 — role-send.py 와 같다)"""
+    if not path:
+        return False
+    written = pathlib.Path(os.path.realpath(os.path.join(cwd or os.getcwd(), os.path.expanduser(path))))
+    items = pathlib.Path(os.path.realpath(ATHENA_DIR / 'docs' / 'knowledge' / 'items'))
+    try:
+        parts = written.relative_to(items).parts
+    except ValueError:
+        return False
+    return len(parts) == 3 and parts[1] == 'send' and parts[2].endswith('.md')
 
 
 def target(data: dict, known: list):
@@ -98,7 +107,7 @@ def target(data: dict, known: list):
     if name == 'Bash':
         images = [image for arg in lead_send_args(str(tool_input.get('command') or '')) for image in visual_check.images_in(arg, known)]
         return ('아테나에게 그림 보내기', images) if images else None
-    if name in ('Write', 'Edit', 'MultiEdit') and send_file(str(tool_input.get('file_path') or '')):
+    if name in ('Write', 'Edit', 'MultiEdit') and send_file(str(tool_input.get('file_path') or ''), str(data.get('cwd') or '')):
         images = visual_check.images_in(written_text(name, tool_input), known)
         return ('다른 역할에게 그림 넘기기', images) if images else None
     return None

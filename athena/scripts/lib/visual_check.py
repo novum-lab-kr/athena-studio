@@ -6,13 +6,12 @@
   2. 경로의 파일이 있다(상대 경로는 작업 폴더 · 본체 기준)
   3. 이 대화(transcript)에서 그 파일을 Read 해 그림을 받았고(성공한 tool_result — 오류 · 결과 없음은 안 친다),
      그 Read 가 그 파일을 마지막으로 Write · Edit 한 뒤다(고친 뒤 다시 봤다)
-  4. 그 Read 뒤에 파일이 바뀌지 않았다 — 캡처는 보통 Bash 로 다시 찍어 덮으니 파일 수정 시각이 마지막 Read 시각보다 뒤면 안 본 것으로 친다(Read 시각을 모르면 안 친다)
-근거 줄은 계획서 Checkpoint 절의 코드 블록 밖 줄만 친다(완료 조건 · 예시로 적은 줄은 근거가 아니다).
+  4. 그 Read 뒤에 파일이 바뀌지 않았다 — 캡처는 보통 Bash 로 다시 찍어 덮으니 파일 수정 시각이 마지막 Read 시각보다 뒤면 안 본 것으로 친다(시각이 없는 Read 는 근거로 안 친다)
+근거 줄은 계획서 Checkpoint 절(코드 블록 밖 제목)의 코드 블록 밖 줄만 친다(완료 조건 · 예시로 적은 줄은 근거가 아니다).
 보낼 글에 그림 경로가 있으면 그 그림마다 근거 줄이 있어야 한다.
 """
 import datetime
 import json
-import math
 import os
 import pathlib
 import re
@@ -30,21 +29,32 @@ def _wrapped(left: str, right: str) -> str:
 
 
 WRAPPED = re.compile('|'.join(_wrapped(left, right) for left, right in (('](', ')'), ('`', '`'), ('"', '"'), ("'", "'"), ('<', '>'))), re.I)
-CHECKPOINT = re.compile(r'^## Checkpoint[ \t]*\n(.*?)(?=^## |\Z)', re.M | re.S)
-FENCE = re.compile(r'^\s*(```|~~~)')
+# 펜스 줄 — 여는 펜스의 글자(` · ~)와 길이를 기억하고, 같은 글자로 그 길이 이상인 펜스(뒤에 글 없음)에서 닫는다(CommonMark)
+FENCE = re.compile(r'^\s*(`{3,}|~{3,})(.*)$')
+HEADING = re.compile(r'^## ')
 BLOCK_BYTES = 8 * 1024 * 1024
 EDIT_TOOLS = {'Write', 'Edit', 'MultiEdit', 'NotebookEdit'}
 
 
 def checkpoint_text(plan_text: str) -> str:
-    """Checkpoint 절에서 코드 블록(``` · ~~~) 밖의 줄만 — lib/live-check.mjs checkpointText 와 같은 규칙"""
-    section = CHECKPOINT.search(plan_text or '')
-    kept, fence = [], ''
-    for row in (section.group(1) if section else '').split('\n'):
+    """Checkpoint 절에서 코드 블록 밖의 줄만 — 문서 처음부터 펜스를 따라가 코드 블록 밖의 `## ` 제목으로만 절의 시작 · 끝을 정한다
+    (코드 블록 안 예시 제목 · 근거 줄은 치지 않는다 · lib/live-check.mjs checkpointText 와 같은 규칙)"""
+    kept, fence, inside = [], '', False
+    for row in (plan_text or '').split('\n'):
         mark = FENCE.match(row)
-        if mark and (not fence or fence == mark.group(1)):
-            fence = '' if fence else mark.group(1)
-        elif not fence:
+        if fence:
+            if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence) and not mark.group(2).strip():
+                fence = ''
+            continue
+        if mark:
+            fence = mark.group(1)
+            continue
+        if HEADING.match(row):
+            if inside:
+                break
+            inside = row.rstrip() == '## Checkpoint'
+            continue
+        if inside:
             kept.append(row)
     return '\n'.join(kept)
 
@@ -116,7 +126,8 @@ def given_path(tool_input) -> str:
 
 def last_reads(transcript: str, targets: set) -> dict:
     """그림마다 마지막 판정 {실제 경로: Read 시각(초) · 고친 뒤 안 봤으면 None} — 끝에서부터 읽어 그림마다 처음 만난 것이 마지막.
-    성공한 Read 를 만나면 그 시각(줄에 시각이 없으면 inf) · Write · Edit 를 먼저 만나면 None(고친 뒤 안 봄) · 실패한 Read 는 건너뛴다. 끝까지 못 찾으면 None"""
+    성공한 Read 를 만나면 그 시각 · Write · Edit 를 먼저 만나면 None(고친 뒤 안 봄) · 실패한 Read · 시각을 모르는 Read 는 건너뛴다
+    (시각을 모르면 그 뒤에 다시 찍었는지 가를 수 없다). 끝까지 못 찾으면 None"""
     decided, results = {}, {}
     for row in rows_backward(transcript):
         if len(decided) == len(targets):
@@ -140,10 +151,8 @@ def last_reads(transcript: str, targets: set) -> dict:
             name = str(item.get('name') or '')
             if name in EDIT_TOOLS:
                 decided[path] = None
-            elif name == 'Read' and results.get(item.get('id')):
-                # 시각을 모르는 줄이면 다시 찍기(수정 시각) 검사만 건너뛴다 — 받은 것은 확인됐다
-                at = when(entry)
-                decided[path] = math.inf if at is None else at
+            elif name == 'Read' and results.get(item.get('id')) and when(entry) is not None:
+                decided[path] = when(entry)
     return decided
 
 
@@ -194,9 +203,11 @@ def images_in(text: str, known: list = None) -> list:
     공백이 든 경로는 Markdown 링크 대상 · 따옴표 · 백틱 · <…> 안이거나 known(근거 줄 경로)과 글자 그대로 같을 때 통째로 읽는다"""
     rest, found = text or '', []
     for path in sorted({path for path in known or [] if path and ' ' in path}, key=len, reverse=True):
-        if path in rest:
+        # 경로 전체가 맞을 때만 — 앞뒤에 경로 글자가 붙으면(/tmp/주문 화면.png.webp) 다른 파일이다(문장 끝 마침표는 허용)
+        whole = re.compile(r'(?<![\w./~@%+-])' + re.escape(path) + r'(?![\w/~@%+-]|\.[\w./~@%+-])')
+        if whole.search(rest):
             found.append(path)
-            rest = rest.replace(path, ' ')
+            rest = whole.sub(' ', rest)
     for match in WRAPPED.finditer(rest):
         found.append(next(group for group in match.groups() if group).strip())
     rest = WRAPPED.sub(' ', rest)

@@ -7,10 +7,10 @@
 //   → 해당 줄이 있으면 "최근 정정(…)" 절 글을 찍는다 · 없으면 아무것도 안 찍는다(언제나 종료 0 — 지시문 띄우기를 막지 않는다)
 //
 // 해당 판정 — 줄 글에 이 에이전트 이름 · 그 레포 이름 · 레포 aliases(팩 pack.json repos[].aliases — 예 ["나루"])가 낱말로 들어 있다
-//   (한글도 낱말 경계 — "미나루" 는 "나루" 가 아니다 · 뒤에 붙은 조사 "나루가" · "나루의" 는 같은 이름).
+//   (한글도 낱말 경계 — "미나루" 는 "나루" 가 아니다 · 뒤에 붙은 조사 "나루가" · "나루의" · 겹친 조사 "나루에서는" 은 같은 이름).
 // 빼기 — 30일(지금 시각부터) 넘은 줄 · 최근 5개 밖 · 이미 이 레포 후보로 올렸는데 [학습] 에서 넣거나 버려 이슈 폴더에서 사라진 줄(넣었으면 지식 베이스가 싣고, 버렸으면 사람이 뺀 것).
 // 올린 기록: 팩 상태 폴더 correction-learn.json — { "<레포>:<줄 해시>": "issues/<파일>" } · 옛 키 "<줄 해시>" 는 파일 이름의 레포로 맞춘다.
-//   여러 위임이 동시에 고쳐도 잃지 않게 잠금(correction-learn.lock) 안에서 다시 읽어 합친 뒤 임시 파일 → rename 으로 바꾼다.
+//   여러 위임이 동시에 돌아도 잃거나 되살리지 않게 잠금(correction-learn.lock) 안에서 기록 읽기 → 빠짐 판정 → 후보 만들기 → 임시 파일 → rename 까지 한다.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -21,7 +21,7 @@ import { leadLogFile } from './lead-log.mjs'
 
 const LINE = /^- (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(?: <[^>]*>)? \[정정\] (.+)$/
 const DAY_MS = 24 * 60 * 60 * 1000
-// 이름 뒤에 붙어도 같은 이름으로 치는 한국어 조사(긴 것 먼저)
+// 이름 뒤에 붙어도 같은 이름으로 치는 한국어 조사(긴 것 먼저) — 겹쳐 붙은 것(에서는 · 에게도 · 에서부터는)은 셋까지 이어 본다
 const PARTICLES = ['에서', '으로', '에게', '까지', '부터', '처럼', '보다', '이랑', '하고', '은', '는', '이', '가', '을', '를', '의', '에', '로', '와', '과', '도', '만', '랑', '께']
 
 /** @param {string} text */
@@ -38,8 +38,8 @@ export const namesOf = (config, agent) => {
 /** 줄 해시 — 같은 줄은 같은 후보 @param {string} line */
 export const lineHash = (line) => createHash('sha1').update(line.trim()).digest('hex').slice(0, 10)
 
-/** 이름 맞추기 — 앞뒤가 글자 · 숫자 · _ · - 가 아니다(한글 포함 · 뒤의 조사는 허용) @param {string[]} names */
-export const nameMatcher = (names) => new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${names.map(escape).join('|')})(?:${PARTICLES.join('|')})?(?![\\p{L}\\p{N}_-])`, 'u')
+/** 이름 맞추기 — 앞뒤가 글자 · 숫자 · _ · - 가 아니다(한글 포함 · 뒤의 조사는 셋까지 겹쳐도 허용) @param {string[]} names */
+export const nameMatcher = (names) => new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${names.map(escape).join('|')})(?:${PARTICLES.join('|')}){0,3}(?![\\p{L}\\p{N}_-])`, 'u')
 
 /** 해당하는 최근 [정정] 줄 — 새것이 뒤 · 지금부터 days 일 안(시각까지) @param {string[]} lines @param {string[]} names @param {{ days: number, max: number, now: Date, dropped: (line: string) => boolean }} options */
 export const pickCorrections = (lines, names, { days, max, now, dropped }) => {
@@ -55,12 +55,15 @@ export const pickCorrections = (lines, names, { days, max, now, dropped }) => {
   }).slice(-max)
 }
 
-/** 올린 기록에서 이 레포 · 이 줄의 후보 경로 — 새 키 "<레포>:<해시>" · 옛 키 "<해시>"(그 파일 이름이 이 레포일 때만) @param {Record<string, string>} record @param {string} repo @param {string} hash */
+/** 후보 파일 이름의 레포 — <날짜>-<레포>-learn-correction-<해시>.md 에서 날짜 · 꼬리를 뗀 전체 · 모양이 다르면 '' @param {string} issue */
+const repoOfIssue = (issue) => basename(issue).match(/^\d{8}-(.+)-learn-correction-[0-9a-f]+\.md$/)?.[1] ?? ''
+
+/** 올린 기록에서 이 레포 · 이 줄의 후보 경로 — 새 키 "<레포>:<해시>" · 옛 키 "<해시>"(그 파일 이름의 레포 전체가 이 레포일 때만 — orders-api 는 api 가 아니다) @param {Record<string, string>} record @param {string} repo @param {string} hash */
 export const recordOf = (record, repo, hash) => {
   const issue = record[`${repo}:${hash}`]
   if (issue) return issue
   const legacy = record[hash]
-  return legacy && basename(legacy).includes(`-${repo}-learn-correction-`) ? legacy : ''
+  return legacy && repoOfIssue(legacy) === repo ? legacy : ''
 }
 
 /** 학습 후보 글 @param {string} line @param {string} repo */
@@ -107,17 +110,29 @@ export const recentCorrections = ({ root = ATHENA_ROOT, agent, days = 30, max = 
   if (!existsSync(file)) return ''
   const where = paths(root)
   const recordFile = join(where.state, 'correction-learn.json')
+  const lines = readFileSync(file, 'utf8').split('\n')
   /** @returns {Record<string, string>} */
   const readRecord = () => { try { return JSON.parse(readFileSync(recordFile, 'utf8')) } catch { return {} } }
-  const record = readRecord()
   // 후보는 where.issues 에 만드니 사라졌는지도 거기서 본다(팩 데이터가 본체와 따로인 구성 — ATHENA_DATA_DIR)
-  const gone = (/** @type {string} */ line) => {
-    const issue = recordOf(record, repo, lineHash(line))
-    return issue ? !existsSync(join(where.issues, basename(issue))) : false
+  const pick = (/** @type {Record<string, string>} */ record) => pickCorrections(lines, names, {
+    days, max, now,
+    dropped: (line) => {
+      const issue = recordOf(record, repo, lineHash(line))
+      return issue ? !existsSync(join(where.issues, basename(issue))) : false
+    },
+  })
+  if (!learn || !repo) return section(pick(readRecord()), days, max)
+  // 기록 읽기 → 빠짐 판정 → 후보 만들기 → 기록 바꾸기를 한 잠금 안에서 — 동시 위임 사이에 사용자가 버린 후보를 늦은 쪽이 되살리지 않게
+  let release
+  try {
+    mkdirSync(where.state, { recursive: true })
+    release = takeLock(join(where.state, 'correction-learn.lock'), 'recent-corrections', { waitMs: 5000 })
+  } catch {
+    return section(pick(readRecord()), days, max) // 잠금을 못 잡으면 후보는 다음 위임에(지시문은 그대로)
   }
-  const picked = pickCorrections(readFileSync(file, 'utf8').split('\n'), names, { days, max, now, dropped: gone })
-  if (!picked.length) return ''
-  if (learn && repo) {
+  try {
+    const record = readRecord()
+    const picked = pick(record)
     /** @type {Record<string, string>} */
     const added = {}
     for (const line of picked) {
@@ -135,16 +150,18 @@ export const recentCorrections = ({ root = ATHENA_ROOT, agent, days = 30, max = 
     }
     if (Object.keys(added).length) {
       try {
-        mkdirSync(where.state, { recursive: true })
-        const release = takeLock(join(where.state, 'correction-learn.lock'), 'recent-corrections', { waitMs: 5000 })
-        try {
-          const temp = `${recordFile}.${process.pid}.tmp`
-          writeFileSync(temp, `${JSON.stringify({ ...readRecord(), ...added }, null, 2)}\n`)
-          renameSync(temp, recordFile)
-        } finally { release() }
+        const temp = `${recordFile}.${process.pid}.tmp`
+        writeFileSync(temp, `${JSON.stringify({ ...record, ...added }, null, 2)}\n`)
+        renameSync(temp, recordFile)
       } catch { /* 기록을 못 남기면 다음에 다시 올린다(wx 라 겹치지 않는다) */ }
     }
-  }
+    return section(picked, days, max)
+  } finally { release() }
+}
+
+/** 지시문 절 글 · 줄이 없으면 '' @param {string[]} picked @param {number} days @param {number} max */
+const section = (picked, days, max) => {
+  if (!picked.length) return ''
   const body = picked.map((line) => `  - ${LINE.exec(line)?.[1]} ${LINE.exec(line)?.[3]}`).join('\n')
   return `최근 정정(사용자가 이 레포 · 에이전트 일에서 바로잡은 것 — 최근 ${days}일 · 최대 ${max}개 · 같은 실수를 되풀이하지 않는다):\n${body}\n`
 }
