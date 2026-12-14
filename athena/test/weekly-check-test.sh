@@ -10,7 +10,7 @@ mkdir -p "$TMP/body/pack" "$TMP/studio/bodies/b1" "$TMP/projects/lead"
 printf '{"pack":"pack"}\n' > "$TMP/body/athena.config.json"
 printf '{"repos":[{"name":"web","agents":["web-fe"]}]}\n' > "$TMP/body/pack/pack.json"
 env -u ATHENA_DATA_DIR -u ATHENA_STUDIO_HOME node --input-type=module - "$SRC" "$TMP" <<'JS'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 const [src, tmp] = process.argv.slice(2)
 const root = `${tmp}/body`
 const { weeklyCheck, lastWeek, countCorrections } = await import(`${src}/scripts/weekly-check.mjs`)
@@ -65,6 +65,19 @@ const forced = await weeklyCheck({ ...options, force: true })
 check('--force 면 다시 씀', 'file' in forced && forced.report.corrections.total === 1, forced)
 const noProjects = await weeklyCheck({ ...options, force: true, projectsDir: `${tmp}/없는-폴더` })
 check('대화 기록 폴더가 없어도 보고서(토큰 0)', 'file' in noProjects && noProjects.report.tokens?.lead?.turns === 0, noProjects)
+const countWeekly = () => readFileSync(`${root}/.events.jsonl`, 'utf8').split('\n').filter((line) => line.includes('"weekly.check"')).length
+rmSync(`${root}/weekly-check/2026-12-07.md`)
+const beforeRace = countWeekly()
+const race = await Promise.all([weeklyCheck(options), weeklyCheck(options)])
+check('겹쳐 돌면 하나만 쓰고 사건도 한 줄', race.filter((result) => 'file' in result).length === 1 && countWeekly() === beforeRace + 1, race)
+rmSync(`${root}/weekly-check/2026-12-07.md`)
+rmSync(`${root}/.lead-log.md`)
+mkdirSync(`${root}/.lead-log.md`)
+const unreadable = await weeklyCheck(options)
+check('리드 기록을 못 읽으면(없음이 아닌 오류) 0건으로 쓰지 않고 미룸', 'skipped' in unreadable && /리드 기록을 읽지 못해/.test(unreadable.skipped) && !existsSync(`${root}/weekly-check/2026-12-07.md`), unreadable)
+rmSync(`${root}/.lead-log.md`, { recursive: true })
+const missing = await weeklyCheck(options)
+check('리드 기록이 없으면 정정 0건으로 씀', 'file' in missing && missing.report.corrections.total === 0, missing)
 writeFileSync(`${root}/pack/pack.json`, '{"repos":[],"weeklyCheck":false}\n')
 const off = await weeklyCheck({ ...options, force: true })
 check('팩 weeklyCheck: false 면 끔', 'skipped' in off && /꺼짐/.test(off.skipped), off)

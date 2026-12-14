@@ -73,8 +73,15 @@ export const withDoneStatus = (text, repo) => text
   .replace(/^- Status:.*$/m, `- Status: done — 자동 — ${repo} 맥 전체 검증 통과(git 없는 프로젝트)`)
   .replace(/^- Updated:.*$/m, `- Updated: ${stamp()} / 맥 실행기(local-finish)`)
 
-/** 팩 설정 — 못 읽으면 빈 설정(Live check 판정만 쓴다) */
-const packConfig = () => { try { return loadConfig(ROOT) } catch { return { repos: [] } } }
+/** 팩 설정을 읽어 보류 이유를 판단한다 — 설정을 못 읽으면 서버 계획서인지 모르니 완료를 보류한다(깨진 pack.json 으로 Live check 를 건너뛰지 않게)
+ * @param {string} text @param {() => unknown} load */
+export const holdWithConfig = (text, load = () => loadConfig(ROOT)) => {
+  let config
+  try { config = load() } catch (error) {
+    return `팩 설정(pack.json)을 읽지 못해 운영 확인 대상인지 판단하지 못함(${/** @type {Error} */ (error).message}) — 설정을 고친 뒤 local-finish 를 다시 부른다`
+  }
+  return holdReason(text, config)
+}
 
 /** 검증 출력에서 pane 으로 보낼 끝부분 — 비밀값 가림 · 한 줄 @param {string} raw */
 export const failureText = (raw) => maskText(String(raw).trim().split('\n').slice(-LOG_LINES).join(' | ')).slice(-LOG_CHARS)
@@ -113,7 +120,7 @@ const run = ({ plan, dir, repo, pane, marker }) => {
     // 잠금 안에서 지금 내용으로 다시 판단한다 — 검증하는 동안 계획서가 바뀌었을 수 있다
     let held = ''
     updatePlan(planPath, (/** @type {string} */ text) => {
-      held = holdReason(text, packConfig())
+      held = holdWithConfig(text)
       return held ? null : withDoneStatus(text, repo)
     })
     if (held) {

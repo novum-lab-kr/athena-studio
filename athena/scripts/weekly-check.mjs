@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { ATHENA_ROOT, loadConfig, paths } from './lib/config.mjs'
 import { logEvent, readEvents } from './lib/events.mjs'
 import { isMainModule } from './lib/is-main.mjs'
+import { takeLock } from './lib/lock.mjs'
 import { formatRate, summarize } from './lib/metrics.mjs'
 import { leadLogFile } from './lead-log.mjs'
 import { measure } from './token-usage.mjs'
@@ -107,9 +108,34 @@ export const weeklyCheck = async ({ root = ATHENA_ROOT, now = new Date(), force 
   const dir = join(paths(root).state, 'weekly-check')
   const file = join(dir, `${week}.md`)
   if (!force && existsSync(file)) return { skipped: `이번 주 보고서가 이미 있음 — ${file}` }
+  // 같은 주 점검이 겹치면(타이머 · 손 실행) 하나만 — 잠금을 잡은 뒤 보고서가 그새 생겼는지 다시 본다
+  mkdirSync(dir, { recursive: true })
+  let release
+  try { release = takeLock(join(dir, `${week}.lock`), 'weekly-check') } catch { return { skipped: `같은 주 점검이 이미 도는 중 — ${week}` } }
+  try {
+    if (!force && existsSync(file)) return { skipped: `이번 주 보고서가 이미 있음 — ${file}` }
+    return await measureWeek({ root, file, dir, week, previousWeek, from, to, projectsDir, studioDir })
+  } finally { release() }
+}
 
+/** 리드 기록 줄 — 파일이 없으면 [] · 다른 읽기 오류(권한 등)는 던진다(정정 0건으로 확정하지 않게) @param {string} root */
+const readLeadLog = (root) => {
+  try { return readFileSync(leadLogFile(root), 'utf8').split('\n') } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return []
+    throw error
+  }
+}
+
+/**
+ * 한 주를 재서 보고서 · 사건을 남긴다(잠금 안에서만 부른다)
+ * @param {{ root: string, file: string, dir: string, week: string, previousWeek: string, from: number, to: number, projectsDir: string, studioDir: string }} job
+ * @returns {Promise<{ skipped: string } | { file: string, report: Report }>}
+ */
+const measureWeek = async ({ root, file, dir, week, previousWeek, from, to, projectsDir, studioDir }) => {
   let logLines = /** @type {string[]} */ ([])
-  try { logLines = readFileSync(leadLogFile(root), 'utf8').split('\n') } catch { logLines = [] }
+  try { logLines = readLeadLog(root) } catch (error) {
+    return { skipped: `리드 기록을 읽지 못해 보고서를 미룸(${error instanceof Error ? error.message : String(error)}) — 다음 타이머가 다시 잰다` }
+  }
   const total = countCorrections(logLines, from, to)
   const { current } = summarize(readEvents(root), { since: from, now: to })
   /** @type {Report} */
@@ -133,7 +159,6 @@ export const weeklyCheck = async ({ root = ATHENA_ROOT, now = new Date(), force 
   /** @type {Report | null} */
   let before = null
   try { before = JSON.parse(readFileSync(join(dir, `${previousWeek}.json`), 'utf8')) } catch { before = null }
-  mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, `${week}.json`), `${JSON.stringify(report, null, 2)}\n`)
   writeFileSync(file, reportText(report, before))
   logEvent(root, 'weekly.check', {

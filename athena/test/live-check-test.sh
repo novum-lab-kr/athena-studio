@@ -8,7 +8,7 @@ SRC="$(cd "$(dirname "$0")/.." && pwd -P)"
 node --input-type=module - "$SRC" <<'JS'
 const src = process.argv[2]
 const { liveAgents, liveAgentsOf, liveCheckLine, liveCheckReason, isDone, doneWriteReason } = await import(`${src}/scripts/lib/live-check.mjs`)
-const { holdReason } = await import(`${src}/scripts/local-finish.mjs`)
+const { holdReason, holdWithConfig } = await import(`${src}/scripts/local-finish.mjs`)
 let failed = 0
 const check = (label, ok, detail = '') => { console.log(`${ok ? '  ✔' : '  ✖'} ${label}${ok ? '' : ` — ${JSON.stringify(detail)}`}`); if (!ok) failed = 1 }
 const config = {
@@ -33,11 +33,16 @@ check('서버 계획서 · 줄 없음 → 거부(푸는 법 안내)', missing.in
 check('전 · 후 칸 비움(<…> 그대로) → 거부', liveCheckReason(plan('- Agent: api', '- Live check: 전 <본 것> · 후 <본 것>'), config).includes('전 칸이 비었다'))
 check('후 칸 없음 → 거부', liveCheckReason(plan('- Agent: api', '- Live check: 전 /health 500'), config).includes('비었다'))
 check('전 · 후 있음 → 통과', liveCheckReason(plan('- Agent: api', '- Live check: 전 `GET /v1/x` 500 · 후 200 · 항목 3개'), config) === '')
-check('줄 읽기 — 백틱 걷기', liveCheckLine('- Live check: 전 `a` · 후 `b`')?.before === 'a')
+check('줄 읽기 — 백틱 걷기', liveCheckLine('## Checkpoint\n- Live check: 전 `a` · 후 `b`')?.before === 'a')
 check('끄기 liveCheck.off', liveCheckReason(plan('- Agent: api'), { ...config, liveCheck: { off: true } }) === '')
 check('설정 없음 → 막지 않음', liveCheckReason(plan('- Agent: api'), undefined) === '' && liveCheckReason(plan('- Agent: x-be'), undefined) === '')
 check('local-finish holdReason — 서버 계획서 줄 없음 → 보류', holdReason(plan('- Agent: api', '### Progress\n- [x] 끝\n'), config).includes('Live check'))
 check('local-finish holdReason — 설정 없으면 예전대로', holdReason(plan('- Agent: api', '### Progress\n- [x] 끝\n')) === '')
+check('local-finish — 팩 설정을 못 읽으면 보류', holdWithConfig(plan('- Agent: web-fe', '### Progress\n- [x] 끝\n'), () => { throw new Error('깨진 JSON') }).includes('팩 설정'))
+check('local-finish — 설정을 읽으면 holdReason 그대로', holdWithConfig(plan('- Agent: api', '### Progress\n- [x] 끝\n'), () => config).includes('Live check'))
+check('be 레포의 apps[].agent · packagesAgent 도 대상', ['orders-api', 'orders-core', 'orders'].every((name) => liveAgents({ repos: [{ name: 'orders', layer: 'be', agents: ['orders'], apps: { api: { agent: 'orders-api' } }, packagesAgent: 'orders-core' }] }).has(name)))
+check('Checkpoint 밖 · 코드 블록 안 Live check 줄은 근거 아님', liveCheckReason(`# 계획\n## 완료 조건\n- Live check: 전 503 · 후 200\n\n## Checkpoint\n- Agent: api\n\`\`\`\n- Live check: 전 503 · 후 200\n\`\`\`\n## 지시\n- Live check: 전 1 · 후 2\n`, config).includes('Live check 줄이 없다'))
+check('Checkpoint 안 · 코드 블록 밖 줄은 근거', liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n\`\`\`\n예시\n\`\`\`\n- Live check: 전 503 · 후 200\n## 지시\n`, config) === '')
 check('줄이 여럿이면 마지막 줄 — 빈 줄 아래 새로 적음 → 통과', liveCheckReason(plan('- Agent: api', '- Live check: 전 <본 것> · 후 <본 것>\n- Live check: 전 500 · 후 200'), config) === '')
 check('isDone — 첫 Status 줄의 상태', isDone('- Status: done') && !isDone('- Status: ready_for_review') && !isDone('# x'))
 const open = plan('- Agent: api'), closed = open.replace('ready_for_review', 'done')

@@ -4,12 +4,15 @@
 통과 조건(모두):
   1. 근거 줄이 있고 경로 · 달라진 점이 둘 다 비지 않았다
   2. 경로의 파일이 있다(상대 경로는 작업 폴더 · 본체 기준)
-  3. 이 대화(transcript)에서 그 파일을 Read 했고, 그 Read 가 그 파일을 마지막으로 Write · Edit 한 뒤다(고친 뒤 다시 봤다)
-  4. 그 Read 뒤에 파일이 바뀌지 않았다 — 캡처는 보통 Bash 로 다시 찍어 덮으니 파일 수정 시각이 마지막 Read 시각보다 뒤면 안 본 것으로 친다
+  3. 이 대화(transcript)에서 그 파일을 Read 해 그림을 받았고(성공한 tool_result — 오류 · 결과 없음은 안 친다),
+     그 Read 가 그 파일을 마지막으로 Write · Edit 한 뒤다(고친 뒤 다시 봤다)
+  4. 그 Read 뒤에 파일이 바뀌지 않았다 — 캡처는 보통 Bash 로 다시 찍어 덮으니 파일 수정 시각이 마지막 Read 시각보다 뒤면 안 본 것으로 친다(Read 시각을 모르면 안 친다)
+근거 줄은 계획서 Checkpoint 절의 코드 블록 밖 줄만 친다(완료 조건 · 예시로 적은 줄은 근거가 아니다).
 보낼 글에 그림 경로가 있으면 그 그림마다 근거 줄이 있어야 한다.
 """
 import datetime
 import json
+import math
 import os
 import pathlib
 import re
@@ -17,15 +20,39 @@ import re
 LINE = re.compile(r'^- Visual check:\s*(.*)$', re.M)
 # 경로와 달라진 점을 가르는 줄표 — ' — ' (앞뒤 공백)
 SPLIT = re.compile(r'\s+[—–-]{1,2}\s+')
-IMAGE = re.compile(r'[\w./~@%+-]+\.(?:png|jpe?g|webp|gif)\b', re.I)
-TAIL_BYTES = 8 * 1024 * 1024
+EXT = r'\.(?:png|jpe?g|webp|gif)'
+IMAGE = re.compile(r'[\w./~@%+-]+' + EXT + r'\b', re.I)
+# 공백이 든 경로도 통째로 — Markdown 링크 대상 · 따옴표 · 백틱 · <…> 안
+def _wrapped(left: str, right: str) -> str:
+    """감싼 경로 한 갈래 — 공백이 들면 / · ~/ · ./ · ../ 로 시작해야 한다(따옴표 안 문장을 경로로 읽지 않게)"""
+    stop = re.escape(left + right) + r'\n'
+    return re.escape(left) + r'((?:[~.]{0,2}/[^' + stop + r']*?|[^' + stop + r'\s]+?)' + EXT + r')' + re.escape(right)
+
+
+WRAPPED = re.compile('|'.join(_wrapped(left, right) for left, right in (('](', ')'), ('`', '`'), ('"', '"'), ("'", "'"), ('<', '>'))), re.I)
+CHECKPOINT = re.compile(r'^## Checkpoint[ \t]*\n(.*?)(?=^## |\Z)', re.M | re.S)
+FENCE = re.compile(r'^\s*(```|~~~)')
+BLOCK_BYTES = 8 * 1024 * 1024
 EDIT_TOOLS = {'Write', 'Edit', 'MultiEdit', 'NotebookEdit'}
 
 
+def checkpoint_text(plan_text: str) -> str:
+    """Checkpoint 절에서 코드 블록(``` · ~~~) 밖의 줄만 — lib/live-check.mjs checkpointText 와 같은 규칙"""
+    section = CHECKPOINT.search(plan_text or '')
+    kept, fence = [], ''
+    for row in (section.group(1) if section else '').split('\n'):
+        mark = FENCE.match(row)
+        if mark and (not fence or fence == mark.group(1)):
+            fence = '' if fence else mark.group(1)
+        elif not fence:
+            kept.append(row)
+    return '\n'.join(kept)
+
+
 def lines(plan_text: str) -> list:
-    """근거 줄 → [(경로, 달라진 점)] — 줄 안 ` 는 걷는다"""
+    """Checkpoint 의 근거 줄 → [(경로, 달라진 점)] — 줄 안 ` 는 걷는다"""
     found = []
-    for raw in LINE.findall(plan_text or ''):
+    for raw in LINE.findall(checkpoint_text(plan_text)):
         parts = SPLIT.split(raw.replace('`', '').strip(), maxsplit=1)
         found.append((parts[0].strip(), parts[1].strip() if len(parts) > 1 else ''))
     return found
@@ -53,48 +80,81 @@ def when(entry: dict):
         return None
 
 
-def tool_uses(transcript: str) -> list:
-    """대화 기록의 도구 호출 [(이름, 입력, 시각 · 없으면 None)] — 시간 순 · 끝부분 TAIL_BYTES 만 읽는다"""
-    found = []
+def rows_backward(transcript: str):
+    """대화 기록 줄을 끝에서부터 — BLOCK_BYTES 씩 앞으로 읽어 오래된 Read 도 찾는다(필요한 만큼만 읽는다)"""
     try:
-        with open(transcript, 'rb') as handle:
-            handle.seek(0, os.SEEK_END)
-            handle.seek(max(0, handle.tell() - TAIL_BYTES))
-            raw = handle.read().decode('utf-8', errors='replace')
+        handle = open(transcript, 'rb')
     except (OSError, TypeError):
-        return found
-    for row in raw.splitlines():
+        return
+    with handle:
+        handle.seek(0, os.SEEK_END)
+        position, rest = handle.tell(), b''
+        while position > 0:
+            step = min(BLOCK_BYTES, position)
+            position -= step
+            handle.seek(position)
+            chunk = handle.read(step) + rest
+            parts = chunk.split(b'\n')
+            rest = parts.pop(0) if position > 0 else b''
+            for row in reversed(parts):
+                yield row
+        if rest:
+            yield rest
+
+
+def image_ok(item: dict) -> bool:
+    """Read 의 tool_result 가 그림을 받은 성공인가 — 오류(is_error) · 글자만 온 결과는 아니다"""
+    content = item.get('content')
+    return not item.get('is_error') and isinstance(content, list) and any(isinstance(part, dict) and part.get('type') == 'image' for part in content)
+
+
+def given_path(tool_input) -> str:
+    """도구 입력의 파일 경로(실제 경로) · 없으면 ''"""
+    given = (tool_input.get('file_path') or tool_input.get('notebook_path')) if isinstance(tool_input, dict) else None
+    return os.path.realpath(os.path.expanduser(given)) if isinstance(given, str) and given else ''
+
+
+def last_reads(transcript: str, targets: set) -> dict:
+    """그림마다 마지막 판정 {실제 경로: Read 시각(초) · 고친 뒤 안 봤으면 None} — 끝에서부터 읽어 그림마다 처음 만난 것이 마지막.
+    성공한 Read 를 만나면 그 시각(줄에 시각이 없으면 inf) · Write · Edit 를 먼저 만나면 None(고친 뒤 안 봄) · 실패한 Read 는 건너뛴다. 끝까지 못 찾으면 None"""
+    decided, results = {}, {}
+    for row in rows_backward(transcript):
+        if len(decided) == len(targets):
+            break
         try:
-            entry = json.loads(row)
+            entry = json.loads(row.decode('utf-8', errors='replace'))
         except ValueError:
             continue
         content = ((entry.get('message') or {}).get('content')) if isinstance(entry, dict) else None
-        for item in content if isinstance(content, list) else []:
-            if isinstance(item, dict) and item.get('type') == 'tool_use':
-                found.append((str(item.get('name') or ''), item.get('input') or {}, when(entry)))
-    return found
+        for item in reversed(content) if isinstance(content, list) else []:
+            if not isinstance(item, dict):
+                continue
+            if item.get('type') == 'tool_result':
+                results[item.get('tool_use_id')] = image_ok(item)
+                continue
+            if item.get('type') != 'tool_use':
+                continue
+            path = given_path(item.get('input'))
+            if path not in targets or path in decided:
+                continue
+            name = str(item.get('name') or '')
+            if name in EDIT_TOOLS:
+                decided[path] = None
+            elif name == 'Read' and results.get(item.get('id')):
+                # 시각을 모르는 줄이면 다시 찍기(수정 시각) 검사만 건너뛴다 — 받은 것은 확인됐다
+                at = when(entry)
+                decided[path] = math.inf if at is None else at
+    return decided
 
 
-def seen_after_edit(path: pathlib.Path, uses: list) -> bool:
-    """이 대화에서 마지막 Write · Edit 뒤에 Read 했고, 그 Read 뒤에 파일이 다시 바뀌지 않았나(Bash 로 다시 찍기 — 수정 시각)"""
-    target = os.path.realpath(path)
-    last_read = last_edit = -1
-    read_at = None
-    for index, (name, tool_input, at) in enumerate(uses):
-        given = tool_input.get('file_path') or tool_input.get('notebook_path') if isinstance(tool_input, dict) else None
-        if not isinstance(given, str) or os.path.realpath(os.path.expanduser(given)) != target:
-            continue
-        if name == 'Read':
-            last_read, read_at = index, at
-        elif name in EDIT_TOOLS:
-            last_edit = index
-    if last_read <= last_edit:
+def seen_after_edit(path: pathlib.Path, read_at) -> bool:
+    """마지막 Write · Edit 뒤에 그림을 받은 Read 가 있고(시각을 안다), 그 Read 뒤에 파일이 다시 바뀌지 않았나(Bash 로 다시 찍기 — 수정 시각)"""
+    if read_at is None:
         return False
     try:
-        changed_at = os.path.getmtime(path)
+        return os.path.getmtime(path) <= read_at
     except OSError:
         return False
-    return read_at is None or changed_at <= read_at
 
 
 def problem(plan_text: str, transcript: str, bases: list, images: list = None) -> str:
@@ -103,7 +163,7 @@ def problem(plan_text: str, transcript: str, bases: list, images: list = None) -
     found = lines(plan_text)
     if not found:
         return f'시안 근거 줄이 없다 — {how}'
-    uses = tool_uses(transcript)
+    reads = last_reads(transcript, {os.path.realpath(resolve(path, bases)) for path, _ in found if path})
     checked = {}
     for path, change in found:
         real = resolve(path, bases)
@@ -111,8 +171,8 @@ def problem(plan_text: str, transcript: str, bases: list, images: list = None) -
             reason = f'근거 줄 `{path or "(빈 경로)"}` 에 전과 달라진 점이 없다'
         elif not real.exists():
             reason = f'근거 줄의 `{path}` 파일이 없다'
-        elif not seen_after_edit(real, uses):
-            reason = f'`{path}` 를 이 대화에서 (마지막으로 고치거나 다시 찍은 뒤) Read 로 열어 본 적이 없다'
+        elif not seen_after_edit(real, reads.get(os.path.realpath(real))):
+            reason = f'`{path}` 를 이 대화에서 (마지막으로 고치거나 다시 찍은 뒤) Read 로 열어 그림을 받은 적이 없다'
         else:
             reason = ''
         checked[os.path.realpath(real)] = reason
@@ -129,6 +189,16 @@ def problem(plan_text: str, transcript: str, bases: list, images: list = None) -
     return f'{next(iter(checked.values()))} — {how}'
 
 
-def images_in(text: str) -> list:
-    """글 안의 그림 경로(.png · .jpg · .jpeg · .webp · .gif) — 주소(http)는 뺀다"""
-    return [match for match in IMAGE.findall(text or '') if '://' not in match and not match.startswith('//')]
+def images_in(text: str, known: list = None) -> list:
+    """글 안의 그림 경로(.png · .jpg · .jpeg · .webp · .gif) — 주소(http)는 뺀다.
+    공백이 든 경로는 Markdown 링크 대상 · 따옴표 · 백틱 · <…> 안이거나 known(근거 줄 경로)과 글자 그대로 같을 때 통째로 읽는다"""
+    rest, found = text or '', []
+    for path in sorted({path for path in known or [] if path and ' ' in path}, key=len, reverse=True):
+        if path in rest:
+            found.append(path)
+            rest = rest.replace(path, ' ')
+    for match in WRAPPED.finditer(rest):
+        found.append(next(group for group in match.groups() if group).strip())
+    rest = WRAPPED.sub(' ', rest)
+    found.extend(IMAGE.findall(rest))
+    return [path for path in found if '://' not in path and not path.startswith('//')]

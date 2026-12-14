@@ -17,17 +17,20 @@ const PLACEHOLDER = /^<[^>]*>$/
 /** @param {unknown} value @returns {string[]} */
 const names = (value) => (Array.isArray(value) ? value.filter((name) => typeof name === 'string' && name) : [])
 
-/** 팩의 모든 에이전트 이름 @param {any} config @returns {string[]} */
-const packAgents = (config) => (config?.repos ?? []).flatMap((/** @type {any} */ repo) => [
+/** 레포 하나를 맡은 에이전트 — agents · apps[].agent · packagesAgent(config.mjs repoOfAgent 와 같은 범위) @param {any} repo @returns {string[]} */
+const repoAgents = (repo) => [
   ...names(repo?.agents),
   ...names(repo?.packagesAgent ? [repo.packagesAgent] : []),
-  ...Object.values(repo?.apps ?? {}).map((/** @type {any} */ app) => app?.agent).filter(Boolean),
-])
+  ...names(Object.values(repo?.apps ?? {}).map((/** @type {any} */ app) => app?.agent)),
+]
+
+/** 팩의 모든 에이전트 이름 @param {any} config @returns {string[]} */
+const packAgents = (config) => (config?.repos ?? []).flatMap(repoAgents)
 
 /** 운영 확인이 필요한 에이전트 이름 @param {any} config @returns {Set<string>} */
 export const liveAgents = (config) => new Set([
   ...(config?.servers ?? []).flatMap((/** @type {any} */ server) => names(server?.agents)),
-  ...(config?.repos ?? []).filter((/** @type {any} */ repo) => repo?.layer === 'be').flatMap((/** @type {any} */ repo) => names(repo?.agents)),
+  ...(config?.repos ?? []).filter((/** @type {any} */ repo) => repo?.layer === 'be').flatMap(repoAgents),
   ...packAgents(config).filter((name) => name.endsWith('-be')),
   ...names(config?.liveCheck?.agents),
 ])
@@ -48,9 +51,25 @@ export const liveAgentsOf = (text, config) => {
   return [...liveAgents(config)].filter((name) => rows.some((row) => new RegExp(`(?<![\\w-])${escape(name)}(?![\\w-])`).test(row)))
 }
 
-/** `- Live check:` 줄 → { before, after } · 없으면 null — 줄이 여럿이면 마지막 줄(미완성 줄 아래에 새로 적은 것) @param {string} text */
+/**
+ * Checkpoint 절에서 코드 블록(펜스 줄 사이) 밖의 줄만 — 완료 조건 · 예시로 적은 줄을 근거로 치지 않는다
+ * @param {string} text
+ */
+export const checkpointText = (text) => {
+  const section = text.match(/^## Checkpoint[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1] ?? ''
+  let fence = ''
+  const kept = []
+  for (const row of section.split('\n')) {
+    const mark = row.match(/^\s*(```|~~~)/)?.[1]
+    if (mark && (!fence || fence === mark)) fence = fence ? '' : mark
+    else if (!fence) kept.push(row)
+  }
+  return kept.join('\n')
+}
+
+/** Checkpoint 의 `- Live check:` 줄 → { before, after } · 없으면 null — 줄이 여럿이면 마지막 줄(미완성 줄 아래에 새로 적은 것) @param {string} text */
 export const liveCheckLine = (text) => {
-  const raw = [...text.matchAll(LINE)].at(-1)?.[1]?.replace(/`/g, '').trim()
+  const raw = [...checkpointText(text).matchAll(LINE)].at(-1)?.[1]?.replace(/`/g, '').trim()
   if (raw === undefined) return null
   const found = raw.match(BEFORE_AFTER)
   const clean = (/** @type {string | undefined} */ part) => (part && !PLACEHOLDER.test(part.trim()) ? part.trim() : '')

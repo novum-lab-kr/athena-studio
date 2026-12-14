@@ -9,37 +9,71 @@
 Artifact 올리기는 막지 않는다 — Artifact 를 가진 pm · design 은 Bash 가 없어 자기 HTML 을 찍지 못하고, 실제 화면 확인은 앱 담당이 한다(결정 R1 · D2).
 통과 조건은 scripts/lib/visual_check.py — 계획서 `- Visual check: <경로> — <전과 달라진 점>` 줄 · 그 파일을 고친 뒤 이 대화에서 Read.
 막으면 이유와 푸는 법을 한 줄로 돌려준다(permissionDecision deny). 끄기: 환경 ATHENA_SEND_GATE=off.
-계획서를 못 찾거나 훅이 망가지면 막지 않는다(묶인 계획서 없는 세션 · 오류는 통과 — exit 0).
+묶인 계획서가 없는 세션 · 훅 오류는 막지 않는다(exit 0). 묶인 계획서(pane 기록 · ATHENA_PLAN)가 있는데 읽지 못하면 막고 고치는 법을 알린다.
 """
 import json
 import os
 import pathlib
 import re
+import shlex
 import sys
 
 ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 import visual_check  # noqa: E402
 
-SEND_FILE = re.compile(r'/send/[^/]+\.md$')
-LEAD_SEND = re.compile(r'lead-send\.py')
+# 역할 넘김 파일 — 본체 docs/knowledge/items/<아이템>/send/<받는 역할>.md 만(레포의 docs/send/… 같은 일반 문서는 아니다)
+SEND_FILE = re.compile(r'(?:^|/)docs/knowledge/items/[^/]+/send/[^/]+\.md$')
+SHELL_BREAK = set(';|&()\n')
+PYTHON = re.compile(r'^python(?:3(?:\.\d+)?)?$')
+ENV_SET = re.compile(r'^[A-Za-z_]\w*=')
 
 
-def plan_text() -> str:
-    """묶인 계획서 글 — pane 기록 → ATHENA_PLAN 순(pane_request.plan_of). 못 찾으면 ''.
-    pane_request 는 import 때 prompt-menu.json 을 읽으니 여기서 늦게 불러온다(athena-studio gotchas)"""
+def plan_text():
+    """묶인 계획서 (주어진 경로, 글) — pane 기록 → ATHENA_PLAN 순(pane_request.plan_of). 묶인 게 없으면 ('', ''),
+    묶였는데 못 읽으면 (경로, None). pane_request 는 import 때 prompt-menu.json 을 읽으니 여기서 늦게 불러온다(athena-studio gotchas)"""
+    import pane_request
+    import agent_turn
+    given = pane_request.plan_of(pane_request.caller_pane())
+    if not given:
+        return '', ''
+    path = agent_turn.plan_path(given)
     try:
-        import pane_request
-        import agent_turn
-        path = agent_turn.plan_path(pane_request.plan_of(pane_request.caller_pane()))
-    except Exception:
-        path = None
-    if path is None:
-        return ''
-    try:
-        return path.read_text(encoding='utf-8')
+        return given, path.read_text(encoding='utf-8') if path else None
     except OSError:
-        return ''
+        return given, None
+
+
+def script_and_args(words: list) -> list:
+    """python3 [-옵션…] <스크립트> <인자…> 의 스크립트부터 — 옵션만 있으면 []"""
+    for index, word in enumerate(words):
+        if not word.startswith('-'):
+            return words[index:]
+    return []
+
+
+def lead_send_args(command: str):
+    """Bash 명령에서 실제 lead-send.py 호출들의 인자 — 호출이 없으면 []. 같은 줄의 다른 명령(rg 'lead-send.py' …)은 보지 않는다.
+    셸 글로 못 나누면(따옴표가 안 닫힘 등) 명령 전체를 한 인자로 본다(이름이 들었을 때만)"""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=';|&()')
+        lexer.whitespace_split = True
+        lexer.whitespace = ' \t\r'
+        tokens = list(lexer)
+    except ValueError:
+        return [command] if 'lead-send.py' in command else []
+    found, segment = [], []
+    for token in tokens + [';']:
+        if token and set(token) <= SHELL_BREAK:
+            words = [word for word in segment if not ENV_SET.match(word)]
+            if words and PYTHON.match(os.path.basename(words[0])):
+                words = script_and_args(words[1:])
+            if words and os.path.basename(words[0]) == 'lead-send.py':
+                found.extend(words[1:])
+            segment = []
+        else:
+            segment.append(token)
+    return found
 
 
 def written_text(name: str, tool_input: dict) -> str:
@@ -52,37 +86,47 @@ def written_text(name: str, tool_input: dict) -> str:
     return '\n'.join(str(edit.get('new_string') or '') for edit in edits if isinstance(edit, dict)) if isinstance(edits, list) else ''
 
 
-def target(data: dict):
-    """막을 대상이면 (무엇, 그림 경로 목록) · 아니면 None"""
+def send_file(path: str) -> bool:
+    """역할 넘김 파일인가 — 경로를 정리(.. · 링크)한 뒤 본다"""
+    return bool(path) and bool(SEND_FILE.search(os.path.realpath(os.path.expanduser(path)).replace(os.sep, '/')))
+
+
+def target(data: dict, known: list):
+    """막을 대상이면 (무엇, 그림 경로 목록) · 아니면 None — known 은 근거 줄 경로(공백 든 경로를 통째로 읽으려고)"""
     name = str(data.get('tool_name') or '')
     tool_input = data.get('tool_input') or {}
     if name == 'Bash':
-        command = str(tool_input.get('command') or '')
-        images = visual_check.images_in(command) if LEAD_SEND.search(command) else []
+        images = [image for arg in lead_send_args(str(tool_input.get('command') or '')) for image in visual_check.images_in(arg, known)]
         return ('아테나에게 그림 보내기', images) if images else None
-    if name in ('Write', 'Edit', 'MultiEdit') and SEND_FILE.search(str(tool_input.get('file_path') or '')):
-        images = visual_check.images_in(written_text(name, tool_input))
+    if name in ('Write', 'Edit', 'MultiEdit') and send_file(str(tool_input.get('file_path') or '')):
+        images = visual_check.images_in(written_text(name, tool_input), known)
         return ('다른 역할에게 그림 넘기기', images) if images else None
     return None
+
+
+def deny(what: str, reason: str) -> None:
+    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+                                             'permissionDecisionReason': f'🚧 {what} 막힘 — {reason}'}}, ensure_ascii=False))
 
 
 def main() -> None:
     if not os.environ.get('ATHENA_AGENT') or os.environ.get('ATHENA_SEND_GATE') == 'off':
         return
     data = json.load(sys.stdin)
-    found = target(data)
-    if not found:
-        return
-    text = plan_text()
-    if not text:
+    if not target(data, []):
+        return  # 그림을 보내지 않는 호출은 계획서도 읽지 않는다(근거 줄 경로는 공백 든 그림을 더 찾을 뿐 대상을 넓히지 않는다)
+    given, text = plan_text()
+    found = target(data, [path for path, _ in visual_check.lines(text or '')])
+    if not found or not given:
         return
     what, images = found
+    if text is None:
+        deny(what, f'묶인 계획서 `{given}` 를 읽지 못한다(옮겨졌거나 지워짐) — ATHENA_PLAN 을 지금 계획서 경로로 고치거나 아테나에 계획서를 다시 묶어 달라고 한 뒤 다시 보낸다')
+        return
     bases = [data.get('cwd') or os.getcwd(), str(ATHENA_DIR)]
     reason = visual_check.problem(text, str(data.get('transcript_path') or ''), bases, images)
-    if not reason:
-        return
-    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-                                             'permissionDecisionReason': f'🚧 {what} 막힘 — {reason}'}}, ensure_ascii=False))
+    if reason:
+        deny(what, reason)
 
 
 if __name__ == '__main__':
