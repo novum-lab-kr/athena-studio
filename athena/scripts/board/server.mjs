@@ -40,7 +40,8 @@ import { execFile, execFileSync, spawn } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
 import { archiveBundle, commitArchive, listHistory, readHistoryItem } from './archive.mjs'
 import { answerRequest, cancelRequest, listRequests, openRequest } from '../lib/requests.mjs'
-import { doneTimes, observePlanStatus, readEvents } from '../lib/events.mjs'
+import { doneTimes, observePlanStatus, planActivity, planKeyOf, readEvents } from '../lib/events.mjs'
+import { autoFlowOf, planProgress } from './plan-progress.mjs'
 import { groupByPlan, parseSinceDate, summarize } from '../lib/metrics.mjs'
 import { planTitles } from './plan-titles.mjs'
 import { scanSessions, workTotals } from '../lib/session-work.mjs'
@@ -69,6 +70,51 @@ import { cleanupWorktree, withCleanupLine, worktreePathsOf } from './worktree-cl
 import { branchFinished, CLOSE_AFTER_MS, closeBlock, createCloseTimer, hasDraft, openStepsFor, paneIdle, prBranchesOf } from './pane-close.mjs'
 import { languageOf, readDictionaries, translate } from './i18n.mjs'
 import { autoDoneDone, autoReopenedFor, clearReopened, needsAutoReopen, reopenLines, boardPaneOf, boundPaneIds, checkpointOf, DONE_KEEP_DAYS, field, followUpDue, followUpIssue, hasOpenSteps, issueLinksOf, nextPaneWatch, plain, TEMPLATE_PLACEHOLDER_LINES, planFiles, planRefs, progressOf, PROTECTED_BRANCH, readPaneSessions, statusOf } from './plan-bind.mjs'
+
+// 묶인 pane 의 마지막 차례 시각(ms) — 차례 상태 파일(scripts/lib/agent_turn.py)의 ts(초). 없거나 못 읽으면 0
+const paneTurnAt = (paneId) => {
+  if (!BOOT_PATHS.state) return 0
+  try {
+    return (Number(JSON.parse(readFileSync(join(BOOT_PATHS.state, 'agent-turn', `${paneId}.json`), 'utf8')).ts) || 0) * 1000
+  } catch {
+    return 0
+  }
+}
+// 자동 리뷰 대기열에 든 계획서(*.json — 기다림 · *.json.working — 처리기가 리뷰하는 중). 자리는 scripts/pr-auto.mjs QUEUE_DIR 와 같은 규칙.
+// 대기열 파일의 plan 은 넣은 쪽에 따라 절대 경로일 수 있어 plans/ 뒤로 맞춘다. 못 읽으면 빈 목록(진행 칸에서 'review' 만 빠진다)
+const queuedPlans = () => {
+  const realRoot = realpathSync(ROOT)
+  const packKey = BOOT_PATHS.mode === 'packs' ? `:${BOOT_PATHS.packId}` : ''
+  const dir = process.env.ATHENA_PR_AUTO_QUEUE || (BOOT_PATHS.mode === 'packs' ? join(BOOT_PATHS.packDataReal, 'state', 'pr-auto-queue') : `/tmp/athena-pr-auto-queue-${createHash('sha1').update(realRoot + packKey).digest('hex').slice(0, 8)}`)
+  const plans = new Set()
+  let files = []
+  try { files = readdirSync(dir).filter((file) => /\.json(\.working)?$/.test(file)) } catch { return plans }
+  for (const file of files) {
+    try { plans.add(planKeyOf(String(JSON.parse(readFileSync(join(dir, file), 'utf8')).plan ?? ''))) } catch { /* 처리기가 막 옮긴 파일 */ }
+  }
+  return plans
+}
+// 일하는 pane 의 "지금" 은 10분 단위로 내린다 — 수집(3초)마다 값이 바뀌면 화면 · 폰에 변경을 계속 보낸다
+const ACTIVITY_STEP_MS = 10 * 60_000
+// 계획서 카드마다 진행 칸 넷(waitingFor · lastActivity · stage · stale)을 채운다. 열린 요청을 못 읽으면 요청 몫 'answer' 만 빠진다(앱 workList 가 요청으로 다시 본다)
+const fillProgress = (plans, paneStatuses, now) => {
+  let requested = new Set()
+  try { requested = new Set(listRequests(ROOT).requests.map((request) => request.links?.plan).filter(Boolean)) } catch (error) { console.log(`⚠️ 진행 칸 — 요청을 읽지 못했다: ${error.message}`) }
+  const queued = queuedPlans()
+  const activity = planActivity(ROOT)
+  const workingAt = Math.floor(now / ACTIVITY_STEP_MS) * ACTIVITY_STEP_MS
+  for (const plan of plans) {
+    // 일하는 pane 은 지금 움직이는 중 · 쉬는 pane 은 마지막 차례 시각
+    const paneAt = Math.max(0, ...plan.agents.map((id) => (paneStatuses.get(id) === 'working' ? workingAt : paneTurnAt(id))))
+    // 리뷰 pane(Review · Security review 줄)이 일하면 리뷰를, 그 밖의 묶인 pane 이 일하면 에이전트를 기다린다
+    const reviewPanes = new Set(plan.flow.reviewPanes)
+    const reviewing = plan.agents.some((id) => reviewPanes.has(id) && paneStatuses.get(id) === 'working')
+    const working = plan.agents.some((id) => !reviewPanes.has(id) && paneStatuses.get(id) === 'working')
+    const events = activity.get(plan.id)
+    // 묶인 pane 이 입력 대기(권한 창처럼 요청 없이 멈춤 — plan.waiting)여도 사용자 답을 기다린다
+    Object.assign(plan, planProgress(plan, { requested: requested.has(plan.id) || plan.waiting, queued: queued.has(plan.id), reviewing, working, eventAt: events?.at ?? 0, fresh: events?.fresh ?? 0, paneAt, now }))
+  }
+}
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 // 화면 문구 사전(i18n/<언어>.json) — 앱이 본체 .claude/settings.local.json 에 적은 언어를 부를 때마다 읽는다(앱에서 바꾸면 바로 따른다)
@@ -189,7 +235,7 @@ const readPlan = (path) => {
   } catch {
     return null
   }
-  return {
+  const card = {
     kind: 'plan',
     created,
     id: relative(ROOT, path),
@@ -223,6 +269,9 @@ const readPlan = (path) => {
     mtime,
     html: existsSync(path.replace(/\.md$/, '.html')) ? relative(ROOT, path.replace(/\.md$/, '.html')) : null,
   }
+  // 진행 칸 재료(자동 리뷰 · 바로 머지 줄) — collect() 가 진행 칸을 채울 때만 읽는다. /api/state 에 실리지 않게 숨긴 칸
+  Object.defineProperty(card, 'flow', { value: autoFlowOf(checkpoint), enumerable: false })
+  return card
 }
 
 // 카드의 "시작" 시각 — 파일이 처음 생긴 때. birthtime 이 없거나(0) 수정 시각보다 뒤면 파일명 앞 YYYYMMDD 를 쓴다
@@ -1238,6 +1287,8 @@ const collect = async () => {
     plan.waiting = plan.agents.some((id) => paneStatuses.get(id) === 'waiting')
     if ((plan.working || plan.waiting) && (plan.column === 'review' || plan.column === 'done')) plan.column = 'doing'
   }
+  // 진행 칸 — 기다리는 것 · 마지막 움직임 · 단계 한 줄 · 멈춤(board/plan-progress.mjs · 2026-12-14 계획서 "진행 상황 보이기" 1단계)
+  fillProgress(plans, paneStatuses, now)
   // 에이전트 끝 · 멈춤 · 질문 알림 지키기(turn-watch.mjs)가 볼 것 — 이슈 카드에 합치기 전의 계획서 전부
   if (available) turnInputs = { plans: plans.map(({ id, status, leadPane, agents }) => ({ id, status, leadPane, agents })), panes, statuses: paneStatuses }
   // 끝난 일 자동 보관 — 화면(pane 목록)을 읽었을 때만(pane 이 닫혔는지 알아야 한다)
@@ -1267,7 +1318,7 @@ const collect = async () => {
     if (issue.status === 'open' && !plan.issues.includes(issue.id)) continue
     merged.add(plan.id)
     followBundle(issue, plan)
-    issue.linkedPlan = { id: plan.id, grade: plan.grade, owner: plan.owner, created: plan.created, mtime: plan.mtime, doneAt: plan.doneAt, status: plan.status, progress: plan.progress, blocked: plan.blocked, next: plan.next, workRef: plan.workRef, agents: plan.agents, leadPane: plan.leadPane, handoff: plan.handoff }
+    issue.linkedPlan = { id: plan.id, grade: plan.grade, owner: plan.owner, created: plan.created, mtime: plan.mtime, doneAt: plan.doneAt, status: plan.status, progress: plan.progress, blocked: plan.blocked, next: plan.next, workRef: plan.workRef, agents: plan.agents, leadPane: plan.leadPane, handoff: plan.handoff, waitingFor: plan.waitingFor, lastActivity: plan.lastActivity, stage: plan.stage, stale: plan.stale }
     // 계획서가 리뷰 단계면 이슈 카드도 리뷰 칸에
     if (issue.status === 'in_progress' && plan.status === 'ready_for_review') issue.column = 'review'
     if (plan.working && issue.column !== 'done') issue.column = 'doing'

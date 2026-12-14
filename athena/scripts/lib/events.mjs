@@ -63,6 +63,44 @@ export const doneTimes = (root) => {
   }
 }
 
+// 계획서마다 마지막 사건 시각(ms)과 새로 시작(lead.fresh — 아테나 · 에이전트 pane) 횟수 — 현황판 진행 칸(board/plan-progress.mjs)이 쓴다.
+// 사건의 plan 은 본체 기준 "plans/…md" 가 보통이고 절대 경로로 남은 옛 줄도 있어 "/plans/" 뒤로 잘라 맞춘다. 파일이 그대로면 다시 읽지 않는다
+/** @param {unknown} plan @returns {string} */
+export const planKeyOf = (plan) => {
+  const text = typeof plan === 'string' ? plan : ''
+  if (!text.startsWith('/')) return text
+  const at = text.lastIndexOf('/plans/')
+  return at >= 0 ? text.slice(at + 1) : text
+}
+// 대화를 실제로 비운 새로 시작만 센다 — done · resume-*(이미 지운 뒤 재개 단계 · scripts/lead-fresh.py stop_text). new-input · gave-up 등은 못 하고 끝난 것
+/** @param {unknown} result */
+const freshDone = (result) => result === 'done' || String(result ?? '').startsWith('resume-')
+/** @type {{ key: string, plans: Map<string, { at: number, fresh: number }> }} */
+let activityCache = { key: '', plans: new Map() }
+/** @param {string} root @returns {Map<string, { at: number, fresh: number }>} */
+export const planActivity = (root) => {
+  try {
+    const file = eventsFile(root)
+    const stat = statSync(file)
+    const key = `${file}:${stat.size}:${stat.mtimeMs}`
+    if (activityCache.key === key) return activityCache.plans
+    /** @type {Map<string, { at: number, fresh: number }>} */
+    const plans = new Map()
+    for (const event of readEvents(root)) {
+      const plan = planKeyOf(event.plan)
+      if (!plan) continue
+      const entry = plans.get(plan) ?? { at: 0, fresh: 0 }
+      entry.at = Math.max(entry.at, Date.parse(event.at) || 0)
+      if (event.type === 'lead.fresh' && freshDone(event.result)) entry.fresh += 1
+      plans.set(plan, entry)
+    }
+    activityCache = { key, plans }
+    return plans
+  } catch {
+    return new Map()
+  }
+}
+
 // 계획서 Status 변화 — 에이전트가 계획서 md 를 직접 고치므로 고치는 쪽에서 남길 수 없다.
 // 현황판이 훑을 때마다 지난번 본 상태와 비교해 바뀐 것만 남긴다(현황판이 꺼져 있던 동안의 변화는 다음에 볼 때 시각으로).
 // 처음(본 기록이 없을 때)은 지금 상태만 적어 두고 사건은 남기지 않는다 — 예전 계획서가 한꺼번에 "새로 생김" 으로 찍히지 않게

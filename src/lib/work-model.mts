@@ -22,6 +22,11 @@ export type BoardCard = {
   agents?: unknown
   mtime?: unknown
   doneAt?: unknown
+  // 진행 칸(현황판 board/plan-progress.mjs) — 옛 현황판에는 없다
+  waitingFor?: unknown
+  lastActivity?: unknown
+  stage?: unknown
+  stale?: unknown
   linkedPlan?: BoardCard
 }
 type PlanCard = BoardCard & { planId?: string }
@@ -29,6 +34,14 @@ type PlanCard = BoardCard & { planId?: string }
 type WaitingRequest = { plan?: unknown }
 
 export type WorkState = 'wait' | 'work' | 'blocked' | 'idle' | 'done'
+// 지금 누구를 기다리나(결정 D1 순서) — 사용자 답 · 자동 리뷰 · Actions(바로 머지) · 에이전트 · 아무도 안 움직임
+export type WaitingFor = 'answer' | 'review' | 'actions' | 'agent' | 'none'
+// 단계 한 줄 재료 — Progress 칸 n/m · 리뷰 바퀴 k/상한 · 새로 시작(lead.fresh) 횟수
+export type WorkStage = {
+  steps: { checked: number; total: number } | null
+  review: { round: number; max: number } | null
+  fresh: number
+}
 export type WorkItem = {
   id: string | undefined
   title: string
@@ -40,6 +53,11 @@ export type WorkItem = {
   agents: unknown[]
   mtime: number
   doneAt: number
+  // 진행 칸 — 현황판이 안 실었으면(옛 현황판) null · 0 · false
+  waitingFor: WaitingFor | null
+  lastActivity: number
+  stage: WorkStage | null
+  stale: boolean
 }
 
 // 카드 → 계획서 모양 하나로. 이슈에 붙은 계획서(linkedPlan)는 그 계획서 기준으로 본다
@@ -57,6 +75,25 @@ function stateOf(plan: PlanCard, waitingPlans: ReadonlySet<unknown>): WorkState 
   if (plan.working) return 'work'
   if (plan.status === 'blocked') return 'blocked'
   return 'idle'
+}
+
+const WAITING_FOR: readonly string[] = ['answer', 'review', 'actions', 'agent', 'none']
+// 열린 요청은 앱이 받은 목록이 먼저(stateOf 의 'wait' 와 같은 기준) — 없으면 현황판이 본 값
+function waitingForOf(plan: PlanCard, waitingPlans: ReadonlySet<unknown>): WaitingFor | null {
+  if (plan.status !== 'done' && waitingPlans.has(plan.planId)) return 'answer'
+  return typeof plan.waitingFor === 'string' && WAITING_FOR.includes(plan.waitingFor) ? (plan.waitingFor as WaitingFor) : null
+}
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+// 분수 칸 { a, b } — 둘 다 숫자일 때만
+function fractionOf<Key extends string>(value: unknown, top: Key, bottom: Key): Record<Key, number> | null {
+  if (!isRecord(value) || typeof value[top] !== 'number' || typeof value[bottom] !== 'number') return null
+  return { [top]: value[top], [bottom]: value[bottom] } as Record<Key, number>
+}
+function stageOf(value: unknown): WorkStage | null {
+  if (!isRecord(value)) return null
+  const steps = fractionOf(value.steps, 'checked', 'total')
+  const review = fractionOf(value.review, 'round', 'max')
+  return { steps, review, fresh: Number(value.fresh) || 0 }
 }
 
 // 한 줄 — 막힌 이유 → 상태 메모 → 다음 → 진행률 순으로 있는 것
@@ -85,10 +122,15 @@ export function workList(cards: unknown, requests: unknown = [], now: number = D
     mtime: Number(plan.mtime) || 0,
     // 완료로 바뀐 시각(현황판 사건 기록) — 없으면(기록 전에 끝난 것) 파일을 마지막으로 고친 시각
     doneAt: Number(plan.doneAt) || Number(plan.mtime) || 0,
+    waitingFor: waitingForOf(plan, waitingPlans),
+    lastActivity: Number(plan.lastActivity) || 0,
+    stage: stageOf(plan.stage),
+    stale: plan.stale === true,
   }))
   // done 은 진행 중 묶음에 들지 않는다 — 칸을 채워 두는 것뿐
   const rank: Record<WorkState, number> = { wait: 0, blocked: 1, work: 2, idle: 3, done: 4 }
   // 진행 중 = 지금 도는 일 + 내 답을 기다리는 일 — 열린 요청 · 일하는 pane · 묶인 pane(쉬는 중이어도 열려 있으면)이 있는 계획서만
+  // (pane 이 닫힌 진행 중 · 리뷰 대기 계획서를 넣는 것은 3단계 화면과 함께 — 2026-12-14 결정 R1. 이번엔 stale 칸만 싣는다)
   const doing = items.filter((item) => item.state === 'wait' || item.state === 'work' || (item.state !== 'done' && item.agents.length > 0)).sort((left, right) => rank[left.state] - rank[right.state] || right.mtime - left.mtime)
   const done = items.filter((item) => item.state === 'done' && now - item.doneAt < RECENT_DONE_MS).sort((left, right) => right.doneAt - left.doneAt).slice(0, RECENT_DONE_MAX)
   return { doing, done, counts: { doing: doing.length } }
@@ -120,6 +162,10 @@ const mobileItem = (item: WorkItem): MobileWorkItem => ({
   agents: item.agents.filter((agent): agent is string => typeof agent === 'string'),
   mtime: item.mtime,
   doneAt: item.doneAt,
+  waitingFor: item.waitingFor,
+  lastActivity: item.lastActivity,
+  stage: item.stage,
+  stale: item.stale,
 })
 export function mobileWork(cards: unknown, requests: unknown = [], now: number = Date.now()): Pick<MobileWork, 'doing' | 'done'> {
   const list = workList(cards, requests, now)

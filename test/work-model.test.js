@@ -3,6 +3,8 @@ const assert = require('node:assert/strict')
 const work = require('../src/lib/work-model.mts')
 
 const NOW = Date.parse('2026-10-21T06:00:00.000Z')
+// 진행 칸이 없는 옛 현황판 카드를 읽은 값
+const NO_PROGRESS = { waitingFor: null, lastActivity: 0, stage: null, stale: false }
 const plan = (id, extra = {}) => ({ kind: 'plan', id, title: id, status: 'in_progress', column: 'doing', grade: 'light', mtime: NOW - 60000, ...extra })
 
 test('목록: 진행 중은 답 기다림 → 막힘 → 일하는 중 → 쉬는 중 · 같으면 최근 것 먼저', () => {
@@ -153,12 +155,30 @@ test('폰 목록(mobileWork): 맥 [작업] 과 같은 묶음 · 순서 · 칸 �
   assert.deepEqual(phone.doing.map((item) => item.id), mac.doing.map((item) => item.id))
   assert.deepEqual(phone.done.map((item) => item.id), mac.done.map((item) => item.id))
   assert.deepEqual(phone.doing, [
-    { id: 'plans/feature/wait.md', title: 'plans/feature/wait.md', line: '', state: 'wait', grade: 'formal', maintenance: true, agents: [], mtime: NOW - 60000, doneAt: NOW - 60000 },
-    { id: 'plans/task/work.md', title: 'plans/task/work.md', line: '시험 추가 · 1/4', state: 'work', grade: 'light', maintenance: false, agents: ['p1'], mtime: NOW - 60000, doneAt: NOW - 60000 },
+    { id: 'plans/feature/wait.md', title: 'plans/feature/wait.md', line: '', state: 'wait', grade: 'formal', maintenance: true, agents: [], mtime: NOW - 60000, doneAt: NOW - 60000, ...NO_PROGRESS, waitingFor: 'answer' },
+    { id: 'plans/task/work.md', title: 'plans/task/work.md', line: '시험 추가 · 1/4', state: 'work', grade: 'light', maintenance: false, agents: ['p1'], mtime: NOW - 60000, doneAt: NOW - 60000, ...NO_PROGRESS },
   ])
-  assert.deepEqual(phone.done, [{ id: 'plans/task/done.md', title: 'plans/task/done.md', line: '', state: 'done', grade: 'light', maintenance: false, agents: [], mtime: NOW - 60000, doneAt: NOW - 5000 }])
+  assert.deepEqual(phone.done, [{ id: 'plans/task/done.md', title: 'plans/task/done.md', line: '', state: 'done', grade: 'light', maintenance: false, agents: [], mtime: NOW - 60000, doneAt: NOW - 5000, ...NO_PROGRESS }])
   assert.equal(JSON.stringify(phone).includes('/abs/'), false, 'html 절대 경로는 싣지 않는다')
   assert.deepEqual(work.mobileWork(null, null, NOW), { doing: [], done: [] })
+})
+
+test('진행 칸: 현황판 값을 그대로 옮긴다 · 이슈에 붙은 계획서도 · 열린 요청은 앱 목록이 먼저 · 옛 현황판(칸 없음 · 틀린 모양)은 빈 값', () => {
+  const stage = { steps: { checked: 2, total: 5 }, review: { round: 1, max: 3 }, fresh: 2 }
+  const progress = { waitingFor: 'review', lastActivity: NOW - 5000, stage, stale: false }
+  const cards = [
+    plan('plans/task/review.md', { ...progress, agents: ['p1'] }),
+    { kind: 'issue', id: 'issues/a.md', title: '이슈 A', column: 'doing', linkedPlan: plan('plans/task/linked.md', { ...progress, agents: ['p2'], waitingFor: 'none', stale: true, lastActivity: NOW - 4 * 86_400_000 }) },
+    plan('plans/task/asked.md', { ...progress, waitingFor: 'agent' }),
+    plan('plans/task/old.md', { agents: ['p3'], waitingFor: 'later', stage: { steps: 'x', review: { round: 1 }, fresh: 'a' }, stale: 'yes', lastActivity: 'x' }),
+  ]
+  const byId = new Map(work.workList(cards, [{ plan: 'plans/task/asked.md' }], NOW).doing.map((item) => [item.id, item]))
+  assert.deepEqual(['waitingFor', 'lastActivity', 'stage', 'stale'].map((key) => byId.get('plans/task/review.md')[key]), ['review', NOW - 5000, stage, false])
+  assert.deepEqual([byId.get('plans/task/linked.md').waitingFor, byId.get('plans/task/linked.md').stale], ['none', true])
+  assert.equal(byId.get('plans/task/asked.md').waitingFor, 'answer')
+  assert.deepEqual(['waitingFor', 'lastActivity', 'stage', 'stale'].map((key) => byId.get('plans/task/old.md')[key]), [null, 0, { steps: null, review: null, fresh: 0 }, false])
+  const phone = new Map(work.mobileWork(cards, [], NOW).doing.map((item) => [item.id, item]))
+  assert.deepEqual(phone.get('plans/task/review.md').stage, stage)
 })
 
 test('폰 작업 읽기(createWorkPeek): 맥처럼 현황판을 띄워 읽는다 · 겹친 부름은 한 번 · 띄운 뒤 잠깐은 읽기만 · 꺼졌으면 다시 띄운다', async () => {
