@@ -43,6 +43,9 @@ npm test          # test/*.test.js (node:test) — 순수 로직 + 데몬 통합
 - `npm test` 는 코어를 보지 않는다. `athena/` 를 고쳤으면 고친 곳에 맞는 코어 검사를 따로(`athena/` 에서):
   - `test/packs-test.sh`(본체 하나 · 약 1분) · `test/requests-test.sh`(사람에게 묻는 요청 · 약 30초) · `test/bodies-test.sh`(여러 본체 · update · 약 2분) · `test/bundle-test.sh`(번들 코어 · 약 1분) — 모두 임시 폴더에서 돌고 지운다(`KEEP=1` 이면 남김)
   - PR 자동 리뷰(`scripts/pr-auto.mjs` · `scripts/lib/pr-auto.mjs`)를 고쳤으면 `test/pr-auto-*-test.sh` 여덟 개(주제별 · 공통 준비는 `test/_pr-auto-lib.sh` · 각 몇 초~몇 분 · 가짜 리뷰어 · GitHub 를 건드리지 않는다) — `unit`(판정 · 표시 줄 · 대상 · 라벨) · `diff`(큰 diff) · `reviewers`(가짜 리뷰어 실행 · 직접 실행 판정) · `ship`(ship.sh · commit.sh 이어지는 곳) · `merge`(머지 확인 · 알림 · 끊긴 뒤 이어받기) · `rounds`(리뷰 라운드 · 짧은 리뷰 · 옛 줄 읽기) · `direct`(PR 끔 바로 머지 · 리뷰 문 · 보안 문) · `delegate`(지시문). 검증 범위가 헬퍼 · pr-auto 를 따라 골라 준다
+  - 운영 확인 관문(`athena/scripts/lib/live-check.mjs` — 서버 · 데이터 계획서를 done 으로 옮길 때 `- Live check:` 줄 · 현황판 이동 · 자동 완료 · `local-finish.mjs`)을 고쳤으면 `test/live-check-test.sh`(몇 초)
+  - 최근 정정(`athena/scripts/recent-corrections.mjs` — 리드 기록 [정정] 줄 → `delegate.sh` 지시문 절 · 학습 후보)을 고쳤으면 `test/recent-corrections-test.sh`(몇 초 · 임시 본체)
+  - 주간 점검(`athena/scripts/weekly-check.mjs` — 지난 한 주 정정 · 다시 고친 수 · 리뷰 바퀴 · 토큰 보고서 · 현황판의 한 시간 타이머)을 고쳤으면 `test/weekly-check-test.sh`(몇 초 · 임시 본체 · 가짜 대화 기록)
   - 머지 뒤 전체 검증(`scripts/full-verify.mjs` · `scripts/lib/full-verify.mjs` — 그림자 · 하루 한 번 · 실패 이슈 · 현황판의 한 시간 타이머 · pr-auto 의 머지 뒤 띄우기)을 고쳤으면 `test/full-verify-test.sh`(몇 초 · 임시 코어 사본 · 임시 git 레포 · 가짜 검증 스크립트)
   - 현황판 자동 완료 · 자동 보관 판정(`scripts/board/plan-bind.mjs` · `server.mjs` `autoDonePlans` · `autoArchive` · 묶인 pane)을 고쳤으면 `test/board-auto-test.sh`(몇 초 · gh · 화면을 부르지 않는다)
   - 현황판 PR 자동 리뷰 안전망(`server.mjs` `autoReviewPlans` — 같은 HEAD 한 번 넣기 · 계획서 "- Auto review:" 줄을 지우면 같은 HEAD 다시 넣기)을 고쳤으면 `test/board-auto-review-requeue-test.sh`(몇 초 · 임시 코어 사본 · 가짜 gh · 가짜 처리기 잠금으로 진짜 현황판 서버)
@@ -78,7 +81,7 @@ npm test          # test/*.test.js (node:test) — 순수 로직 + 데몬 통합
   - 계획서 지시 칸 검사(`athena/scripts/lib/plan-check.mjs` · `scripts/plan-check.mjs` · `delegate.sh` 의 띄우기 전 검사 — 경고만)를 고쳤으면 `test/plan-check-test.sh`(몇 초 · `test/fixtures/plan-check/` 의 G1~G4 통과 · B · A · C 걸림 · 사람용 앞부분 빈 칸 `human-empty` · CLI 종료 0 · `plan.check` 기록). 지표 탭 집계(`scripts/lib/metrics.mjs` `planChecks`)는 `test/metrics-test.sh`
   - 다이어그램 테마(`scripts/diagram-theme.mjs` · `.css`)를 고쳤으면 `test/diagram-theme-test.sh`(몇 초) — 그리고 `docs/diagrams/*.html` 에 다시 입힌다
   - 화면 계층(`scripts/lib/screen.py` · `screen.mjs`)을 고쳤으면 `scripts/screen-lint.sh` · `scripts/screen-check/check.sh`(golden 비교) · 경로를 바꿨으면 `scripts/path-lint.sh`
-  - 위임 에이전트 훅 설정(`athena/scripts/lib/agent_hooks.py` — `agent-context.py` · `delegate.sh` 가 같이 쓴다) · 큰 파일 통째 읽기 알림 훅(`scripts/hooks/big-read-notice.py`)을 고쳤으면 `test/agent-hooks-test.sh`(몇 초)
+  - 위임 에이전트 훅 설정(`athena/scripts/lib/agent_hooks.py` — `agent-context.py` · `delegate.sh` 가 같이 쓴다) · 큰 파일 통째 읽기 막기 훅(`scripts/hooks/big-read-notice.py` — 같은 파일 첫 번째만 막음) · 시안 관문 훅(`scripts/hooks/send-gate.py` · `scripts/lib/visual_check.py` — `- Visual check:` 줄)을 고쳤으면 `test/agent-hooks-test.sh`(몇 초)
   - 위임 에이전트를 띄우기 전 워크트리 폴더 믿음 미리 적기(`athena/scripts/lib/claude_trust.py` — `delegate.sh` 가 Claude 일 때 부른다 · `~/.claude.json` `projects.<워크트리 실제 경로>.hasTrustDialogAccepted`)를 고쳤으면 `test/claude-trust-test.sh`(몇 초 · 가짜 HOME · 진짜 claude 를 부르지 않는다)
   - reviewer 결론 기다리기(`athena/scripts/review-wait.sh` — 보안 검토를 같이 띄웠으면 `- Security result:` 줄도 같이)를 고쳤으면 `test/review-wait-test.sh`(약 10초 · 임시 레포)
   - `commit.sh` 의 미리 올린 변경 판정(이름 바꾸기 포함)을 고쳤으면 `test/commit-staged-test.sh`(몇 초 · 임시 레포)

@@ -502,6 +502,7 @@
   "srv.err.planMove": "Couldn't find the plan, or the target column is invalid",
   "srv.err.planArchived": "Archived plans can't be moved",
   "srv.err.planNoStatus": "The plan Checkpoint has no Status line",
+  "srv.err.liveCheck": "Not moved to done — {reason}",
   "srv.err.noPane": "Couldn't find the pane to send to (only Athena or agent panes)",
   "srv.err.badPrompt": "The instruction is empty or too long",
   "srv.err.noIssue": "Couldn't find the issue file",

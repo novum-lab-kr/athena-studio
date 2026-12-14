@@ -48,6 +48,7 @@ import { codexHome } from '../lib/codex-local.mjs'
 import { applyBatch, applyLearn, checkLearnWithJev, discardLearn, discardMany, editCandidates, editLearned, isLearnIssue, listLearn, removeLearned, tidyLine } from './learn.mjs'
 import { updatePlan, withPlanLock, writeAtomic } from '../lib/plan-update.mjs'
 import { STATUS_WORD } from '../lib/plan-status.mjs'
+import { liveCheckReason } from '../lib/live-check.mjs'
 import { createHandoffWatch, handoffStateOf, HANDOFF_EVERY_MS } from '../lib/handoff.mjs'
 import { jevEnabled } from '../lib/jev.mjs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -401,6 +402,13 @@ const noteLeftoverForLead = (plan, reason) => {
     renameSync(join(folder, `.${name}.tmp`), join(folder, `${name}.json`))
   } catch (error) { console.log(`⚠️ 남은 빈 칸 알림을 남기지 못함 ${plan.id}: ${error.message}`) }
 }
+// 자동 완료 실패는 계획서 · 이유마다 한 번만 찍는다(Live check 거부처럼 고칠 때까지 매 주기 같은 이유가 난다)
+const autoDoneFailNoted = new Set()
+const noteAutoDoneFail = (id, error) => {
+  if (autoDoneFailNoted.has(`${id}\n${error}`)) return
+  autoDoneFailNoted.add(`${id}\n${error}`)
+  console.log(`⚠️ 자동 완료 실패 ${id}: ${error}`)
+}
 const openStepsNoted = new Set() // 보류 알림은 PR 묶음마다 한 번만(매 3초 같은 줄을 찍지 않게)
 const autoDonePlans = async (plans, panesAvailable) => {
   // pane 목록을 읽지 못하면 닫힘을 확인할 수 없다.
@@ -430,7 +438,7 @@ const autoDonePlans = async (plans, panesAvailable) => {
     const merged = last.mergedAt ? new Date(last.mergedAt).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 16) : ''
     const reason = `${counted.length > 1 ? `자동 — PR ${counted.length}개 모두 머지됨(마지막 #${last.number} → ${last.base}, ${merged})` : `자동 — PR #${last.number} 이 ${last.base} 에 머지됨(${merged})`}${leftoverNote(plan)}`
     const error = setPlanStatus(plan.id, 'done', reason, mergedMark(counted))
-    if (error) { console.log(`⚠️ 자동 완료 실패 ${plan.id}: ${error}`); return }
+    if (error) { noteAutoDoneFail(plan.id, error); return }
     console.log(`✅ 자동 완료 ${plan.id} — ${reason}`)
     noteLeftoverForLead(plan, reason)
     plan.status = 'done'
@@ -447,7 +455,7 @@ const autoDonePlans = async (plans, panesAvailable) => {
     if (autoDoneDone(planText, direct.mark) && !autoReopenedFor(planText, direct.mark)) continue
     const reason = `자동 — ${direct.why}${leftoverNote(plan)}`
     const error = setPlanStatus(plan.id, 'done', reason, direct.mark)
-    if (error) { console.log(`⚠️ 자동 완료 실패 ${plan.id}: ${error}`); continue }
+    if (error) { noteAutoDoneFail(plan.id, error); continue }
     console.log(`✅ 자동 완료 ${plan.id} — ${reason}`)
     noteLeftoverForLead(plan, reason)
     plan.status = 'done'
@@ -1383,6 +1391,11 @@ const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false) => 
       const oldStatus = text.match(/^- Status:.*$/m)?.[0]
       const oldUpdated = text.match(/^- Updated:.*$/m)?.[0]
       if (!oldStatus) return say('srv.err.planNoStatus')
+      // 서버 · 데이터 계획서는 운영 확인 줄(- Live check:)이 있어야 done — 사람 이동 · 자동 완료 모두(lib/live-check.mjs · 결정 D1). 팩 설정을 다시 읽어 끄기가 바로 먹는다
+      if (status === 'done') {
+        const live = liveCheckReason(text, (() => { try { return loadConfig(ROOT) } catch { return config } })())
+        if (live) return say('srv.err.liveCheck', { reason: live })
+      }
       // 상태 값만 바꾸고 뒤의 설명은 둔다
       // in-progress 같은 하이픈 · 공백 표기도 정식 낱말로 바꾼다(plan-status.mjs)
       const replaced = STATUS_WORD.test(oldStatus) ? oldStatus.replace(STATUS_WORD, status) : oldStatus.replace(/^- Status:\s*/, `- Status: ${status} — `)
@@ -2056,6 +2069,8 @@ createServer((request, response) => {
   // 켜자마자는 안 띄운다(시험 · 잠깐 켠 현황판이 무거운 검증을 시작하지 않게)
   setInterval(() => {
     try { spawn(process.execPath, [join(ROOT, 'scripts/full-verify.mjs'), '--daily'], { cwd: ROOT, detached: true, stdio: 'ignore' }).unref() } catch (error) { console.error(`⚠️ 하루 전체 검증을 못 띄움: ${error.message}`) }
+    // 주간 점검(scripts/weekly-check.mjs) — 이번 주 보고서가 있거나 끈 팩(weeklyCheck: false)이면 그쪽이 건너뛴다
+    try { spawn(process.execPath, [join(ROOT, 'scripts/weekly-check.mjs')], { cwd: ROOT, detached: true, stdio: 'ignore' }).unref() } catch (error) { console.error(`⚠️ 주간 점검을 못 띄움: ${error.message}`) }
   }, 60 * 60 * 1000)
   console.log(`아테나 현황판: http://localhost:${PORT}  (3초마다 갱신 · Ctrl+C 로 종료)`)
 })

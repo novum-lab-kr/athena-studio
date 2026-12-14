@@ -502,6 +502,7 @@
   "srv.err.planMove": "계획서를 찾지 못했거나 옮길 칸이 올바르지 않아요",
   "srv.err.planArchived": "보관(archive)된 계획서는 옮길 수 없어요",
   "srv.err.planNoStatus": "계획서 Checkpoint 에 Status 줄이 없어요",
+  "srv.err.liveCheck": "완료로 옮기지 않았어요 — {reason}",
   "srv.err.noPane": "보낼 pane 을 찾지 못했어요 (아테나·에이전트 pane 에만 보낼 수 있어요)",
   "srv.err.badPrompt": "지시문이 비어 있거나 너무 길어요",
   "srv.err.noIssue": "이슈 파일을 찾지 못했어요",
