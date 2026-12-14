@@ -43,6 +43,12 @@ function workspacePanes(workspaceId: string): SpacePane[] {
     .flatMap((tab) => StudioLayout.paneIds(tab.tree).filter((id) => meta.has(id)).map((id) => ({ ...meta.get(id)!, tab: tab.id })))
 }
 
+// 아테나 pane — 아테나 작업 공간의 첫 탭 첫 pane(main athena-agent.mts 가 작업 공간을 만들며 그 root pane 에서 아테나를 켜고, 이어 여는 대화는 오른쪽으로 나눈다). 없으면 null
+export function athenaLeadPane(): string | null {
+  const workspace = screen.workspaces.find(isAthenaWorkspace)
+  return (workspace && workspacePanes(workspace.id)[0]?.id) || null
+}
+
 // 팩 레포 중 아직 작업 공간(에이전트 pane)이 없는 것 — 흐리게. 누르면 아테나에게 /call <그 레포 에이전트>
 let packRepos: SpaceRepo[] = []
 export async function refreshPackRepos(): Promise<void> {

@@ -160,6 +160,8 @@ export async function refreshDiagramsReady(): Promise<void> {
   diagramsReady = next
   renderPackWelcome()
 }
+// 따라하기 튜토리얼을 띄울 수 있나 — 유효한 팩의 작업 화면이 보일 때만
+const tutorialReady = (): boolean => Boolean(state && state.valid) && !welcomeShown() && Boolean(packs.current)
 function renderPackWelcome(): void {
   const on = welcomeShown()
   $('pack-welcome').hidden = !on
@@ -182,7 +184,9 @@ function renderPackWelcome(): void {
   if (on) StudioUi.welcome.open($('pack-welcome').querySelector<HTMLElement>('.pack-welcome-inner')!, welcomeRecent(), welcomeActions())
   else StudioUi.welcome.close()
   // 팩에 들어가 작업 창이 보이면 따라하기 튜토리얼 — 본 적이 없을 때만 한 번(팩 목록을 받기 전 · 팩이 없으면 띄우지 않는다)
-  if (!packOff && packs.current) StudioUi.tutorial.maybeStart()
+  // 작업 화면이 꺼지면(시작 화면으로 돌아감 · 마지막 팩을 지움) 예약을 거두고, 예약이 실행될 때도 다시 확인한다
+  if (tutorialReady()) StudioUi.tutorial.maybeStart(tutorialReady)
+  else StudioUi.tutorial.cancelPending()
 }
 
 // '내 팩' — 지금 팩 맨 위 · 최근 순 · 최대 5개(main 의 packs.recent) · 팩이 없으면 비운다(만들기 · 가져오기만)

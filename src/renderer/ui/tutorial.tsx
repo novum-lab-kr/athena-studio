@@ -13,15 +13,17 @@ const RETRY_MS = 1000
 const GAP = 10
 const EDGE = 8
 const BUBBLE_WIDTH = 300
+// 다른 탭으로 옮긴 pane 이 자리 잡을 때까지 다시 재는 때(데몬 상태가 와야 배치된다)
+const PANE_SETTLE_MS = [0, 80, 200, 400, 800]
 
 // 짚는 칸 — 지금 화면의 요소(index.html). 왼쪽 → 가운데 → 오른쪽 → 위 순. 문구 키는 tutorial.<id>.title · tutorial.<id>.body
-// target 은 쉼표 목록이면 보이는 첫 요소(접힌 칸이면 접힌 줄을 짚는다)
-type Step = { id: string; target: string }
+// target 은 쉼표 목록이면 보이는 첫 요소(접힌 칸이면 접힌 줄을 짚는다) · null 이면 hooks.athenaPane 이 찾은 pane
+type Step = { id: string; target: string | null }
 const STEPS: Step[] = [
   { id: 'packs', target: '#pack-rail' },
   { id: 'spaces', target: '#spaces' },
   { id: 'tabs', target: '#studio-tabs' },
-  { id: 'athena', target: '#panes' },
+  { id: 'athena', target: null },
   { id: 'pane', target: '.pane-head' },
   { id: 'monitor', target: '#dock' },
   { id: 'explorer', target: '#side-panel, #side-rail' },
@@ -37,9 +39,12 @@ const STEPS: Step[] = [
 // 지금 단계(-1 = 닫힘)
 const current = createStore(-1)
 let waiting: number | null = null
-// 옆 브라우저(네이티브 뷰)는 덮개로 가릴 수 없다 — 떠 있는 동안 떼고 닫히면 다시 붙인다(browser.ts)
-type BrowserHooks = { hide: () => void; place: () => void }
-let browserHooks: BrowserHooks | null = null
+// 화면 쪽 손잡이(main.ts) — 옆 브라우저(네이티브 뷰)는 덮개로 가릴 수 없어 떠 있는 동안 떼고 닫히면 다시 붙인다(browser.ts) ·
+// athenaPane 은 아테나 pane 이 있는 작업 공간 · 탭으로 옮기고 그 pane 요소를 준다(없으면 null)
+type Hooks = { hide: () => void; place: () => void; athenaPane: () => Promise<HTMLElement | null> }
+let hooks: Hooks | null = null
+// 튜토리얼을 열기 전 포커스 — 닫을 때 돌려준다
+let focusBefore: HTMLElement | null = null
 
 export function isOpen(): boolean {
   return current.get() >= 0
@@ -62,14 +67,15 @@ function markSeen(): void {
 }
 
 // 켤 때 한 번 — 칸(#tutorial)에 띄운다
-export function mount(box: HTMLElement, hooks: BrowserHooks): void {
-  browserHooks = hooks
+export function mount(box: HTMLElement, next: Hooks): void {
+  hooks = next
   mountIsland(box, <Tutorial />)
 }
 
 function open(): void {
+  focusBefore = document.activeElement instanceof HTMLElement ? document.activeElement : null
   current.set(0)
-  browserHooks?.hide()
+  hooks?.hide()
 }
 
 export function start(): void {
@@ -78,13 +84,13 @@ export function start(): void {
   open()
 }
 
-// 팩에 들어가 작업 창이 보일 때마다 부른다 — 본 적이 없을 때만 한 번 띄운다
-export function maybeStart(): void {
+// 팩에 들어가 작업 창이 보일 때마다 부른다 — 본 적이 없을 때만 한 번 띄운다. ready 는 예약이 실행될 때 다시 본다(그사이 시작 화면으로 돌아갔으면 띄우지 않는다)
+export function maybeStart(ready: () => boolean): void {
   if (readSeen() || current.get() >= 0 || waiting !== null) return
   const later = (delay: number) => {
     waiting = setTimeout(() => {
       waiting = null
-      if (readSeen() || current.get() >= 0) return
+      if (readSeen() || current.get() >= 0 || !ready()) return
       if (packDialogOpen()) return later(RETRY_MS)
       open()
     }, delay)
@@ -92,10 +98,18 @@ export function maybeStart(): void {
   later(START_DELAY_MS)
 }
 
+// 작업 화면이 꺼지면(시작 화면 · 팩 없음) 아직 뜨지 않은 예약을 거둔다
+export function cancelPending(): void {
+  if (waiting !== null) clearTimeout(waiting)
+  waiting = null
+}
+
 function close(): void {
   markSeen()
   current.set(-1)
-  browserHooks?.place()
+  hooks?.place()
+  if (focusBefore?.isConnected) focusBefore.focus()
+  focusBefore = null
 }
 
 function packDialogOpen(): boolean {
@@ -104,8 +118,8 @@ function packDialogOpen(): boolean {
 
 type Rect = { top: number; left: number; width: number; height: number }
 
-function targetRect(selector: string): Rect | null {
-  for (const node of document.querySelectorAll<HTMLElement>(selector)) {
+function targetRect(nodes: Iterable<HTMLElement>): Rect | null {
+  for (const node of nodes) {
     const rect = node.getBoundingClientRect()
     if (rect.width >= 1 && rect.height >= 1) return { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
   }
@@ -142,13 +156,29 @@ function Tutorial() {
   const bubbleRef = useRef<HTMLDivElement>(null)
   const nextRef = useRef<HTMLButtonElement>(null)
 
-  // 짚은 칸 자리 — 창 크기가 바뀌면 다시
+  // 짚은 칸 자리 — 창 크기가 바뀌면 다시. 아테나 단계는 그 pane 으로 옮긴 뒤(탭이 바뀌면 배치가 늦게 와서 보일 때까지 다시 잰다) · 아테나 pane 이 없으면 건너뛴다
   useLayoutEffect(() => {
     if (!step) return
-    const measure = () => setRect(targetRect(step.target))
-    measure()
+    let alive = true
+    let nodes: () => Iterable<HTMLElement> = () => document.querySelectorAll<HTMLElement>(step.target as string)
+    const measure = () => setRect(targetRect(nodes()))
+    const timers: number[] = []
+    if (step.target === null) {
+      setRect(null)
+      hooks?.athenaPane().then((pane) => {
+        if (!alive) return
+        if (!pane) return next()
+        nodes = () => [pane]
+        nextRef.current?.focus() // pane 으로 옮기며 터미널에 간 포커스를 말풍선으로
+        for (const delay of PANE_SETTLE_MS) timers.push(setTimeout(measure, delay))
+      })
+    } else measure()
     addEventListener('resize', measure)
-    return () => removeEventListener('resize', measure)
+    return () => {
+      alive = false
+      for (const timer of timers) clearTimeout(timer)
+      removeEventListener('resize', measure)
+    }
   }, [step])
 
   useLayoutEffect(() => {
@@ -164,7 +194,19 @@ function Tutorial() {
     // 한글 조합 중 · 팩 대화상자가 위에 떠 있으면 손대지 않고, 말풍선 버튼에 포커스가 있으면 Enter 는 그 버튼이 받는다
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || packDialogOpen()) return
-      if (event.key === 'Enter' && bubbleRef.current?.contains(document.activeElement)) return
+      const bubble = bubbleRef.current
+      // Tab · Shift+Tab 은 말풍선 버튼 안에서만 돈다 — 뒤쪽 화면 버튼으로 빠지지 않게
+      if (event.key === 'Tab' && bubble) {
+        const buttons = [...bubble.querySelectorAll<HTMLButtonElement>('button')]
+        const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+        const move = event.shiftKey ? -1 : 1
+        const to = at < 0 ? 0 : (at + move + buttons.length) % buttons.length
+        buttons[to]?.focus()
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      if (event.key === 'Enter' && bubble?.contains(document.activeElement)) return
       if (event.key === 'Escape') close()
       else if (event.key === 'Enter') next()
       else return

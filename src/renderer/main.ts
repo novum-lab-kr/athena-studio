@@ -11,10 +11,11 @@ import { initEdgeResize } from './edge-resize.ts'
 import { packs, setPacks, showCoreUpdate, showOldPanes } from './pack-dialogs.ts'
 import { hasNoPacks, openNoPacks, packRailActions, refreshDiagramsReady, refreshPackList, renderPackRail, runPackCommand } from './pack-switch.ts'
 import { initTips } from './tips.ts'
-import { refreshPackRepos, refreshServers, renderSides, spaceColor, spaceInitials, spacesActions } from './space-actions.ts'
+import { athenaLeadPane, refreshPackRepos, refreshServers, renderSides, spaceColor, spaceInitials, spacesActions } from './space-actions.ts'
 import { applySideFolds, closePreview, explorerActions, setPanelHidden } from './side-panels.ts'
 import { hideBrowserView, initBrowser, placeBrowserView } from './browser.ts'
 import { initWork } from './work.ts'
+import { goToPane } from './detail.ts'
 import { StudioUi } from './ui/index.ts'
 
 export let branches: Record<string, string | null> = {} // 작업 공간 id → git 브랜치(없으면 null) — main 이 5초마다
@@ -148,7 +149,18 @@ async function init(): Promise<void> {
   // 앱 업데이트 알림(좌측 하단) — 상태는 work.ts applyAppUpdate 가 넣는다
   StudioUi.appUpdateCorner.mount($('app-update-corner'))
   StudioUi.claudeInstall.mount($('claude-install'), () => estimateCells($('panes')))
-  StudioUi.tutorial.mount($('tutorial'), { hide: hideBrowserView, place: placeBrowserView })
+  StudioUi.tutorial.mount($('tutorial'), {
+    hide: hideBrowserView,
+    place: placeBrowserView,
+    // 아테나 단계 — 아테나 pane 이 있는 작업 공간 · 탭으로 옮기고 그 pane 을 짚는다(없으면 null — 단계를 건너뛴다)
+    athenaPane: async () => {
+      const paneId = athenaLeadPane()
+      if (!paneId) return null
+      if (currentTab !== 'work') switchTab('work')
+      await goToPane(paneId)
+      return views.get(paneId)?.el ?? null
+    },
+  })
   $('tutorial-open').addEventListener('click', StudioUi.tutorial.start)
   studio.onOldPanes(showOldPanes)
   // 코어 업데이트 중 표시 — 바뀔 때 알림을 받고, 처음 값은 한 번 묻는다
