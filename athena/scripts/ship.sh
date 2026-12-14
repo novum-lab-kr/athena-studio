@@ -4,6 +4,7 @@
 # main 직접 레포의 push 만 지금처럼 사용자에게 확인받는다.
 # 레포 하나짜리 작업만 받는다(여러 레포에 걸친 작업은 아테나가 순서를 정해 올린다).
 # main 직접 레포(팩 direct: true)는 PR 대신 메인 체크아웃의 작업 브랜치를 origin 에 빨리 감기로 push 한다 — 미리보기 → --yes 는 같다(제목·base·본문 없음)
+# 계획서 단계 하나 = PR 하나(docs/workflow.md 5절) — 끝난 단계([x] N단계) 중 앞 PR 줄(· 단계 N)에 없는 것이 둘 이상이면 경고하고 나눌 단계를 알려 준다(막지 않는다 · plan-check.mjs --stages). 새 PR 줄에 담은 단계를 적는다
 #
 # 사용 (두 번 부른다):
 #   1) 미리보기 — 아무것도 보내지 않는다
@@ -153,6 +154,28 @@ auto_review_now() {   # <PR 번호>
     || echo "⚠️ PR #$1 을 자동 리뷰 대기열에 바로 넣지 못했다 — 현황판이 5분 안에 잡는다" >&2
 }
 # red-check — 이번 PR 의 테스트가 구현 없이(base)도 통과하는지(scripts/verify/red-check.sh · 결정 D1 경고만 — 어느 결과도 막지 않는다).
+# 계획서 단계 하나 = PR 하나(결정 D5 · docs/workflow.md 5절) — 끝난 단계(Progress '- [x] N단계') 중 앞 PR 줄('· 단계 N)')에 없는 것이 이번 몫.
+# 둘 이상이면 경고하고 나눌 단계를 알려 준다 — 막지 않는다. PR_STAGES 는 새 PR 줄에 '· 단계 …' 로 적어 다음 판정이 뺀다(판정 scripts/lib/plan-check.mjs stagesOf)
+PR_STAGES=""; STAGE_WARN=""
+stage_check() {
+  local out
+  out="$(node "$ATHENA_DIR/scripts/plan-check.mjs" --plan "$ATHENA_DIR/$PLAN" --stages 2>/dev/null)" || out=""
+  PR_STAGES="$(sed -n 's/^stages: //p' <<<"$out")"
+  STAGE_WARN="$(grep -v '^stages:' <<<"$out" || true)"
+}
+# PR 없이 올린 단계(바로 머지 · Actions 넘기기)를 Checkpoint 에 '- Shipped stages: N · <방식> · <시각>' 으로 남긴다 — PR 줄이 없어 다음 단계 경고가 이 단계를 또 세지 않게(lib/plan-check.mjs SHIPPED_STAGES)
+record_stages() {
+  [ -n "$PR_STAGES" ] || return 0
+  python3 - "$ATHENA_DIR/$PLAN" "$PR_STAGES" "$1" "$(date '+%Y-%m-%d %H:%M')" <<'STAGEPY' || echo "⚠️ 계획서에 올린 단계를 적지 못했다(다음 단계 경고에 이번 단계가 섞일 수 있다)" >&2
+import re, sys
+path, stages, how, stamp = sys.argv[1:5]
+text = open(path, encoding='utf-8').read()
+line = f'- Shipped stages: {stages} · {how} · {stamp}'
+match = re.search(r'^## Checkpoint\n(?:- .*\n)*', text, re.M)
+text = text[:match.end()] + line + '\n' + text[match.end():] if match else text.rstrip('\n') + '\n' + line + '\n'
+open(path, 'w', encoding='utf-8').write(text)
+STAGEPY
+}
 # 미리보기 · --yes · --auto-push 가 부른다(main 직접 레포는 PR 이 없어 부르지 않는다). 커밋된 것(base..HEAD)만 본다 — PR 에 올라가는 것.
 # 결과는 계획서 Validation 의 "- red-check:" 줄(레포 · 브랜치마다 한 줄 — PR 본문 "검증" 절 · reviewer · PR 자동 리뷰가 계획서로 본다)에 남기고,
 # 사람이 봐야 하는 결과(non-discriminating · unsupported · error)면 PR 본문 "확인 필요" 에 한 줄(red_check_body).
@@ -354,16 +377,19 @@ if [ $DIRECT_MERGE = 1 ]; then
   [ -z "$DIRECT" ] || fail "main 직접 레포는 바로 머지 대상이 아니다(이미 PR 없이 push 한다)"
   # 여러 에이전트 계획서는 아테나가 --repo-agent 로 그 레포 몫만 넘긴다(위에서 계획서 에이전트 · 레포를 확인했다) — pr-auto.mjs 에도 넘겨 같은 판정으로 받게 한다
   REPO_AGENT_ARGS=(); [ -z "$REPO_AGENT" ] || REPO_AGENT_ARGS=(--repo-agent "$REPO_AGENT")
+  stage_check; [ -z "$STAGE_WARN" ] || echo "⚠️ $STAGE_WARN" >&2
   DIRECT_MODE="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1] + "/scripts/lib"); from athena_config import load, direct_merge_mode; print(direct_merge_mode(load(sys.argv[1]), sys.argv[2]))' "$ATHENA_DIR" "$REPO")" || fail "설정을 읽지 못했다(바로 머지 확인)"
   [ -n "$DIRECT_MODE" ] || fail "$REPO 는 PR 끔 + 자동 머지 레포가 아니다(pack.json 레포 \"autoMerge\": true + \"autoPr\": false) — \"PR 올려줘\" 면 --direct-merge 없이"
   HANDOFF_ON="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1] + "/scripts/lib"); from athena_config import load, actions_handoff; print(1 if actions_handoff(load(sys.argv[1]), sys.argv[2]) else "")' "$ATHENA_DIR" "$REPO")" || fail "설정을 읽지 못했다(Actions 넘기기 확인)"
   if [ -n "$HANDOFF_ON" ]; then
     echo "── Actions 로 넘기기: $REPO · 🌿 $BRANCH @ $HEAD_SHA"
     (cd "$ATHENA_DIR" && node scripts/pr-auto.mjs --handoff --plan "$PLAN" --repo "$REPO" --dir "$TOP" ${REPO_AGENT_ARGS[@]+"${REPO_AGENT_ARGS[@]}"}) || fail "넘기지 못했다 — 위 이유를 본다(리뷰 때문에 멈췄으면 지적을 고쳐 커밋하고 같은 명령으로 다시)"
+    record_stages "Actions 넘기기 $REPO @${HEAD_SHA:0:7}"
     exit 0
   fi
   echo "── 바로 머지: $REPO · 🌿 $BRANCH @ $HEAD_SHA → PR 없이 prBase (머지 설정 $DIRECT_MODE)"
   (cd "$ATHENA_DIR" && node scripts/pr-auto.mjs --direct-merge --plan "$PLAN" --repo "$REPO" --dir "$TOP" ${REPO_AGENT_ARGS[@]+"${REPO_AGENT_ARGS[@]}"}) || fail "바로 머지가 끝나지 않았다 — 위 이유와 계획서 \"- Auto merge:\" 줄을 본다(리뷰 때문에 멈췄으면 지적을 고쳐 커밋하고 같은 명령으로 다시)"
+  record_stages "바로 머지 $REPO @${HEAD_SHA:0:7}"
   exit 0
 fi
 
@@ -538,6 +564,7 @@ LAST_TYPE="$(git -C "$TOP" log -1 --pretty=%s | grep -oE '^(feat|fix|refactor|ch
 SUMMARY="$(sed -E 's/^\[?[A-Z][A-Z0-9]+-[0-9]+\]?[ :—-]*//' <<<"$PLAN_TITLE")"
 SUGGESTED="${LAST_TYPE}(${SCOPES:-범위}): ${TICKET:+$TICKET }${SUMMARY}"
 
+stage_check
 # red-check — 초안보다 먼저(계획서 Validation 줄이 초안 "검증" 절에 실리게) · --yes 때는 미리보기 결과를 다시 쓴다(같은 HEAD)
 red_check_now
 
@@ -597,6 +624,7 @@ if [ $YES = 0 ]; then
   [ -n "$VERIFY_WARN" ] && echo "         $VERIFY_WARN"
   echo "리뷰     $REVIEW_NOTE"
   echo "red-check $RED_TEXT"
+  [ -z "$STAGE_WARN" ] || echo "단계     ⚠️ $STAGE_WARN"
   red_check_attention && echo "         → 본문 초안 \"확인 필요\" 에 적었다(경고만 — 막지 않는다 · 계획서 Validation 에도)"
   [ "$UNTRACKED" = 0 ] || echo "미추적   ⚠️ 커밋 안 된 새 파일 ${UNTRACKED}개 — PR 에 안 들어간다"
   [ "$REQUIRE_CHANGESET" = 1 ] && ! grep -q '\.changeset/.*\.md' <<<"$CHANGED" && echo "changeset ⚠️ .changeset/*.md 가 없다 — 머지가 막힌다(pnpm changeset)"
@@ -609,6 +637,7 @@ fi
 
 # ── 6. 보내기 전 확인 ────────────────────────────────────────────────────
 [ ${#BASES[@]} -gt 0 ] || fail "--base 가 없다"
+[ -z "$STAGE_WARN" ] || echo "⚠️ $STAGE_WARN" >&2
 [ -n "$TITLE" ] || fail "--title 이 없다"
 [ "$REVIEWED" = ok ] || [ $REVIEW_OK = 1 ] || fail "${REVIEW_NOTE#⚠️ }"
 TYPE_RE='(feat|fix|refactor|chore|docs|style|test)'
@@ -664,10 +693,12 @@ done
 
 # ── 8. 계획서에 기록 ─────────────────────────────────────────────────────
 PUSHED="$(for base in "${BASES[@]}"; do git -C "$TOP" log --pretty=%H "origin/$base"..$HEAD_FULL 2>/dev/null; done | sort -u | tr '\n' ' ')"
-ATHENA_DIR="$ATHENA_DIR" python3 - "$ATHENA_DIR/$PLAN" "$(date '+%Y-%m-%d %H:%M')" "$BRANCH" "$PUSHED" "$PR_LINES" <<'PYEOF'
+ATHENA_DIR="$ATHENA_DIR" python3 - "$ATHENA_DIR/$PLAN" "$(date '+%Y-%m-%d %H:%M')" "$BRANCH" "$PUSHED" "$PR_LINES" "$PR_STAGES" <<'PYEOF'
 import os, sys, re
 sys.path.insert(0, os.environ['ATHENA_DIR'] + '/scripts/lib'); from plan_update import update_plan
-plan, stamp, branch, pushed, pr_lines = sys.argv[1:6]
+plan, stamp, branch, pushed, pr_lines, stages = sys.argv[1:7]
+# 이 PR 이 담은 계획서 단계 — 다음 ship.sh 의 단계 경고가 뺀다(lib/plan-check.mjs PR_STAGES)
+stage_note = f' · 단계 {stages}' if stages.strip() else ''
 prs = [line.split(' ', 1) for line in pr_lines.strip().splitlines() if ' ' in line]
 note = ' · '.join(f'push → {base} PR {url}' for base, url in prs)
 shas = set(pushed.split())
@@ -681,7 +712,7 @@ def insert_after_anchor(text, line):
 def record(text):
     text = re.sub(r'^- .*push 안 함.*$', mark, text, flags=re.M)
     for base, url in prs:
-        line = f'- PR: {url} ({branch} → {base}, draft · {stamp})'
+        line = f'- PR: {url} ({branch} → {base}, draft · {stamp}{stage_note})'
         if f'- PR: {url}' not in text:
             text = insert_after_anchor(text, line)
     return text

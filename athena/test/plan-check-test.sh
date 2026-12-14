@@ -4,13 +4,14 @@
 # 사용: test/plan-check-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
 #
 # 보는 것: 좋은 지시(G1~G4) 경고 0 · 잘못된 멈춤 · 칸 · 설정 · 경로(B1~B12) · 원본 대조(A1 통과 · A2~A7 걸림) · 할 것/안 할 것 충돌(C1) · 넘기기 흩어짐(C2) ·
-# 사람용 앞부분 빈 칸(틀 그대로 걸림 · 채우면 통과 · 앞부분 없으면 건너뜀) · 옛 계획서(새 칸 없음)는 건너뜀 · CLI 는 경고가 있어도 종료 0 · 옛 계획서에 아무것도 안 찍음 · --log 는 검사한 계획서만 plan.check 를 남김
+# 사람용 앞부분 빈 칸(틀 그대로 걸림 · 채우면 통과 · 앞부분 없으면 건너뜀) · 옛 계획서(새 칸 없음)는 건너뜀 · CLI 는 경고가 있어도 종료 0 · 옛 계획서에 아무것도 안 찍음 · --log 는 검사한 계획서만 plan.check 를 남김 ·
+# 요청 원문 칸(결정 D4 — 적힘 · 틀 그대로 · 절 없음 · 옛 '## 이해한 것' · 옮긴 범위 · CLI --original 종료 0/3) · 단계 하나 = PR 하나(결정 D5 — 끝난 단계 − 앞 PR 줄 기록 · 둘 이상 경고 · CLI --stages)
 . "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$SRC" || exit 1
 node --input-type=module - <<'EOF'
-import { checkPlan, countKinds } from './scripts/lib/plan-check.mjs'
+import { checkPlan, countKinds, originalMissing, originalOf, stageSplitWarning, stagesOf } from './scripts/lib/plan-check.mjs'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -86,6 +87,39 @@ const frontOnly = checkPlan('# 옛 지시\n\n## 한눈에 보기\n\n## Checkpoin
 check('지시가 옛 모양이어도 앞부분이 있으면 빈 칸은 본다', frontOnly.checked && frontOnly.warnings.length === 1 && frontOnly.warnings[0].kind === 'human-empty')
 // 레포 목록을 못 읽으면 경로 경고를 내지 않는다
 check('레포 목록이 없으면 경로 경고 없음', !Object.keys(countKinds(checkPlan(read('B10'), { repo: studio, roots: [root], repoFiles: null }).warnings)).includes('path-missing'))
+
+// 요청 원문 칸(결정 D4) — 틀 그대로(docs/plan-template.md · plan-template-light.md 기본값)면 빈 것
+const fullTemplate = '# 제목\n\n## 요청 원문\n- YYYY-MM-DD HH:mm "사용자 말 그대로"\n- 옮긴 범위: (이 계획서가 맡는 것 — 원문에서 빼거나 더한 것이 있으면 무엇을 왜)\n\n## 한눈에 보기\n본문\n'
+const lightTemplate = "# 제목\n\n## 요청 원문\n- 사용자 말: (원문 따로 없음 — 아테나가 사용자 말 그대로를 적는다)\n- 옮긴 범위: 아래 '## 지시'\n- 이해한 한 줄: (작업자가 첫 구현 전에 채운다)\n\n## 한눈에 보기\n"
+const written = '# 제목\n\n## 요청 원문\n- 2026-12-14 23:00 "목록 버튼 색만 바꿔줘"\n- 2026-12-14 23:05 "아 그리고 글자도"\n- 옮긴 범위: 버튼 색 · 글자 — 목록 순서는 뺌\n\n## 한눈에 보기\n'
+const lightWritten = '# 제목\n\n## 요청 원문\n- 사용자 말: "PR 쪼개줘"\n- 옮긴 범위: 아래 지시\n- 이해한 한 줄: (작업자가 첫 구현 전에 채운다)\n'
+const oldLight = '# 제목\n\n## 이해한 것\n- 사용자 말: "버튼 고쳐"\n- 이해한 한 줄: 버튼 색\n'
+check('원문 — 정식 틀 그대로면 빈 것', originalMissing(fullTemplate)?.includes('사용자 말이 없다') === true, String(originalMissing(fullTemplate)))
+check('원문 — 경량 틀 기본값이면 빈 것', originalMissing(lightTemplate)?.includes('사용자 말이 없다') === true, String(originalMissing(lightTemplate)))
+check('원문 — 절이 없으면 빈 것(이유에 절 이름)', originalMissing('# 제목\n\n## 한눈에 보기\n글\n')?.includes("'## 요청 원문' 절이 없다") === true)
+const ofWritten = originalOf(written)
+check('원문 — 적은 두 줄을 그대로(시각 포함) · 옮긴 범위', originalMissing(written) === null && ofWritten.said.length === 2 && ofWritten.said[0] === '2026-12-14 23:00 "목록 버튼 색만 바꿔줘"' && ofWritten.scope === '버튼 색 · 글자 — 목록 순서는 뺌', JSON.stringify(ofWritten))
+const ofLight = originalOf(lightWritten)
+check('원문 — 경량 "사용자 말:" 을 떼고 이해한 한 줄은 원문이 아님', originalMissing(lightWritten) === null && ofLight.said.join('|') === '"PR 쪼개줘"' && ofLight.scope === '아래 지시', JSON.stringify(ofLight))
+check("원문 — 옛 '## 이해한 것' 도 같은 칸으로", originalMissing(oldLight) === null && originalOf(oldLight).said.join('|') === '"버튼 고쳐"')
+const saidWithFormat = '# 제목\n\n## 요청 원문\n- 2026-12-15 10:00 "파일 이름을 YYYY-MM-DD 로 · 사용자 말 그대로 보여 줘"\n\n## 한눈에 보기\n'
+check('원문 — 사용자 말 안의 YYYY-MM-DD · "사용자 말 그대로" 는 원문(틀 줄 전체가 같을 때만 자리표시자)', originalMissing(saidWithFormat) === null && originalOf(saidWithFormat).said.length === 1, String(originalMissing(saidWithFormat)))
+check('원문 — 옮긴 범위가 자리표시자면 빈 범위(막지는 않음)', originalOf(fullTemplate.replace('"사용자 말 그대로"', '"색 바꿔"').replace('YYYY-MM-DD HH:mm', '2026-12-14 10:00')).scope === '')
+
+// 단계 하나 = PR 하나(결정 D5) — Progress 의 '- [x] N단계' 가운데 앞 PR 줄 '· 단계 N)' 에 없는 것이 이번 몫
+const staged = (progress, prLines = '') => `# 제목\n\n## Checkpoint\n- Status: in_progress\n${prLines}\n### Progress\n${progress}\n### Next\n- [x] 9단계 Next 칸은 세지 않음\n`
+const one = staged('- [x] 1단계 데이터\n- [ ] 2단계 화면\n')
+check('단계 — 하나뿐이면 경고 없음', stageSplitWarning(one) === null && stagesOf(one).pending.join(',') === '1', JSON.stringify(stagesOf(one)))
+const two = staged('- [x] 1단계 데이터\n- [x] **2단계** 화면\n- [ ] 3단계\n')
+const twoWarn = stageSplitWarning(two) ?? ''
+check('단계 — 둘이면 경고 · 나눌 단계 이름', twoWarn.includes('단계 2개') && twoWarn.includes('나눌 단계: 1단계 · 2단계'), twoWarn)
+const shipped = staged('- [x] 1단계 데이터\n- [x] 2단계 화면\n', '- PR: https://github.com/o/r/pull/1 (feat/a → main, draft · 2026-12-14 10:00 · 단계 1)\n')
+check('단계 — 앞 PR 줄에 적힌 단계는 뺀다', stageSplitWarning(shipped) === null && stagesOf(shipped).pending.join(',') === '2' && stagesOf(shipped).shipped.join(',') === '1', JSON.stringify(stagesOf(shipped)))
+const directShipped = staged('- [x] 1단계 데이터\n- [x] 2단계 화면\n', '- Shipped stages: 1 · 바로 머지 web @abc1234 · 2026-12-14 10:00\n')
+check('단계 — PR 없이 올린 단계(Shipped stages 줄 · 바로 머지 · Actions 넘기기)도 뺀다', stageSplitWarning(directShipped) === null && stagesOf(directShipped).pending.join(',') === '2', JSON.stringify(stagesOf(directShipped)))
+check('단계 — Progress 밖(Next) 체크 줄은 세지 않음', !stagesOf(two).done.includes(9))
+check('단계 — 단계 줄이 없는 계획서는 경고 없음', stageSplitWarning(staged('- [x] 조사\n- [x] 고침\n')) === null)
+
 rmSync(root, { recursive: true, force: true })
 process.exit(failed ? 1 : 0)
 EOF
@@ -110,6 +144,21 @@ EVENTS="$TMP/.events.jsonl"
 COUNT="$(grep -c '"type":"plan.check"' "$EVENTS" 2>/dev/null || true)"
 [ "$COUNT" = 1 ]; cli_check '--log 는 검사한 계획서만 plan.check 1줄' $? "${COUNT:-0}줄"
 grep -q '"plan":"plans/task/b1.md"' "$EVENTS" 2>/dev/null; cli_check 'plan.check 에 본체 기준 경로' $?
+# --original(delegate.sh 가 부른다) — 있으면 지시문에 실을 한 줄 · 종료 0 / 비었으면 이유 한 줄 · 종료 3
+printf '# 원문\n\n## 요청 원문\n- 2026-12-14 10:00 "버튼 색만 바꿔"\n- 옮긴 범위: 버튼 색\n' > "$TMP/plans/task/orig.md"
+OUT="$(node "$TMP/scripts/plan-check.mjs" --plan plans/task/orig.md --original 2>&1)"; CODE=$?
+[ "$CODE" = 0 ] && case "$OUT" in *'요청 원문(사용자 말 그대로): 2026-12-14 10:00 "버튼 색만 바꿔" · 옮긴 범위: 버튼 색.'*) true ;; *) false ;; esac
+cli_check '--original 은 원문 그대로 한 줄 · 종료 0' $? "종료 $CODE · $OUT"
+OUT="$(node "$TMP/scripts/plan-check.mjs" --plan plans/task/b1.md --original 2>&1)"; CODE=$?
+[ "$CODE" = 3 ] && case "$OUT" in *"'## 요청 원문' 절이 없다"*) true ;; *) false ;; esac
+cli_check '--original 은 원문이 없으면 이유 · 종료 3' $? "종료 $CODE · $OUT"
+# --stages(ship.sh 가 부른다) — 첫 줄 stages: · 둘 이상이면 경고 줄 · 언제나 종료 0
+printf '# 단계\n\n## Checkpoint\n- PR: https://github.com/o/r/pull/1 (feat/a → main, draft · 2026-12-14 10:00 · 단계 1)\n\n### Progress\n- [x] 1단계 a\n- [x] 2단계 b\n- [x] 3단계 c\n' > "$TMP/plans/task/stages.md"
+OUT="$(node "$TMP/scripts/plan-check.mjs" --plan plans/task/stages.md --stages 2>&1)"; CODE=$?
+[ "$CODE" = 0 ] && [ "$(head -1 <<<"$OUT")" = 'stages: 2,3' ] && case "$OUT" in *'나눌 단계: 2단계 · 3단계'*) true ;; *) false ;; esac
+cli_check '--stages 는 이번 단계 · 경고 · 종료 0' $? "종료 $CODE · $OUT"
+OUT="$(node "$TMP/scripts/plan-check.mjs" --plan plans/task/old.md --stages 2>&1)"; CODE=$?
+[ "$CODE" = 0 ] && [ "$OUT" = 'stages: ' ]; cli_check '--stages 는 단계 없으면 빈 줄 하나' $? "종료 $CODE · $OUT"
 node "$TMP/scripts/plan-check.mjs" >/dev/null 2>&1; CODE=$?
 [ "$CODE" = 2 ]; cli_check '인자가 없으면 종료 2' $? "종료 $CODE"
 

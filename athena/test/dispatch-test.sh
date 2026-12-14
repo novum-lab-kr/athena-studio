@@ -8,9 +8,10 @@ import itertools, json, os, pathlib, shlex, shutil, subprocess, sys, tempfile
 src = pathlib.Path(sys.argv[1])
 fail = 0
 
-def check(name, ok):
+def check(name, ok, detail=''):
     global fail
     print(('  ✔ ' if ok else '  ✖ ') + name, flush=True)
+    if not ok and detail: print('    ' + detail, flush=True)
     if not ok: fail = 1
 
 # Python 안내 판정과 실제 JS 흐름을 기본값·엄격한 boolean 판정까지 비교한다.
@@ -71,7 +72,8 @@ elif a[:2] == ['pane','list']: print(json.dumps({'panes':[{'id':'web-pane','tab_
 elif a[:2] == ['pane','split']: print(json.dumps({'pane':{'id':'new-pane'}}))
 elif a[:2] == ['pane','run']:
     # 실행기 내용도 남긴다(reviewer 쓰기 자리 확인용) — 실행이 끝나면 delegate.sh 가 지운다
-    with open(os.environ['SCREEN_LOG'], 'a') as f: f.write(json.dumps({'runner': pathlib.Path(shlex.split(a[3])[-1]).read_text()})+'\\n')
+    # 맥 bash 3.2 printf %q 는 한글 바이트마다 역슬래시를 넣어 UTF-8 로는 깨진다(bash 는 그대로 읽는다 — 한글 계획서 경로 · --plan new)
+    with open(os.environ['SCREEN_LOG'], 'a') as f: f.write(json.dumps({'runner': pathlib.Path(shlex.split(a[3])[-1]).read_bytes().decode('utf-8', 'replace')})+'\\n')
     sys.exit(subprocess.run(['bash','-c',a[3]]).returncode)
 '''
     (core / 'scripts/screen').write_text(screen); (core / 'scripts/screen').chmod(0o755)
@@ -85,7 +87,7 @@ elif a[:2] == ['pane','run']:
     (core / 'pack/pack.json').write_text(json.dumps(cfg))
     (core / 'athena.config.json').write_text(json.dumps({'dataDir': str(root / 'data')}))
     def run(ready, extra=(), prompt="TASK_SENTINEL", issue=False, order=''):
-        plan.write_text('# 시험\n\n## Checkpoint\n- Status: in_progress\n- Work ref: pending\n' + order)
+        plan.write_text('# 시험\n\n## 요청 원문\n- 2026-10-01 09:00 "버튼 고쳐 줘"\n- 옮긴 범위: 버튼\n\n## Checkpoint\n- Status: in_progress\n- Work ref: pending\n' + order)
         if issue:
             # issue 가 글이면 그대로 Issue 줄(묶음) — 줄에 적힌 이슈 중 '-없음' 으로 끝나지 않는 것만 파일을 만든다
             line = issue if isinstance(issue, str) else 'issues/test.md'
@@ -123,6 +125,25 @@ elif a[:2] == ['pane','run']:
     check('옛 인자 --engine claude + sonnet 은 그대로', result.returncode==0 and got and got['engine']=='claude' and got['args'][got['args'].index('--model')+1]=='sonnet')
     result, got, calls = run('claude', extra=('--resume','11111111-2222-3333-4444-555555555555'))
     check('Claude resume → 세션 전달·첫 지시 재전송 없음', result.returncode==0 and got and got['args'][got['args'].index('--resume')+1]=='11111111-2222-3333-4444-555555555555' and not any('TASK_SENTINEL' in arg for arg in got['args']))
+    # 요청 원문 칸(결정 D4) — 아테나 pane(가짜 lead1)에서 띄우면 원문을 지시문 첫 문장 바로 뒤에 싣고, 원문이 없으면 pane 을 만들기 전에 거절한다
+    result, got, calls = run('claude')
+    first = got['args'][-1] if got else ''
+    check('원문 → 지시문 첫 문장 바로 뒤에 그대로', result.returncode==0 and first.startswith('이 작업의 계획서: ') and ' — 요청 원문(사용자 말 그대로): 2026-10-01 09:00 "버튼 고쳐 줘" · 옮긴 범위: 버튼.' in first.split('먼저 읽고')[0])
+    # --plan new 은 new-plan.mjs 가 경량 틀을 읽는다 — 이 시험 코어는 scripts · .claude 만 복사했다
+    (core / 'docs').mkdir(exist_ok=True); shutil.copy(src / 'docs/plan-template-light.md', core / 'docs/plan-template-light.md')
+    def run_new(*args):
+        capture.unlink(missing_ok=True); log.write_text(''); env['READY_TOOLS'] = 'claude'
+        before = set((core / 'plans/task').glob('*.md'))
+        out = subprocess.run(['bash', str(core/'scripts/delegate.sh'), 'fe', *args, '--cwd', str(work)], env=env, cwd=core, capture_output=True, text=True)
+        made = set((core / 'plans/task').glob('*.md')) - before
+        for path in made: path.unlink()
+        return out, capture.exists(), [json.loads(line) for line in log.read_text().splitlines()], made
+    result, launched, calls, made = run_new('--plan', 'new', 'fe 작업 (pane 에서 지시)')
+    check('/call(--plan new · 지시 · --said 없음) → 원문 검사 없이 띄움', result.returncode==0 and launched and made, result.stderr[-400:])
+    result, launched, calls, made = run_new('버튼 고쳐', '--plan', 'new', '버튼')
+    check('--plan new 에 지시만 있고 --said 없음 → pane 전에 거절 · 빈 계획서 지움', result.returncode==2 and not launched and not any(a[:2]==['pane','split'] for a in calls) and '띄우지 않는다' in result.stderr and '--said' in result.stderr and not (made and all(path.exists() for path in made)), result.stderr[-400:])
+    result, launched, calls, made = run_new('버튼 고쳐', '--plan', 'new', '버튼', '--said', '버튼 고쳐 줘')
+    check('--said 있으면 띄움', result.returncode==0 and launched, result.stderr[-400:])
     for engine in ('claude',):
         for prompt, issue, bootstrap in ((None, False, '1'), (None, True, '0'), ('실제 요청', False, '0')):
             result, got, calls = run(engine, prompt=prompt, issue=issue)
@@ -184,7 +205,7 @@ elif a[:2] == ['pane','run']:
     (core / 'repos/web').unlink(); (core / 'repos/web').symlink_to(risky)
     cfg['repos'][0].update(autoPr=False, autoMergeManual=False, autoMergeConfirm=False, autoReview=True)
     (core / 'pack/pack.json').write_text(json.dumps(cfg))
-    plan.write_text('# 시험\n\n## Checkpoint\n- Status: in_progress\n- Work ref: pending\n')
+    plan.write_text('# 시험\n\n## 요청 원문\n- 2026-10-01 09:00 "버튼 고쳐 줘"\n- 옮긴 범위: 버튼\n\n## Checkpoint\n- Status: in_progress\n- Work ref: pending\n')
     log.write_text(''); env['READY_TOOLS'] = 'claude'
     agent_env = dict(env, ATHENA_AGENT='fe')
     result = subprocess.run(['bash', str(core/'scripts/delegate.sh'), 'reviewer', '리뷰', '--plan', 'plans/task/test.md', '--cwd', str(risky), '--here'], env=agent_env, cwd=core, capture_output=True, text=True)
