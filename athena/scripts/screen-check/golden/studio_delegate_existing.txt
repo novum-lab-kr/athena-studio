@@ -16,6 +16,10 @@ p8  (fe — 계획서 plans/task/20261001-fe-test.md · workspace 'shop-web' (pa
 ["@studio", "pane", "rename", "p8", "🤖 fe · main"]
 # 검사 작업
 
+## 요청 원문
+- 2026-10-01 09:00 "버튼 고쳐 줘"
+- 옮긴 범위: 버튼
+
 ## Checkpoint
 - Updated: 2026-10-01
 - Status: in_progress

@@ -851,7 +851,8 @@ const PLAN = {
 
   // --- .md 본문 — 「## 」 제목으로 잘라 사람용(결정 위 · 아래) · AI 이어받기용 · 전달 기록으로 나눠 그린다 ---
   // 절 제목은 docs/plan-template.md · plan-template-light.md 의 것 — 스크립트가 읽는 이름이라 언어가 달라도 그대로다
-  const ABOVE = ['한눈에 보기', '목표', '안 할 것', '완료 조건', '위험'];
+  // 요청 원문(사용자 말 그대로 · 옮긴 범위 — 결정 D4)도 결정 위에. 옛 형식 판정은 ABOVE[0](한눈에 보기)이라 맨 끝에 둔다
+  const ABOVE = ['한눈에 보기', '목표', '안 할 것', '완료 조건', '위험', '요청 원문'];
   const PAIR = ['목표', '안 할 것'];
   const AI_FROM = 'Checkpoint';
   const LOG = '전달 기록';

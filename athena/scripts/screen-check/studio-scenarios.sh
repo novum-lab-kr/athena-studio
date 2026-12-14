@@ -154,7 +154,11 @@ sc_studio_delegate_role() {
   python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["roles"]=["pm"]; json.dump(cfg, open(path,"w"))' "$COPY/athena.config.json"
   printf -- '---\nname: pm\ndescription: 검사용 역할\n---\n검사용\n' > "$COPY/.claude/agents/pm.md"
   printf '# 역할 검사\n\n## Checkpoint\n- Status: in_progress\n- Agent: pm\n- Work ref: (디스패치할 때 채운다)\n\n## 지시\n검사\n' > "$COPY/plans/task/20261005-pm-test.md"
-  step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md; cleanup_runner
+  # 요청 원문 칸(결정 D4)이 없으면 아테나 pane 에서는 띄우지 않는다 — pane 을 만들기 전에 이유 한 줄 · 종료 2(pane 줄 없음) · 끄기 환경값이면 경고만 하고 띄운다
+  step studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md
+  step studio-newws,studio "${IN_STUDIO[@]}" ATHENA_SKIP_ORIGINAL_CHECK=1 -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md; cleanup_runner
+  printf '# 역할 검사\n\n## 요청 원문\n- 2026-10-05 10:00 "찻집 구독 아이디어 봐 줘"\n\n## Checkpoint\n- Status: in_progress\n- Agent: pm\n- Work ref: (디스패치할 때 채운다)\n\n## 지시\n검사\n' > "$COPY/plans/task/20261005-pm-test.md"
+  step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md; prompt_head; cleanup_runner
   # 같은 계획서 · 아이템 없이 legal 도 → pm 과 다른 임시 칸(new-item-X2 — 다른 아이템을 논의해도 칸이 섞이지 않는다 · PR #416 자동 리뷰)
   printf -- '---\nname: legal\ndescription: 검사용 역할\n---\n검사용\n' > "$COPY/.claude/agents/legal.md"
   python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["roles"]=["pm","legal"]; json.dump(cfg, open(path,"w"))' "$COPY/athena.config.json"

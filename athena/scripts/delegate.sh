@@ -4,6 +4,9 @@
 # **계획서 없이는 띄우지 않는다** — 모든 작업은 계획서 하나에 묶인다 (AGENTS.md 5절)
 #   --plan <plans/…md>          이미 있는 계획서(정식·경량)에 묶는다
 #   --plan new "<한 줄 요약>"     경량 계획서를 새로 만들어 묶는다 (scripts/new-plan.mjs → plans/task/…)
+#   --said "<사용자 말 그대로>"   --plan new 와 함께 — 새 계획서 맨 위 '## 요청 원문' 에 넣는다(아테나 pane 에서 띄울 때는 없으면 안 띄운다 · 아래)
+# 아테나 pane 에서 작업자를 띄울 때 계획서 '## 요청 원문'(사용자 말 그대로 · 옮긴 범위 — 결정 D4)이 비었으면 이유 한 줄과 함께 띄우지 않는다.
+#   있으면 지시문 첫 문장 바로 뒤에 원문을 그대로 싣는다. 끄기: ATHENA_SKIP_ORIGINAL_CHECK=1(경고만 · 현황판 · 자동 리뷰 · 역할끼리 넘기기 · --resume · 지시 없는 /call(--plan new) 은 검사하지 않는다)
 # 띄운 뒤 계획서 Checkpoint 의 Work ref 에 워크트리·브랜치·pane 을 적고, 에이전트 지시 맨 앞에 계획서 경로를 넣는다.
 #
 # 사용:
@@ -34,11 +37,12 @@ SCREEN="$ATHENA_DIR/scripts/screen"   # 화면 계층 — workspace·탭·pane �
 . "$ATHENA_DIR/scripts/lib/shell-line.sh"   # shell_line — pane run 에 넘길 셸 한 줄(띄어쓰기·한글 안전)
 
 NOTIFY_BOOTSTRAP=0
-AGENT=""; PROMPT=""; DIR="right"; DIR_GIVEN=0; WORKDIR=""; HERE=0; BESIDE=""; PLAN=""; PLAN_NEW=""; REUSE_PANE=""; NEW_BRANCH=""; MODEL_OVERRIDE=""; MODEL_GIVEN=0; ENGINE=""; ROLE=""; ITEM=""
+AGENT=""; PROMPT=""; DIR="right"; DIR_GIVEN=0; WORKDIR=""; HERE=0; BESIDE=""; PLAN=""; PLAN_NEW=""; SAID=""; REUSE_PANE=""; NEW_BRANCH=""; MODEL_OVERRIDE=""; MODEL_GIVEN=0; ENGINE=""; ROLE=""; ITEM=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --plan)
       if [ "${2:-}" = new ]; then [ $# -ge 3 ] || { echo "--plan new 에 요약이 없다" >&2; exit 2; }; PLAN_NEW="$3"; shift 3; else [ $# -ge 2 ] || { echo "--plan 에 경로가 없다" >&2; exit 2; }; PLAN="$2"; shift 2; fi ;;
+    --said) [ $# -ge 2 ] || { echo "--said 에 사용자 말이 없다" >&2; exit 2; }; SAID="$2"; shift 2 ;;   # --plan new 의 요청 원문(사용자 말 그대로)
     --engine) [ $# -ge 2 ] || { echo "--engine 값이 없다" >&2; exit 2; }; ENGINE="$2"; shift 2 ;;
     --role) [ $# -ge 2 ] || { echo "--role 값이 없다" >&2; exit 2; }; ROLE="$2"; shift 2 ;;
     --item) [ $# -ge 2 ] || { echo "--item 값이 없다" >&2; exit 2; }; ITEM="$2"; shift 2 ;;
@@ -64,6 +68,7 @@ case "$ROLE" in agent|reviewer) ;; *) echo "--role 은 agent · reviewer 만 쓴
 [ "$AGENT" != reviewer ] || [ "$ROLE" = reviewer ] || { echo "reviewer 프로필은 reviewer 역할로만 띄운다" >&2; exit 2; }
 [ "$AGENT" != security-reviewer ] || [ "$ROLE" = reviewer ] || { echo "security-reviewer 프로필은 reviewer 역할로만 띄운다" >&2; exit 2; }
 [ -z "$BESIDE" ] || [[ "$BESIDE" =~ ^[A-Za-z0-9_-]{1,32}$ ]] || { echo "--beside 의 pane id 가 이상하다: $BESIDE" >&2; exit 2; }
+[ -z "$SAID" ] || [ -n "$PLAN_NEW" ] || { echo "--said 는 --plan new 와 같이 쓴다 — 있는 계획서는 '## 요청 원문' 절에 직접 적는다" >&2; exit 2; }
 [ -z "$NEW_BRANCH" ] || [ -n "$REUSE_PANE" ] || { echo "--new-branch 는 --reuse-pane 과 같이 쓴다(새 pane 은 이미 --cwd 워크트리에서 뜬다)" >&2; exit 2; }
 [ "$MODEL_GIVEN" = 0 ] || [ -z "$REUSE_PANE" ] || { echo "--model 은 --reuse-pane 과 같이 쓰지 않는다 — 떠 있는 pane 의 모델은 바뀌지 않는다. 그 모델로 띄우려면 새 pane 으로 띄운다" >&2; exit 2; }
 [ -n "$AGENT" ] || { echo "사용: $0 <에이전트명> --plan <plans/…md | new \"<요약>\"> [\"<프롬프트>\"] [--cwd <경로>] [--here | --beside <pane>] [--down] [--model <이름>]"; exit 2; }
@@ -105,7 +110,7 @@ fi
 
 if [ -n "$PLAN_NEW" ]; then
   PROMPT_TMP="$(mktemp -t hermes-plan-prompt)"; printf '%s' "$PROMPT" > "$PROMPT_TMP"
-  PLAN="$(node "$ATHENA_DIR/scripts/new-plan.mjs" --agent "$AGENT" --summary "$PLAN_NEW" --prompt-file "$PROMPT_TMP")" || { rm -f "$PROMPT_TMP"; echo "경량 계획서를 만들지 못했다" >&2; exit 1; }
+  PLAN="$(node "$ATHENA_DIR/scripts/new-plan.mjs" --agent "$AGENT" --summary "$PLAN_NEW" ${SAID:+--said "$SAID"} --prompt-file "$PROMPT_TMP")" || { rm -f "$PROMPT_TMP"; echo "경량 계획서를 만들지 못했다" >&2; exit 1; }
   rm -f "$PROMPT_TMP"
   # 띄우지 못하고 끝나면(종료 코드 0 이 아니면) 방금 만든 빈 경량 계획서를 지운다 — 앱 [부르기] 가 실패할 때마다 빈 계획서가 쌓였다(2026-11-08)
   case "$PLAN" in /*) NEW_PLAN_FILE="$PLAN" ;; *) NEW_PLAN_FILE="$ATHENA_DIR/$PLAN" ;; esac
@@ -128,6 +133,29 @@ LEAD_PANE=""; LEAD_SESSION=""
 if [ -z "${ATHENA_AGENT:-}" ]; then
   LEAD_IDENTITY="$(python3 "$ATHENA_DIR/scripts/lead-send.py" --caller)" || exit 1
   read -r LEAD_PANE LEAD_SESSION <<< "$LEAD_IDENTITY"
+fi
+# 요청 원문 칸(결정 D4 · 2026-12-14) — 아테나가 사용자 말을 지시로 옮기다 범위가 틀어지지 않게, 아테나 pane 에서 작업자를 띄울 때는
+# 계획서 '## 요청 원문'(옛 경량은 '## 이해한 것')에 사용자 말이 있어야 띄운다. 있으면 그 원문을 지시문 첫 문장 바로 뒤에 싣는다(ORIGINAL_LINE).
+# 현황판 · 자동 리뷰(pane 밖) · 역할끼리 넘기기(ATHENA_AGENT) · --resume 은 아테나가 옮긴 지시가 아니라 보지 않는다.
+# 지시 없이 새 계획서로 띄우기(/call — --plan new · 지시 · --said 없음)도 보지 않는다: 사용자가 그 pane 에 직접 지시하니 옮긴 말이 없다.
+# 거절은 pane 을 만들기 전에 stderr 한 줄 + 종료 2 — pane 줄을 찍지 않는다(현황판이 마지막 줄을 pane 줄로 읽는다)
+ORIGINAL_LINE=""
+CALL_EMPTY=0
+[ -n "$PLAN_NEW" ] && [ -z "$PROMPT" ] && [ -z "$SAID" ] && CALL_EMPTY=1
+if [ "$ROLE" = agent ] && [ -n "$LEAD_PANE" ] && [ -z "${RESUME:-}" ] && [ "$CALL_EMPTY" = 0 ]; then
+  ORIGINAL_OUT="$(node "$ATHENA_DIR/scripts/plan-check.mjs" --plan "$PLAN" --original 2>&1)"; ORIGINAL_CODE=$?
+  if [ "$ORIGINAL_CODE" = 0 ]; then
+    ORIGINAL_LINE="$ORIGINAL_OUT"
+  elif [ "$ORIGINAL_CODE" = 3 ]; then
+    if [ "${ATHENA_SKIP_ORIGINAL_CHECK:-}" = 1 ]; then
+      echo "⚠ $ORIGINAL_OUT (ATHENA_SKIP_ORIGINAL_CHECK=1 — 검사 없이 띄운다)" >&2
+    else
+      HOW="계획서 '## 요청 원문' 에 사용자 말 그대로 · 옮긴 범위를 적은 뒤 다시"
+      [ -z "$PLAN_NEW" ] || HOW="--said \"<사용자 말 그대로>\" 를 붙여 다시"
+      echo "띄우지 않는다: $ORIGINAL_OUT — $HOW(끄려면 ATHENA_SKIP_ORIGINAL_CHECK=1)" >&2
+      exit 2
+    fi
+  fi
 fi
 if [ -n "$LEAD_PANE" ]; then
   LEAD_RULE="아테나에게 넘길 일(여러 레포 작업의 push·PR, 보호 훅이 막은 merge·dev 반영, 담당 레포 밖 수정)은 사용자에게 전해 달라고 하지 말고 직접 보낸다: $ATHENA_DIR/scripts/lead-send.py $LEAD_PANE '[$AGENT → 아테나] <무엇을·왜 · 계획서 경로 · 사용자 지시면 그 말>' — 보냈다고 한 줄 알린다. "
@@ -190,7 +218,7 @@ if [ "$SHIP_KIND" = auto-pr ]; then
 fi
 # 에이전트 지시 맨 앞에 계획서를 박는다 — 프롬프트 없이 열어도 계획서를 읽고 시작하게
 # AGENTS.md 5·6절(커밋·push 금지 · 보고 순서 · 비밀값 · heavy.sh)은 agent-context.py 가 이미 싣는다 — 여기서는 되풀이하지 않고 스크립트 경로·절차·5절 원칙(읽을 것 · 범위 커지면 멈춤 · 버그는 재현부터 · 추측 금지)만 둔다('시키지 않은 문구·기능은 더하지 않는다' 는 AGENTS.md · .claude/rules 에 같은 말이 없어 여기 남긴다 — reporting.md 는 자동으로 실리지 않는다)
-PLAN_HEADER="이 작업의 계획서: $ATHENA_DIR/$PLAN — 먼저 읽고 Checkpoint 의 Next 부터 한다. 새 요청마다 시작 전에 Status 를 in_progress 로, Progress 에 한 줄. 끝나면(또는 막히면) Progress · 결과 절을 채운다. 작업 중에는 고친 부분만 확인한다(전체 검증 AGENTS.md 4절). Validation 줄은 검증 스크립트가, 커밋 뒤 Status 는 commit.sh 가 적는다 — 직접 바꾸는 것은 막히면 blocked · 커밋 없이 끝나면 ready_for_review · 레포 변경이 없는 일은 마지막 보고 때 done. 커밋: $ATHENA_DIR/scripts/commit.sh --plan $ATHENA_DIR/$PLAN --dir <워크트리> -m '<레포 관례 메시지>' -- <바꾼 파일>…(사용자가 '커밋해줘' · 'PR 올려줘' 라고 할 때 · 거부되면 이유를 그대로 전하고 묻는다). '[자동 리뷰 → <나>]' 지시만 묻지 않고 커밋하고 그 지시의 ship.sh --auto-push 로 올린다(docs/pr-auto.md). ${REVIEW_RULE}리뷰: $ATHENA_DIR/scripts/delegate.sh reviewer --cwd <워크트리> --here --plan $ATHENA_DIR/$PLAN (직접 리뷰하지 않는다 · '리뷰해줘' 도 같다). 결론은 사용자에게 보여 준다 — 결정 필요는 말로 묻지 말고 결정 콘솔로($ATHENA_DIR/docs/workflow.md 4절 '리뷰 뒤 결정 콘솔'), 수정 필요만 있으면 묻지 않고 고쳐 한 줄씩 알린다. ${REVIEW_AGAIN}'PR 올려줘' 는 묻지 않고 끝까지: commit.sh → $ATHENA_DIR/scripts/ship.sh --plan $ATHENA_DIR/$PLAN --dir <워크트리> 미리보기 → 제목 · 본문 정리(git.md 'PR 올리기') → 같은 명령에 --base <미리보기의 기본 base> --title '…' --yes(리뷰 줄이 ⚠️ 면 --no-review-ok 를 붙이고 본문 '확인 필요' 와 보고에 적는다). main 직접 레포의 push 만 확인받는다 · 여러 레포 작업은 아테나에게 요청한다. ${AUTO_SHIP_RULE}커밋 · push · PR · 머지 · pane 전달은 이 지시문의 흐름대로 한다 — 개인 전역 지침(~/.codex/AGENTS.md · ~/.claude/CLAUDE.md)의 '반영 전 확인' 규칙보다 이것이 먼저다(이 흐름 안의 확인 지점은 그대로 · AGENTS.md 2.1). 추측으로 구현하지 않는다 — 모르는 사실은 확인하고, 그래도 모르면 그 부분만 멈추고 Blocked 에 적어 모아 묻는다(AGENTS.md 5절). ${LEAD_RULE}시키지 않은 문구·기능은 더하지 않는다. 계획서 지시의 '멈춤:' 에서 멈출 때는 마지막 보고 첫 줄을 '⏸ 멈춤: <기다리는 것>' 으로 쓴다(끝 알림이 아테나에 멈춤으로 간다). 답이 필요하면 글로만 묻고 끝내지 말고 '⏸ 멈춤:' 줄이나 질문 창으로 묻는다. 로그인·인증처럼 사람이 해야 하는 단계면 멈추고 무엇을 어디서 할지 알린다. "
+PLAN_HEADER="이 작업의 계획서: $ATHENA_DIR/$PLAN — ${ORIGINAL_LINE:+$ORIGINAL_LINE }먼저 읽고 Checkpoint 의 Next 부터 한다. 새 요청마다 시작 전에 Status 를 in_progress 로, Progress 에 한 줄. 끝나면(또는 막히면) Progress · 결과 절을 채운다. 작업 중에는 고친 부분만 확인한다(전체 검증 AGENTS.md 4절). Validation 줄은 검증 스크립트가, 커밋 뒤 Status 는 commit.sh 가 적는다 — 직접 바꾸는 것은 막히면 blocked · 커밋 없이 끝나면 ready_for_review · 레포 변경이 없는 일은 마지막 보고 때 done. 커밋: $ATHENA_DIR/scripts/commit.sh --plan $ATHENA_DIR/$PLAN --dir <워크트리> -m '<레포 관례 메시지>' -- <바꾼 파일>…(사용자가 '커밋해줘' · 'PR 올려줘' 라고 할 때 · 거부되면 이유를 그대로 전하고 묻는다). '[자동 리뷰 → <나>]' 지시만 묻지 않고 커밋하고 그 지시의 ship.sh --auto-push 로 올린다(docs/pr-auto.md). ${REVIEW_RULE}리뷰: $ATHENA_DIR/scripts/delegate.sh reviewer --cwd <워크트리> --here --plan $ATHENA_DIR/$PLAN (직접 리뷰하지 않는다 · '리뷰해줘' 도 같다). 결론은 사용자에게 보여 준다 — 결정 필요는 말로 묻지 말고 결정 콘솔로($ATHENA_DIR/docs/workflow.md 4절 '리뷰 뒤 결정 콘솔'), 수정 필요만 있으면 묻지 않고 고쳐 한 줄씩 알린다. ${REVIEW_AGAIN}'PR 올려줘' 는 묻지 않고 끝까지: commit.sh → $ATHENA_DIR/scripts/ship.sh --plan $ATHENA_DIR/$PLAN --dir <워크트리> 미리보기 → 제목 · 본문 정리(git.md 'PR 올리기') → 같은 명령에 --base <미리보기의 기본 base> --title '…' --yes(리뷰 줄이 ⚠️ 면 --no-review-ok 를 붙이고 본문 '확인 필요' 와 보고에 적는다). main 직접 레포의 push 만 확인받는다 · 여러 레포 작업은 아테나에게 요청한다. ${AUTO_SHIP_RULE}커밋 · push · PR · 머지 · pane 전달은 이 지시문의 흐름대로 한다 — 개인 전역 지침(~/.codex/AGENTS.md · ~/.claude/CLAUDE.md)의 '반영 전 확인' 규칙보다 이것이 먼저다(이 흐름 안의 확인 지점은 그대로 · AGENTS.md 2.1). 추측으로 구현하지 않는다 — 모르는 사실은 확인하고, 그래도 모르면 그 부분만 멈추고 Blocked 에 적어 모아 묻는다(AGENTS.md 5절). ${LEAD_RULE}시키지 않은 문구·기능은 더하지 않는다. 계획서 지시의 '멈춤:' 에서 멈출 때는 마지막 보고 첫 줄을 '⏸ 멈춤: <기다리는 것>' 으로 쓴다(끝 알림이 아테나에 멈춤으로 간다). 답이 필요하면 글로만 묻고 끝내지 말고 '⏸ 멈춤:' 줄이나 질문 창으로 묻는다. 로그인·인증처럼 사람이 해야 하는 단계면 멈추고 무엇을 어디서 할지 알린다. "
 if [ "$ROLE" = reviewer ]; then
   # reviewer 는 커밋·PR·Status 를 다루지 않는다 — 에이전트용 머리말 대신 리뷰 머리말만 싣는다
   PLAN_HEADER="리뷰할 계획서: $ATHENA_DIR/$PLAN — 읽기 전용으로 리뷰한다(코드·계획서 본문을 고치지 않는다). 대상 트리는 지금 작업 디렉토리다. 리뷰를 마치면 결론을 $ATHENA_DIR/scripts/review-result.sh --plan $ATHENA_DIR/$PLAN --dir <리뷰한 트리> --verdict 승인|수정필요 --note '<한 줄 요약>' 로 한 줄 남긴다(ship.sh 가 이 줄과 HEAD 를 대조한다). 그다음 수정 필요(고칠 방법이 하나) / 결정 필요(조사한 뒤에도 사용자가 정해야 하는 것만 — 범위·사용자 동작·외부 계약·제품 정책·데이터가 달라지는 선택. 구현 방법이 여러 개일 뿐이면 하나를 골라 수정 필요로 · R1 <제목> — <영향> 다음 줄부터 A <선택지> ★ — <설명> · B … 형식, 없으면 '결정 필요: 없음') / 제안으로 나눠 보고한다(형식 정본 .claude/agents/reviewer.md 의 보고 형식 절). "
@@ -249,7 +277,7 @@ else
   UNDERSTAND_ASK="그 한 줄을 $ATHENA_DIR/bin/athena request open --kind question --plan $ATHENA_DIR/$PLAN --title '이해한 것이 맞나요' --body '<이해한 한 줄>' 로 열어 답을 받은 뒤 구현한다"
 fi
 # 확인 관문 안내(결정 D1 · D5) — 처음 지시문과 이어 보내기(--reuse-pane) 모두에 싣는다
-GATE_RULE="화면 · 디자인 작업이면 첫 구현 전에 계획서 맨 위 '## 이해한 것' 에 사용자 말 원문과 이해한 한 줄을 나란히 적고(절이 없으면 만든다), ${UNDERSTAND_ASK}. 시안 · 화면 캡처를 보낼 때는 그 그림을 Read 로 직접 열어 보고 계획서 Checkpoint 에 '- Visual check: <그 경로> — <전과 달라진 점>' 을 적는다(없으면 훅이 막는다). 서버 · 데이터 작업이면 끝내기 전에 운영 응답을 고치기 전 · 후로 직접 보고 '- Live check: 전 <본 것> · 후 <본 것>' 을 적는다(없으면 완료로 옮겨지지 않는다). "
+GATE_RULE="화면 · 디자인 작업이면 첫 구현 전에 계획서 맨 위 '## 요청 원문' 의 '- 이해한 한 줄:' 을 채우고(사용자 말 원문 옆 · 줄이 없으면 만든다), ${UNDERSTAND_ASK}. 시안 · 화면 캡처를 보낼 때는 그 그림을 Read 로 직접 열어 보고 계획서 Checkpoint 에 '- Visual check: <그 경로> — <전과 달라진 점>' 을 적는다(없으면 훅이 막는다). 서버 · 데이터 작업이면 끝내기 전에 운영 응답을 고치기 전 · 후로 직접 보고 '- Live check: 전 <본 것> · 후 <본 것>' 을 적는다(없으면 완료로 옮겨지지 않는다). "
 PLAN_HEADER="${PLAN_HEADER}${GATE_RULE}"
 # 최근 정정(결정 D3) — 리드 기록 [정정] 줄 중 이 에이전트 · 레포 것(30일 · 최대 5개)을 싣고 같은 줄을 학습 후보로 올린다. 실패해도 띄우기는 계속
 RECENT_FIX="$(node "$ATHENA_DIR/scripts/recent-corrections.mjs" --agent "$AGENT" 2>/dev/null || true)"
@@ -601,7 +629,7 @@ PYEOF
   fi
   BRANCH_NOW="$(git -C "$WORKDIR" rev-parse --abbrev-ref HEAD 2>/dev/null)"
   # pane 에는 처음 띄울 때의 긴 지시(커밋 · 리뷰 · 보고 규칙)가 이미 있다 — 새 계획서만 짧게 알린다. 줄바꿈 없이 한 줄(Enter 한 번에 한 지시)
-  REUSE_MSG="[아테나${LEAD_PANE:+ $LEAD_PANE} → $AGENT] 새 요청 — 새 계획서: $ATHENA_DIR/$PLAN . 앞 계획서와 별개다: 먼저 읽고 Checkpoint 의 Next 부터, Status·Progress·결과는 이 계획서에 쓰고(Validation 은 검증 스크립트가 이 계획서에 적는다) commit.sh · ship.sh 의 --plan 도 이 계획서다(앞 계획서는 더 고치지 않는다). 작업 폴더 $WORKDIR · 브랜치 ${BRANCH_NOW:-?}. 시작 전에 Status 를 in_progress 로. 커밋 · 보고 규칙은 처음 받은 지시 그대로, 올리는 방식은 지금 설정 기준으로 아래가 먼저다(처음 지시의 PR 설명과 다르면 이쪽). ${AUTO_SHIP_RULE:-$SHIP_LINE. }${REVIEW_RULE}${GATE_RULE:-}${RECENT_FIX:+$RECENT_FIX }"
+  REUSE_MSG="[아테나${LEAD_PANE:+ $LEAD_PANE} → $AGENT] 새 요청 — 새 계획서: $ATHENA_DIR/$PLAN . ${ORIGINAL_LINE:+$ORIGINAL_LINE }앞 계획서와 별개다: 먼저 읽고 Checkpoint 의 Next 부터, Status·Progress·결과는 이 계획서에 쓰고(Validation 은 검증 스크립트가 이 계획서에 적는다) commit.sh · ship.sh 의 --plan 도 이 계획서다(앞 계획서는 더 고치지 않는다). 작업 폴더 $WORKDIR · 브랜치 ${BRANCH_NOW:-?}. 시작 전에 Status 를 in_progress 로. 커밋 · 보고 규칙은 처음 받은 지시 그대로, 올리는 방식은 지금 설정 기준으로 아래가 먼저다(처음 지시의 PR 설명과 다르면 이쪽). ${AUTO_SHIP_RULE:-$SHIP_LINE. }${REVIEW_RULE}${GATE_RULE:-}${RECENT_FIX:+$RECENT_FIX }"
   if [ -n "$RAW_PROMPT" ]; then REUSE_MSG="${REUSE_MSG}요청: $RAW_PROMPT"; else REUSE_MSG="${REUSE_MSG}계획서 '## 지시' 절이 요청이다 — 비어 있으면 사용자 요청을 기다린다."; fi
   # 한 줄로 — 줄바꿈이 있으면 Enter 로 여러 번 나뉘어 들어간다
   REUSE_MSG="$(printf '%s' "$REUSE_MSG" | tr '\n' ' ')"

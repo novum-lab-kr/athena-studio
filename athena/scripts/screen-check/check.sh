@@ -55,7 +55,7 @@ rsync -a --exclude .git --exclude /repos --exclude /plans --exclude /issues --ex
   printf -- '---\nname: fe\ndescription: 검사용 에이전트\n---\n검사용\n' > .claude/agents/fe.md
   mkdir -p repos/shop-web plans/task plans/refactor issues
   git -C repos/shop-web init -q -b main && git -C repos/shop-web -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
-  printf '# 검사 작업\n\n## Checkpoint\n- Updated: 2026-10-01\n- Status: in_progress\n- Owner: t\n- Agent: fe\n- Issue: \n- Work ref: (디스패치할 때 채운다 — 워크트리 · 브랜치 · pane)\n\n## 지시\n검사\n' > plans/task/20261001-fe-test.md
+  printf '# 검사 작업\n\n## 요청 원문\n- 2026-10-01 09:00 "버튼 고쳐 줘"\n- 옮긴 범위: 버튼\n\n## Checkpoint\n- Updated: 2026-10-01\n- Status: in_progress\n- Owner: t\n- Agent: fe\n- Issue: \n- Work ref: (디스패치할 때 채운다 — 워크트리 · 브랜치 · pane)\n\n## 지시\n검사\n' > plans/task/20261001-fe-test.md
   printf '# 압축 검사\n\n## Checkpoint\n- Updated: 2026-10-01\n- Status: in_progress\n- Work ref: /tmp · 🌿 main · pane w1:p1 (fe)\n' > plans/task/20261002-fe-compact.md
   printf '# 정식 검사\n\n## Checkpoint\n- Status: planned\n' > plans/refactor/20261003-lead.md
   printf '[{ "id": "r1", "title": "R1 검사", "desc": "영향", "type": "single", "required": true, "options": [{ "label": "A 그대로", "desc": "설명", "recommended": true }] }]\n' > "$WORK/decisions.json"
@@ -93,6 +93,19 @@ for line in open(sys.argv[1], encoding="utf-8"):
     argv = json.loads(line)
     if argv[:3] == ["@studio", "pane", "run"] and "hermes-runner." in argv[-1]: print(argv[-1])' "$LOG" | tail -1)"
   [ -f "$runner" ] && bash -c "$(sed -n 's/^cleanup() { \(rm -f .*\); }$/\1/p' "$runner")"
+}
+
+# 마지막 실행기의 지시문 첫머리('먼저 읽고' 앞까지)를 결과에 남긴다 — 요청 원문 줄이 첫 문장 바로 뒤에 실리는지(결정 D4). 실행기의 cleanup 줄 첫 파일이 지시문
+prompt_head() {
+  local runner prompt
+  runner="$(python3 -c 'import json,sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    argv = json.loads(line)
+    if argv[:3] == ["@studio", "pane", "run"] and "hermes-runner." in argv[-1]: print(argv[-1])' "$LOG" | tail -1)"
+  runner="${runner//\'/}"   # pane run 인자는 셸 따옴표째 기록된다
+  [ -f "$runner" ] || return 0
+  prompt="$(sed -n 's/^cleanup() { rm -f \([^ ]*\) .*/\1/p' "$runner")"   # printf %q 로 적혀 따옴표가 없다(임시 경로라 공백 없음)
+  { echo "--- prompt head"; [ -f "$prompt" ] && sed "s|$COPY|<ATHENA>|g; s/먼저 읽고.*/먼저 읽고 …/" "$prompt" | head -1; echo; } >> "$RESULT"
 }
 
 # 함수 하나만 꺼내 부른다(메뉴 루프·워크트리 생성 없이) — extract <파일> <시작 줄 정규식> <끝 줄 정규식>

@@ -1,10 +1,18 @@
 $ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md
+--- exit 2
+--- stdout
+--- stderr
+띄우지 않는다: 계획서에 '## 요청 원문' 절이 없다 — 사용자 말 그대로 · 옮긴 범위를 적은 뒤 띄운다(docs/plan-template.md) — 계획서 '## 요청 원문' 에 사용자 말 그대로 · 옮긴 범위를 적은 뒤 다시(끄려면 ATHENA_SKIP_ORIGINAL_CHECK=1)
+--- screen
+["@studio", "pane", "get", "p1"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli ATHENA_SKIP_ORIGINAL_CHECK=1 scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md
 --- exit 0
 --- stdout
    시작 확인: idle
 올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
 p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'new-item-X1' · cwd: <ATHENA>)
 --- stderr
+⚠ 계획서에 '## 요청 원문' 절이 없다 — 사용자 말 그대로 · 옮긴 범위를 적은 뒤 띄운다(docs/plan-template.md) (ATHENA_SKIP_ORIGINAL_CHECK=1 — 검사 없이 띄운다)
 --- screen
 ["@studio", "pane", "get", "p1"]
 ["@studio", "workspace", "list"]
@@ -13,18 +21,35 @@ p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'new-item-
 ["@studio", "pane", "list"]
 ["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
 ["@studio", "pane", "rename", "p7", "🤖 pm · 역할 검사"]
-$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh legal --plan plans/task/20261005-pm-test.md
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md
 --- exit 0
 --- stdout
    시작 확인: idle
 올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
-p7  (legal — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'new-item-X2' · cwd: <ATHENA>)
+p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'new-item-X2' · cwd: <ATHENA>)
 --- stderr
 --- screen
 ["@studio", "pane", "get", "p1"]
 ["@studio", "workspace", "list"]
 ["@studio", "workspace", "create", "--label", "new-item-X2", "--cwd", "<ATHENA>", "--no-focus"]
 ["@studio", "tab", "rename", "t3", "new-item-X2"]
+["@studio", "pane", "list"]
+["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
+["@studio", "pane", "rename", "p7", "🤖 pm · 역할 검사"]
+--- prompt head
+이 작업의 계획서: <ATHENA>/plans/task/20261005-pm-test.md — 요청 원문(사용자 말 그대로): 2026-10-05 10:00 "찻집 구독 아이디어 봐 줘" · 옮긴 범위: (안 적힘 — 계획서 '## 지시' 가 범위). 지시 · 계획서의 범위가 이 원문과 다르면(빠진 것 · 더해진 것) 시작 전에 아테나에 묻는다. 먼저 읽고 …
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh legal --plan plans/task/20261005-pm-test.md
+--- exit 0
+--- stdout
+   시작 확인: idle
+올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
+p7  (legal — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'new-item-X3' · cwd: <ATHENA>)
+--- stderr
+--- screen
+["@studio", "pane", "get", "p1"]
+["@studio", "workspace", "list"]
+["@studio", "workspace", "create", "--label", "new-item-X3", "--cwd", "<ATHENA>", "--no-focus"]
+["@studio", "tab", "rename", "t3", "new-item-X3"]
 ["@studio", "pane", "list"]
 ["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
 ["@studio", "pane", "rename", "p7", "🤖 legal · 역할 검사"]

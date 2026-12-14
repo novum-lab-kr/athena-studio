@@ -205,6 +205,104 @@ export const checkHumanFields = (text) => {
   return warnings
 }
 
+// 요청 원문 칸(결정 D4 · 2026-12-14) — 아테나가 사용자 말을 지시로 옮길 때 범위가 틀어지지 않게 원문과 옮긴 범위를 나란히 둔다.
+// 옛 경량 계획서의 '## 이해한 것'(사용자 말 · 이해한 한 줄)도 같은 칸으로 읽는다
+const ORIGINAL_HEADING = /^## (요청 원문|이해한 것)\s*$/
+// 틀(docs/plan-template.md)의 보기 줄 그대로 — 줄 전체가 같을 때만 자리표시자다(사용자 말 안에 날짜 글자 · "사용자 말 그대로" 가 있어도 원문으로 친다)
+const ORIGINAL_PLACEHOLDER = /^YYYY-MM-DD HH:mm\s+"사용자 말 그대로"$/
+
+/** 칸 값이 틀의 자리표시자뿐인가 — 빈 값 · "(…)" 한 덩어리 · 틀 보기 줄 그대로 */
+const isPlaceholder = (/** @type {string} */ value) => {
+  const trimmed = value.trim()
+  return trimmed === '' || /^\([^)]*\)$/.test(trimmed) || ORIGINAL_PLACEHOLDER.test(trimmed)
+}
+
+/**
+ * 요청 원문 칸 — '## 요청 원문'(옛 경량은 '## 이해한 것')의 원문 줄과 옮긴 범위.
+ * 원문 줄 = '옮긴 범위:' · '이해한 한 줄:' 이 아닌 줄(앞의 '- ' · '> ' · '사용자 말:' 은 뗀다). 자리표시자만 있으면 원문이 없는 것이다.
+ * @param {string} text 계획서 전문
+ * @returns {{ found: boolean, said: string[], scope: string }} found = 절이 있나 · said = 원문 줄(없으면 []) · scope = 옮긴 범위(없으면 '')
+ */
+export const originalOf = (text) => {
+  const lines = text.split('\n')
+  const start = lines.findIndex((line) => ORIGINAL_HEADING.test(line))
+  if (start < 0) return { found: false, said: [], scope: '' }
+  const rest = lines.slice(start + 1)
+  const end = rest.findIndex((line) => /^## /.test(line))
+  /** @type {string[]} */
+  const said = []
+  let scope = ''
+  for (const raw of end < 0 ? rest : rest.slice(0, end)) {
+    if (/^\s*<!--/.test(raw) || /^\s*---+\s*$/.test(raw)) continue
+    const line = raw.replace(/^\s*(?:[-*]|>)\s?/, '').trim()
+    if (!line) continue
+    const scopeMatch = line.match(/^옮긴 범위\s*:\s*(.*)$/)
+    if (scopeMatch) {
+      if (!isPlaceholder(scopeMatch[1] ?? '')) scope = (scopeMatch[1] ?? '').trim()
+      continue
+    }
+    if (/^이해한 한 줄\s*:/.test(line)) continue
+    const value = line.replace(/^사용자 말\s*:\s*/, '')
+    if (!isPlaceholder(value)) said.push(value)
+  }
+  return { found: true, said, scope }
+}
+
+/**
+ * 원문 칸이 비었는지 — 비었으면 이유 한 줄(delegate.sh 가 띄우지 않는다), 아니면 null
+ * @param {string} text 계획서 전문 @returns {string | null}
+ */
+export const originalMissing = (text) => {
+  const { found, said } = originalOf(text)
+  if (!found) return "계획서에 '## 요청 원문' 절이 없다 — 사용자 말 그대로 · 옮긴 범위를 적은 뒤 띄운다(docs/plan-template.md)"
+  if (!said.length) return "계획서 '## 요청 원문' 에 사용자 말이 없다(자리표시자뿐) — 사용자 말 그대로를 적은 뒤 띄운다"
+  return null
+}
+
+// 계획서 단계 하나 = PR 하나(결정 D5 · docs/workflow.md 5절) — Progress 의 '- [x] N단계 …' 줄이 끝난 단계, '- PR: … · 단계 N)' 이 그 단계를 담아 올린 PR,
+// '- Shipped stages: N · <방식> · <시각>' 이 PR 없이(바로 머지 · Actions 넘기기) 올린 단계(ship.sh record_stages 가 적는다)
+const STAGE_DONE = /^\s*-\s+\[[xX]\]\s+[*`_]*(\d+)\s*단계/
+const PR_STAGES = /^- PR:.*·\s*단계\s+([\d,\s]+)\)\s*$/
+const SHIPPED_STAGES = /^- Shipped stages:\s*([\d,\s]+?)\s*(?:·|$)/
+
+/** 숫자 목록을 작은 것부터 겹치지 않게 */
+const sortedUnique = (/** @type {number[]} */ numbers) => [...new Set(numbers)].sort((left, right) => left - right)
+
+/**
+ * 이번 PR 이 담는 단계 — 끝난 단계(Progress) 가운데 앞 PR 줄 · Shipped stages 줄에 기록이 없는 것.
+ * 기록이 없는 옛 PR 줄이 담은 단계는 알 수 없어 '이번' 에 섞일 수 있다 — 그래서 경고만 한다.
+ * @param {string} text 계획서 전문
+ * @returns {{ done: number[], shipped: number[], pending: number[] }}
+ */
+export const stagesOf = (text) => {
+  const progress = text.match(/^### Progress\s*\n([\s\S]*?)(?=^#{1,3} |(?![\s\S]))/m)?.[1] ?? ''
+  /** @type {number[]} */
+  const done = []
+  for (const line of progress.split('\n')) {
+    const hit = line.match(STAGE_DONE)
+    if (hit) done.push(Number(hit[1]))
+  }
+  /** @type {number[]} */
+  const shipped = []
+  for (const line of text.split('\n')) {
+    const hit = line.match(PR_STAGES) ?? line.match(SHIPPED_STAGES)
+    if (hit) shipped.push(...(hit[1] ?? '').split(',').map((part) => Number(part.trim())).filter((number) => number > 0))
+  }
+  const shippedSet = new Set(shipped)
+  return { done: sortedUnique(done), shipped: sortedUnique(shipped), pending: sortedUnique(done).filter((number) => !shippedSet.has(number)) }
+}
+
+/**
+ * 한 PR 에 단계가 둘 이상 담기면 경고 한 줄(막지 않는다 — ship.sh), 아니면 null
+ * @param {string} text 계획서 전문 @returns {string | null}
+ */
+export const stageSplitWarning = (text) => {
+  const { pending } = stagesOf(text)
+  if (pending.length < 2) return null
+  const names = pending.map((number) => `${number}단계`).join(' · ')
+  return `이 PR 에 계획서 단계 ${pending.length}개(${names})가 담긴다 — 단계 하나 = PR 하나(docs/workflow.md 5절). 나눌 단계: ${names} — 단계마다 브랜치를 따로 올리거나, 일부러 묶으면 PR 본문에 이유를 적는다(이미 다른 PR 로 올린 단계면 무시 · 경고만)`
+}
+
 /**
  * 지시 칸 검사(+ 사람용 앞부분 빈 칸)
  * @param {string} text 계획서 전문
