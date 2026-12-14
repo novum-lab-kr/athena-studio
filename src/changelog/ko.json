@@ -1,4 +1,5 @@
 {
+  "Add an in-app tutorial — speech bubbles point out the main screen parts on first entry": "앱 안 따라하기 튜토리얼 추가 — 처음 들어가면 말풍선으로 화면 곳곳 차례 안내",
   "Add collapsible repo rows in Settings — folded by default with a short summary": "설정 창 레포 칸 접기 추가 — 기본 접힘 · 접힌 줄에 지금 값 요약",
   "Shorten the collapsed repo row summary in Settings \u2014 drop the repeated \"Auto\"": "설정 창 접힌 레포 줄 요약 개선 — 반복되는 「자동」 빼기",
   "Add item workspaces for role agents — roles for the same item share one workspace": "역할 에이전트를 아이템 이름 작업 공간에 띄우기 추가 — 같은 아이템의 역할은 한 칸에",

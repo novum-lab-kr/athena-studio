@@ -13,7 +13,7 @@ import { hasNoPacks, openNoPacks, packRailActions, refreshDiagramsReady, refresh
 import { initTips } from './tips.ts'
 import { refreshPackRepos, refreshServers, renderSides, spaceColor, spaceInitials, spacesActions } from './space-actions.ts'
 import { applySideFolds, closePreview, explorerActions, setPanelHidden } from './side-panels.ts'
-import { initBrowser } from './browser.ts'
+import { hideBrowserView, initBrowser, placeBrowserView } from './browser.ts'
 import { initWork } from './work.ts'
 import { StudioUi } from './ui/index.ts'
 
@@ -148,6 +148,8 @@ async function init(): Promise<void> {
   // 앱 업데이트 알림(좌측 하단) — 상태는 work.ts applyAppUpdate 가 넣는다
   StudioUi.appUpdateCorner.mount($('app-update-corner'))
   StudioUi.claudeInstall.mount($('claude-install'), () => estimateCells($('panes')))
+  StudioUi.tutorial.mount($('tutorial'), { hide: hideBrowserView, place: placeBrowserView })
+  $('tutorial-open').addEventListener('click', StudioUi.tutorial.start)
   studio.onOldPanes(showOldPanes)
   // 코어 업데이트 중 표시 — 바뀔 때 알림을 받고, 처음 값은 한 번 묻는다
   studio.onCoreUpdateState((running) => ($('core-updating').hidden = !running))

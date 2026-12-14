@@ -1979,3 +1979,19 @@ body.pack-welcome-on .side-rail { display: none; }
 .sx-st-error path { stroke: currentColor; stroke-width: 2; }
 .sx-st-partial { color: var(--warning); }
 .sx-st-partial path { fill: currentColor; }
+
+/* 따라하기 튜토리얼(ui/tutorial.tsx) — 짚은 칸만 밝게(둘레 그림자로 나머지를 어둡게) · 말풍선은 [작업] 팝업과 같은 바탕 · 줄 · 그림자.
+   팩 대화상자(50) · 알림(60) 아래 — 튜토리얼 중에 뜬 대화상자가 가려지지 않게. 옆 브라우저(네이티브 뷰)는 덮지 못해 떠 있는 동안 뗀다(browser.ts) */
+.tutorial { position: fixed; inset: 0; z-index: 49; -webkit-app-region: no-drag; }
+.tutorial-dim { position: absolute; inset: 0; background: rgb(0 0 0 / 55%); }
+.tutorial-spot { position: absolute; border: 1px solid var(--focus-line); border-radius: var(--radius-lg); box-shadow: 0 0 0 9999px rgb(0 0 0 / 55%); pointer-events: none; transition: top var(--motion), left var(--motion), width var(--motion), height var(--motion); }
+.tutorial-bubble { position: absolute; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 10px; border: 1px solid var(--popup-line); border-radius: 10px; background: var(--popup-bg); color: var(--popup-text); box-shadow: 0 16px 44px rgb(0 0 0 / 50%), inset 0 1px 0 rgb(255 255 255 / 3%); font: 13px/1.5 var(--font-ui); }
+.tutorial-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tutorial-title { color: var(--popup-title); font-weight: 600; }
+.tutorial-count { flex: none; color: var(--popup-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.tutorial-body { margin: 0; color: var(--popup-text); }
+.tutorial-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.tutorial-skip { padding: 4px 0; border: 0; background: transparent; color: var(--popup-muted); font: inherit; font-size: 12px; cursor: pointer; }
+.tutorial-skip:hover { color: var(--popup-text); }
+.tutorial-next { padding: 4px 12px; border: 0; border-radius: var(--radius); background: var(--accent); color: #10131a; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.tutorial-next:focus-visible, .tutorial-skip:focus-visible { outline: 1px solid var(--focus-line); outline-offset: 2px; }
