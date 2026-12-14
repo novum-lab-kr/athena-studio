@@ -9,6 +9,9 @@ SRC="$(cd "$(dirname "$0")/.." && pwd -P)"
 TMP="$(cd "$(mktemp -d)" && pwd -P)"; trap 'rm -rf "$TMP"' EXIT
 ATH="$TMP/ath"; mkdir -p "$ATH/plans/task"
 cp -R "$SRC/scripts" "$ATH/"
+# 팩 설정 — 서버(be) 레포가 없는 팩(Live check 대상 아님). 못 읽으면 실행기가 완료를 보류한다
+mkdir -p "$ATH/pack"; printf '{"pack":"pack"}\n' > "$ATH/athena.config.json"
+printf '{"repos":[{"name":"site","agents":["site-fe"]}]}\n' > "$ATH/pack/pack.json"
 SENT="$TMP/sent"; : > "$SENT"
 cat > "$ATH/scripts/screen" <<SCRIPT
 #!/bin/sh
@@ -96,6 +99,11 @@ path = pathlib.Path(sys.argv[1]); path.write_text(path.read_text().replace('- St
 PY
 finish blocked
 check "blocked 는 그대로" 'status_of blocked | grep -q "blocked"'
+: > "$SENT"; cp "$ATH/pack/pack.json" "$TMP/pack.json.ok"; printf '{"repos":[' > "$ATH/pack/pack.json"
+newplan badconfig; finish badconfig
+check "팩 설정을 못 읽으면 그대로(운영 확인 대상인지 모름)" 'status_of badconfig | grep -q "in_progress"'
+check "그 이유를 pane 으로" 'grep -q "팩 설정" "$SENT"'
+cp "$TMP/pack.json.ok" "$ATH/pack/pack.json"
 
 echo "▶ 돌릴 검증이 없으면 완료가 아니다"
 WORK="$TMP/empty"; mkdir -p "$WORK"; newplan empty

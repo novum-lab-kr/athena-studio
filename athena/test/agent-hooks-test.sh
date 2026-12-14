@@ -14,7 +14,7 @@ printf 'rules\n' > "$BODY/AGENTS.md"
 for name in fe reviewer; do printf -- '---\nname: %s\ndescription: x\n---\nbody\n' "$name" > "$BODY/.claude/agents/$name.md"; done
 
 python3 - "$SRC" "$BODY" "$TMP" <<'PY'
-import json, os, pathlib, shutil, subprocess, sys
+import json, os, pathlib, shutil, subprocess, sys, time
 src, body, tmp = sys.argv[1:4]
 fail = 0
 def check(label, ok, detail=""):
@@ -39,9 +39,9 @@ for agent in ("fe", "reviewer"):
         name in commands(config["hooks"]["UserPromptSubmit"]) + commands(config["hooks"]["SessionStart"])
         for config in (inline, outside) for name in ["pane-session.py"]))
 pre = commands(settings("inline", "fe")["hooks"]["PreToolUse"])
-check("fe — commit-guard · secret-guard · process-guard · server-guard · big-read-notice · ask-to-request", pre == ["commit-guard.py", "secret-guard.py", "process-guard.py", "server-guard.py", "big-read-notice.py", "ask-to-request.py"], pre)
+check("fe — commit-guard · secret-guard · process-guard · server-guard · big-read-notice · ask-to-request · send-gate · done-gate", pre == ["commit-guard.py", "secret-guard.py", "process-guard.py", "server-guard.py", "big-read-notice.py", "ask-to-request.py", "send-gate.py", "done-gate.py"], pre)
 pre = commands(settings("inline", "reviewer")["hooks"]["PreToolUse"])
-check("reviewer — secret-guard · process-guard · server-guard · big-read-notice 만(commit-guard · ask-to-request 없음)", pre == ["secret-guard.py", "process-guard.py", "server-guard.py", "big-read-notice.py"], pre)
+check("reviewer — secret-guard · process-guard · server-guard · big-read-notice 만(commit-guard · ask-to-request · send-gate · done-gate 없음)", pre == ["secret-guard.py", "process-guard.py", "server-guard.py", "big-read-notice.py"], pre)
 reviewer = settings("inline", "reviewer")
 # 계획서 결정 D2 — reviewer 도 끝 알림을 보낸다(자동 압축은 여전히 없음)
 check("reviewer — 끝 알림(stop) 있음 · 자동 압축 없음", any(c.startswith("agent-done-notify") for c in commands(reviewer["hooks"].get("Stop", []))) and "autoCompactWindow" not in reviewer, reviewer["hooks"].get("Stop"))
@@ -108,7 +108,7 @@ for text, expected in (("git commit -m example", 2), ("git status --short", 0)):
                "cwd": str(guard_body / "nested"), "tool_input": {"command": text}}
     result = subprocess.run(command, shell=True, cwd=guard_body / "nested", input=json.dumps(payload), text=True, capture_output=True)
     check(f"fe commit-guard — {text} {expected=}", result.returncode == expected, result.stderr)
-# 큰 파일 통째 읽기 알림(big-read-notice) — 설정에 실린 명령 그대로 돌린다 · 막지 않는다(항상 0) · 알림은 additionalContext 로만
+# 큰 파일 통째 읽기 관문(big-read-notice) — 설정에 실린 명령 그대로 돌린다 · 종료는 항상 0 · 같은 대화 · 같은 파일 첫 번째만 deny · 다음은 알림
 pathlib.Path(body, "scripts/hooks").mkdir(exist_ok=True)
 shutil.copyfile(f"{src}/scripts/hooks/big-read-notice.py", pathlib.Path(body, "scripts/hooks/big-read-notice.py"))
 read_entries = [entry for entry in fe["hooks"]["PreToolUse"] if entry.get("matcher") == "Read"]
@@ -118,15 +118,22 @@ check("아테나 세션 — 프로젝트 설정에는 big-read-notice 없음", "
 read_command = next(hook["command"] for entry in read_entries for hook in entry["hooks"]) if read_entries else "false"
 files = pathlib.Path(tmp, "files"); (files / "gotchas").mkdir(parents=True)
 big = "가" * 10 + "x" * 20100
-for name in ("big.md", "big.mjs", "gotchas.md", "gotchas/screen.md", "shot.png"):
+for name in ("big.md", "big.mjs", "gotchas.md", "gotchas/screen.md", "judgment.md", "shot.png"):
     (files / name).write_text(big, encoding="utf-8")
 (files / "small.md").write_text("작은 문서\n", encoding="utf-8")
 (files / "wide.md").write_text("가" * 15000, encoding="utf-8")   # 45,000 바이트지만 1만 5천 자 — 글자 수로 센다
-def notice_of(file_input, agent="fe", raw=None):
-    env = {key: value for key, value in os.environ.items() if key != "ATHENA_AGENT"}
+big_read_tmp = pathlib.Path(tmp, "big-read-tmp"); big_read_tmp.mkdir()
+def notice_of(file_input, agent="fe", raw=None, session=None, mode=None):
+    env = {key: value for key, value in os.environ.items() if key not in ("ATHENA_AGENT", "ATHENA_BIG_READ")}
+    env["TMPDIR"] = str(big_read_tmp)   # 막은 기록(athena-big-read/<대화 id>)을 시험 폴더 안에
     if agent:
         env["ATHENA_AGENT"] = agent
-    payload = raw if raw is not None else json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Read", "cwd": str(files), "tool_input": file_input})
+    if mode:
+        env["ATHENA_BIG_READ"] = mode
+    body_of = {"hook_event_name": "PreToolUse", "tool_name": "Read", "cwd": str(files), "tool_input": file_input}
+    if session:
+        body_of["session_id"] = session
+    payload = raw if raw is not None else json.dumps(body_of)
     result = subprocess.run(read_command, shell=True, input=payload, text=True, capture_output=True, env=env)
     text = result.stdout.strip()
     return result.returncode, (json.loads(text)["hookSpecificOutput"] if text else None)
@@ -136,21 +143,220 @@ check("큰 md 범위 없이 → 알림(doc-section · --list · 전체 읽어도
       and "permissionDecision" not in out, (code, out))
 code, out = notice_of({"file_path": "big.mjs"})
 check("큰 코드(상대 경로 · cwd 기준) → grep · offset 알림", code == 0 and out is not None and "grep -n" in out["additionalContext"] and "doc-section" not in out["additionalContext"], (code, out))
+# 대화 id 가 있으면 첫 번째만 막는다 — 이유에 범위 읽는 법 · 한 번 더 부르면 통과
+code, out = notice_of({"file_path": str(files / "big.md")}, session="s-1")
+check("큰 md 첫 Read(대화 id 있음) → deny · 이유에 doc-section · 한 번 더 · 종료 0", code == 0 and out is not None and out.get("permissionDecision") == "deny"
+      and "doc-section.mjs" in out.get("permissionDecisionReason", "") and "한 번 더" in out["permissionDecisionReason"], (code, out))
+code, out = notice_of({"file_path": str(files / "big.md")}, session="s-1")
+check("같은 대화 · 같은 파일 두 번째 → 통과(알림만)", code == 0 and out is not None and "permissionDecision" not in out and "additionalContext" in out, (code, out))
+code, out = notice_of({"file_path": "big.md"}, session="s-1")
+check("같은 파일을 상대 경로로 → 이미 막은 파일이라 통과", code == 0 and out is not None and "permissionDecision" not in out, (code, out))
+code, out = notice_of({"file_path": str(files / "big.mjs")}, session="s-1")
+check("같은 대화 · 다른 파일 → 다시 막음(grep 안내)", code == 0 and out is not None and out.get("permissionDecision") == "deny" and "grep -n" in out["permissionDecisionReason"], (code, out))
+code, out = notice_of({"file_path": str(files / "big.md")}, session="s-2")
+check("다른 대화 → 다시 막음", code == 0 and out is not None and out.get("permissionDecision") == "deny", (code, out))
+code, out = notice_of({"file_path": str(files / "big.md")}, session="../x")
+check("이상한 대화 id → 막지 않고 알림만", code == 0 and out is not None and "permissionDecision" not in out, (code, out))
+code, out = notice_of({"file_path": str(files / "big.md")}, session="s-3", mode="notice")
+check("ATHENA_BIG_READ=notice → 막지 않고 알림만", code == 0 and out is not None and "permissionDecision" not in out and "additionalContext" in out, (code, out))
+code, out = notice_of({"file_path": str(files / "big.md")}, session="s-4", mode="off")
+check("ATHENA_BIG_READ=off → 아무것도 없음", code == 0 and out is None, (code, out))
 for label, file_input, agent in (
     ("offset 있음", {"file_path": str(files / "big.md"), "offset": 1}, "fe"),
     ("limit 있음", {"file_path": str(files / "big.md"), "limit": 50}, "fe"),
     ("gotchas.md(전체 읽기 규칙)", {"file_path": str(files / "gotchas.md")}, "fe"),
     ("gotchas/<폴더>.md", {"file_path": str(files / "gotchas/screen.md")}, "fe"),
+    ("judgment.md(전체 읽기 규칙)", {"file_path": str(files / "judgment.md")}, "fe"),
     ("이미지", {"file_path": str(files / "shot.png")}, "fe"),
     ("작은 파일", {"file_path": str(files / "small.md")}, "fe"),
     ("바이트는 크지만 2만 자 이하", {"file_path": str(files / "wide.md")}, "fe"),
     ("없는 파일", {"file_path": str(files / "none.md")}, "fe"),
     ("아테나 본체(ATHENA_AGENT 없음)", {"file_path": str(files / "big.md")}, None),
 ):
-    code, out = notice_of(file_input, agent)
+    code, out = notice_of(file_input, agent, session="s-skip")
     check(f"알림 없음 — {label} · 종료 0", code == 0 and out is None, (code, out))
 code, out = notice_of(None, raw="깨진 입력")
 check("깨진 입력 → 알림 없음 · 종료 0(읽기를 막지 않는다)", code == 0 and out is None, (code, out))
+# 시안 보내기 관문(send-gate) — 설정에 실린 명령 그대로 · 계획서 Visual check 줄 + 이 대화에서 고친 뒤 Read 했는지
+shutil.copytree(f"{src}/scripts/lib", pathlib.Path(body, "scripts/lib"), dirs_exist_ok=True)
+shutil.copyfile(f"{src}/scripts/hooks/send-gate.py", pathlib.Path(body, "scripts/hooks/send-gate.py"))
+gate_command = next(hook["command"] for entry in fe["hooks"]["PreToolUse"] for hook in entry["hooks"] if "send-gate.py" in hook["command"])
+plan = pathlib.Path(body, "plans/task/gate.md"); plan.parent.mkdir(parents=True, exist_ok=True)
+shot = pathlib.Path(tmp, "shot-a.png"); shot.write_bytes(b"png")
+other = pathlib.Path(tmp, "shot-b.png"); other.write_bytes(b"png")
+transcript = pathlib.Path(tmp, "talk.jsonl")
+# 실제 대화 기록 모양 — tool_use 줄(id · 시각) 뒤에 user 줄 tool_result. Read 의 결과는 기본 그림(성공) · "error" 면 읽기 오류 · "none" 이면 결과 없음
+# 시각은 기본 지금(+1초 — 파일보다 뒤) · stamps 로 줄마다 정하고 None 이면 시각 칸을 뺀다
+def talk(*uses, stamps=None):
+    rows = []
+    now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() + 1))
+    for index, (name, path, *rest) in enumerate(uses):
+        use_id = f"toolu_{index}"
+        stamp = stamps[index] if stamps else now
+        rows.append(json.dumps({"type": "assistant", **({"timestamp": stamp} if stamp else {}), "message": {"content": [{"type": "tool_use", "id": use_id, "name": name, "input": {"file_path": str(path)}}]}}))
+        result = rest[0] if rest else ("image" if name == "Read" else "text")
+        if result == "image":
+            rows.append(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": use_id, "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AA=="}}]}]}}))
+        elif result == "error":
+            rows.append(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": use_id, "is_error": True, "content": "File does not exist."}]}}))
+        elif result == "text":
+            rows.append(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": use_id, "content": "ok"}]}}))
+    transcript.write_text("\n".join(rows) + "\n")
+# 근거 줄은 Checkpoint 절 안에서만 친다
+def checkpoint(*lines): return "# 계획\n## 지시\n- 시안 고치기\n\n## Checkpoint\n" + "".join(f"{line}\n" for line in lines)
+def gate(tool, tool_input, agent="fe", extra=None):
+    env = {key: value for key, value in os.environ.items() if key not in ("ATHENA_AGENT", "ATHENA_SEND_GATE", "ATHENA_PLAN")}
+    env.update({"ATHENA_PLAN": str(plan), "ATHENA_STUDIO_CLI": "/nonexistent"}, **(extra or {}))
+    if agent:
+        env["ATHENA_AGENT"] = agent
+    payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "cwd": tmp, "transcript_path": str(transcript), "tool_input": tool_input}
+    result = subprocess.run(gate_command, shell=True, input=json.dumps(payload), text=True, capture_output=True, env=env, timeout=30)
+    text = result.stdout.strip()
+    return result.returncode, (json.loads(text)["hookSpecificOutput"] if text else None)
+def denied(out): return out is not None and out.get("permissionDecision") == "deny"
+def send(image): return ("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {image}'"})
+send_file = str(pathlib.Path(body, "docs/knowledge/items/tea/send/design.md"))
+repo_send_file = str(pathlib.Path(tmp, "work/docs/knowledge/items/demo/send/design.md"))  # 작업 레포의 같은 하위 경로 — 본체 넘김 파일이 아니다
+plan.write_text("# 계획\n- Status: in_progress\n")
+talk(("Read", shot))
+code, out = gate(*send(shot))
+check("관문 — 근거 줄 없이 그림 보내기 → 막음(푸는 법 Visual check 안내) · 종료 0", code == 0 and denied(out) and "Visual check" in out.get("permissionDecisionReason", ""), (code, out))
+code, out = gate("Artifact", {"file_path": str(pathlib.Path(tmp, "a.html"))})
+check("관문 — Artifact 올리기는 근거 줄 없어도 통과(결정 R1)", code == 0 and out is None, (code, out))
+plan.write_text(checkpoint(f"- Visual check: {shot} — 버튼 색을 금색으로"))
+code, out = gate(*send(shot))
+check("관문 — 근거 줄 + 열어 봄 → 통과", code == 0 and out is None, (code, out))
+talk(("Read", shot, "error"))
+code, out = gate(*send(shot))
+check("관문 — Read 가 실패(읽기 오류) → 막음", denied(out) and "그림을 받은 적이 없다" in out["permissionDecisionReason"], out)
+talk(("Read", shot, "none"))
+code, out = gate(*send(shot))
+check("관문 — Read 결과가 없음 → 막음", denied(out), out)
+talk(("Read", shot), ("Read", shot, "error"))
+code, out = gate(*send(shot))
+check("관문 — 성공한 Read 뒤 실패한 Read 는 판정을 바꾸지 않음 → 통과", out is None, out)
+plan.write_text(f"# 계획\n## 지시\n- Visual check: {shot} — 지시 절 예시\n\n## Checkpoint\n```\n- Visual check: {shot} — 코드 블록 예시\n```\n")
+code, out = gate(*send(shot))
+check("관문 — Checkpoint 밖 · 코드 블록 안 근거 줄은 치지 않음 → 막음", denied(out), out)
+spaced = pathlib.Path(tmp, "주문 화면.png"); spaced.write_bytes(b"png")
+plan.write_text(checkpoint(f"- Visual check: {spaced} — 버튼 줄 맞춤"))
+talk(("Read", spaced))
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}'"})
+check("관문 — 공백 든 경로도 근거 줄 그림과 맞춤 → 통과", out is None, out)
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 \"{pathlib.Path(tmp, '다른 화면.png')}\"'"})
+check("관문 — 따옴표로 감싼 공백 경로가 근거 줄에 없음 → 막음", denied(out) and "다른 화면.png" in out["permissionDecisionReason"], out)
+pathlib.Path(f"{spaced}.webp").write_bytes(b"webp")
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}.webp'"})
+check("관문 — 근거 경로 뒤에 확장자를 붙인 다른 파일 → 막음", denied(out), out)
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}.'"})
+check("관문 — 근거 경로 뒤 문장 마침표 → 같은 파일로 통과", out is None, out)
+plan.write_text(f"# 계획\n## 지시\n````md\n## Checkpoint\n- Visual check: {spaced} — 예시\n````\n\n## Checkpoint\n- Status: in_progress\n")
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}'"})
+check("관문 — Checkpoint 제목까지 든 예시 코드 블록은 근거 아님 → 막음", denied(out), out)
+plan.write_text(f"# 계획\n## Checkpoint\n~~~\n## 예시 제목\n~~~\n- Visual check: {spaced} — 버튼 줄 맞춤\n## 지시\n")
+code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}'"})
+check("관문 — Checkpoint 안 코드 블록 속 제목은 절 끝이 아님 → 통과", out is None, out)
+plan.write_text(checkpoint(f"- Visual check: {shot} — 버튼 색을 금색으로"))
+talk(("Read", shot))
+talk(("Read", shot), ("Write", shot))
+code, out = gate(*send(shot))
+check("관문 — 열어 본 뒤 다시 고침 → 막음", denied(out), out)
+# 다시 찍기(Bash 스크린샷)는 대화에 Write 로 안 남는다 — 파일 시각이 마지막 Read 뒤면 막는다
+talk(("Read", shot), stamps=["2020-01-01T00:00:00.000Z"])
+code, out = gate(*send(shot))
+check("관문 — Read 뒤에 파일이 바뀜(다시 찍음) → 막음", denied(out), out)
+talk(("Read", shot), stamps=["2999-01-01T00:00:00.000Z"])
+code, out = gate(*send(shot))
+check("관문 — Read 가 파일 시각보다 뒤 → 통과", out is None, out)
+talk(("Read", shot), stamps=[None])
+code, out = gate(*send(shot))
+check("관문 — 시각 없는 Read 는 근거 아님(뒤에 다시 찍었는지 모름) → 막음", denied(out), out)
+talk(("Read", shot), ("Read", shot), stamps=["2999-01-01T00:00:00.000Z", None])
+code, out = gate(*send(shot))
+check("관문 — 시각 없는 Read 앞의 시각 있는 Read 가 근거 → 통과", out is None, out)
+talk(("Write", shot), ("Read", shot))
+plan.write_text(checkpoint(f"- Visual check: {shot}"))
+code, out = gate(*send(shot))
+check("관문 — 달라진 점이 빔 → 막음", denied(out) and "달라진 점" in out["permissionDecisionReason"], out)
+plan.write_text(checkpoint(f"- Visual check: {shot} — 여백 줄임"))
+code, out = gate(*send(other))
+check("관문 — lead-send 글의 그림에 근거 줄 없음 → 막음", denied(out) and "shot-b.png" in out["permissionDecisionReason"], out)
+code, out = gate(*send(shot))
+check("관문 — lead-send 글의 그림 = 근거 줄 그림 → 통과", out is None, out)
+code, out = gate("Bash", {"command": "python3 scripts/lead-send.py p1 '[fe → 아테나] 끝'"})
+check("관문 — 그림 없는 lead-send → 통과", out is None, out)
+code, out = gate("Bash", {"command": f"open {other}"})
+check("관문 — lead-send 가 아닌 Bash → 통과", out is None, out)
+code, out = gate("Bash", {"command": f"rg 'lead-send.py' scripts ; ls {other}"})
+check("관문 — lead-send.py 를 글자로만 찾는 명령 → 통과", out is None, out)
+code, out = gate("Bash", {"command": f"ATHENA_X=1 python3 -u scripts/lead-send.py p1 '[fe → 아테나] 시안 {other}'"})
+check("관문 — 환경값 · 옵션을 앞에 둔 lead-send 의 그림도 봄 → 막음", denied(out), out)
+code, out = gate("Bash", {"command": f"pwd\npython3 scripts/lead-send.py p1 '[fe → 아테나] 캡처 {other}'"})
+check("관문 — 여러 줄 명령의 둘째 줄 lead-send → 막음", denied(out), out)
+code, out = gate("Bash", {"command": f"pwd # 위치\npython3 scripts/lead-send.py p1 {other}"})
+check("관문 — 주석 다음 줄의 lead-send → 막음", denied(out), out)
+code, out = gate("Bash", {"command": f"rg -n 'lead-send.py' notes.md\nls {other}"})
+check("관문 — 여러 줄 조사 명령(lead-send.py 는 글자로만) → 통과", out is None, out)
+code, out = gate("Write", {"file_path": str(pathlib.Path(tmp, "docs/send/api.md")), "content": f"시안 {other}"})
+check("관문 — items/<아이템>/send 밖의 send/*.md → 통과", out is None, out)
+code, out = gate("Write", {"file_path": repo_send_file, "content": f"시안 {other}"})
+check("관문 — 작업 레포의 docs/knowledge/items/*/send/*.md(본체 밖) → 통과", out is None, out)
+code, out = gate("Write", {"file_path": send_file, "content": f"시안 {other}"})
+check("관문 — 역할 넘김 파일 Write 의 그림에 근거 줄 없음 → 막음", denied(out), out)
+code, out = gate("Edit", {"file_path": send_file, "old_string": "x", "new_string": f"시안 {other}"})
+check("관문 — 역할 넘김 파일 Edit 의 새 글 그림 → 막음", denied(out), out)
+code, out = gate("MultiEdit", {"file_path": send_file, "edits": [{"old_string": "x", "new_string": "글"}, {"old_string": "y", "new_string": f"시안 {other}"}]})
+check("관문 — 역할 넘김 파일 MultiEdit 의 새 글 그림 → 막음", denied(out), out)
+code, out = gate("Edit", {"file_path": send_file, "old_string": f"시안 {other}", "new_string": "글"})
+check("관문 — 그림을 빼는 Edit → 통과", out is None, out)
+code, out = gate("Write", {"file_path": str(pathlib.Path(tmp, "notes.md")), "content": f"시안 {other}"})
+check("관문 — 넘김 파일이 아닌 Write → 통과", out is None, out)
+for label, kwargs in (("ATHENA_SEND_GATE=off", {"extra": {"ATHENA_SEND_GATE": "off"}}), ("아테나 본체(ATHENA_AGENT 없음)", {"agent": None})):
+    plan.write_text("# 계획\n")
+    code, out = gate(*send(shot), **kwargs)
+    check(f"관문 — {label} → 막지 않음", code == 0 and out is None, (code, out))
+code, out = gate(*send(shot), extra={"ATHENA_PLAN": ""})
+check("관문 — 묶인 계획서가 없는 세션 → 막지 않음", code == 0 and out is None, (code, out))
+plan.unlink()
+code, out = gate(*send(shot))
+check("관문 — 묶인 계획서가 사라짐 → 막고 다시 묶으라고 안내", code == 0 and denied(out) and "ATHENA_PLAN" in out["permissionDecisionReason"], (code, out))
+# 계획서 done 쓰기 관문(done-gate) — 서버 계획서에 Live check 줄 없이 done 을 쓰면 막는다(판정은 scripts/lib/live-check.mjs CLI)
+shutil.copyfile(f"{src}/scripts/hooks/done-gate.py", pathlib.Path(body, "scripts/hooks/done-gate.py"))
+json.dump({"repos": [{"name": "api", "agents": ["api-be"]}, {"name": "app", "agents": ["fe"]}]}, open(f"{body}/testpack/pack.json", "w"))
+done_command = next(hook["command"] for entry in fe["hooks"]["PreToolUse"] for hook in entry["hooks"] if "done-gate.py" in hook["command"])
+server_plan = pathlib.Path(body, "plans/task/server.md")
+def done_gate(tool, tool_input, agent="fe", path=server_plan):
+    env = {key: value for key, value in os.environ.items() if key != "ATHENA_AGENT"}
+    if agent:
+        env["ATHENA_AGENT"] = agent
+    payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "cwd": tmp, "tool_input": {"file_path": str(path), **tool_input}}
+    result = subprocess.run(done_command, shell=True, input=json.dumps(payload), text=True, capture_output=True, env=env, timeout=30)
+    text = result.stdout.strip()
+    return result.returncode, (json.loads(text)["hookSpecificOutput"] if text else None)
+head = "# 계획\n- Agent: api-be\n## Checkpoint\n- Status: in_progress\n"
+server_plan.write_text(head)
+code, out = done_gate("Edit", {"old_string": "- Status: in_progress", "new_string": "- Status: done"})
+check("done 관문 — 서버 계획서 · Live check 줄 없이 Edit 로 done → 막음 · 종료 0", code == 0 and denied(out) and "Live check" in out["permissionDecisionReason"], (code, out))
+code, out = done_gate("Write", {"content": head.replace("in_progress", "done")})
+check("done 관문 — Write 로 done → 막음", denied(out), out)
+code, out = done_gate("MultiEdit", {"edits": [{"old_string": "in_progress", "new_string": "done"}, {"old_string": "# 계획", "new_string": "# 계획 끝"}]})
+check("done 관문 — MultiEdit 로 done → 막음", denied(out), out)
+code, out = done_gate("Edit", {"old_string": "- Status: in_progress", "new_string": "- Status: done\n- Live check: 전 `GET /v1/x` 500 · 후 200"})
+check("done 관문 — Live check 전 · 후 있음 → 통과", code == 0 and out is None, (code, out))
+code, out = done_gate("Edit", {"old_string": "- Status: in_progress", "new_string": "- Status: ready_for_review"})
+check("done 관문 — done 이 아닌 상태로 → 통과", out is None, out)
+server_plan.write_text(head.replace("in_progress", "done"))
+code, out = done_gate("Edit", {"old_string": "# 계획", "new_string": "# 계획 고침"})
+check("done 관문 — 이미 done 인 계획서 고치기 → 통과", out is None, out)
+front_plan = pathlib.Path(body, "plans/task/front.md"); front_plan.write_text(head.replace("api-be", "fe"))
+code, out = done_gate("Edit", {"old_string": "in_progress", "new_string": "done"}, path=front_plan)
+check("done 관문 — 프론트 계획서 → 통과", out is None, out)
+other_md = pathlib.Path(tmp, "notes.md"); other_md.write_text(head)
+code, out = done_gate("Edit", {"old_string": "in_progress", "new_string": "done"}, path=other_md)
+check("done 관문 — plans/ 밖 md → 통과", out is None, out)
+server_plan.write_text(head)
+code, out = done_gate("Edit", {"old_string": "in_progress", "new_string": "done"}, agent=None)
+check("done 관문 — 아테나 본체(ATHENA_AGENT 없음) → 막지 않음", code == 0 and out is None, (code, out))
 sys.exit(fail)
 PY
 status=$?

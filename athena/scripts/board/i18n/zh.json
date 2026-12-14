@@ -502,6 +502,7 @@
   "srv.err.planMove": "找不到计划书,或要移动到的列不正确",
   "srv.err.planArchived": "已归档(archive)的计划书无法移动",
   "srv.err.planNoStatus": "计划书 Checkpoint 中没有 Status 行",
+  "srv.err.liveCheck": "未移到完成 — {reason}",
   "srv.err.noPane": "找不到要发送的 pane (只能发送到 Athena·代理 pane)",
   "srv.err.badPrompt": "指示为空或太长",
   "srv.err.noIssue": "找不到问题文件",

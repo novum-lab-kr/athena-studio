@@ -502,6 +502,7 @@
   "srv.err.planMove": "計画書が見つからないか、移す列が正しくありません",
   "srv.err.planArchived": "保管(archive)された計画書は移せません",
   "srv.err.planNoStatus": "計画書の Checkpoint に Status 行がありません",
+  "srv.err.liveCheck": "完了に移しませんでした — {reason}",
   "srv.err.noPane": "送る pane が見つかりません (アテナ・エージェントの pane にだけ送れます)",
   "srv.err.badPrompt": "指示が空か長すぎます",
   "srv.err.noIssue": "イシューファイルが見つかりません",

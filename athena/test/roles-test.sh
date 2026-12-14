@@ -50,7 +50,7 @@ check('scaffold — 역할 프로필 여섯(자리 표시 다 채움 · 공통 �
     assert.doesNotMatch(text, /<!-- 끝 -->/, role)
     assert.match(text, new RegExp(`^name: ${role}$`, 'm'))
     assert.match(text, /^tools: .*AskUserQuestion.*WebSearch/m)
-    // pm · design 만 Artifact(pm 은 화면설계서 — role-pm.md "시안 스케치" · design 은 그림 — role-design.md "그림 — 필요할 때만")
+    // pm · design 만 Artifact(pm 은 화면설계서 — role-pm.md "시안 스케치" · design 은 그림 — role-design.md "그림 — 탐색은 design, 실제 화면은 앱 담당")
     if (role === 'pm' || role === 'design') assert.match(text, /^tools: .*, Artifact$/m)
     else assert.doesNotMatch(text, /^tools: .*Artifact/m, role)
     for (const heading of ['## 시작 전', '## 먼저 말하기', '## 판단 규칙', '## 체크리스트', '## 레포 없는 단계 출력', '## 다른 역할에게 넘기기', '## 기록', '## 보고']) assert.ok(text.includes(`\n${heading}`), `${role} ${heading}`)

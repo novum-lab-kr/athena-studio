@@ -410,6 +410,7 @@ const planCheckTotals = (happened) => {
   return { checked: latest.size, warned, kinds, stops: happened.filter((event) => event.type === 'plan.stop').length }
 }
 
+/** @param {unknown[]} events @param {{ now?: number, days?: number | null, since?: number | null, review?: string | null }} [options] */
 export const summarize = (events, { now = Date.now(), days = null, since = null, review = null } = {}) => {
   const valid = events.filter((event) => event && event.type && time(event))
   const plans = groupByPlan(valid)

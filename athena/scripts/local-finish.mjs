@@ -15,7 +15,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statS
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkpointOf, hasOpenSteps, progressOf } from './board/plan-bind.mjs'
-import { paths } from './lib/config.mjs'
+import { loadConfig, paths } from './lib/config.mjs'
+import { liveCheckReason } from './lib/live-check.mjs'
 import { isMainModule } from './lib/is-main.mjs'
 import { maskText } from './lib/mask.mjs'
 import { updatePlan } from './lib/plan-update.mjs'
@@ -58,19 +59,29 @@ export const logicalPlan = (plan, root = ROOT) => {
 /** Progress 절 — 현황판과 같은 기준으로 단계 칸을 센다 @param {string} text */
 const progressSection = (text) => checkpointOf(text).split(/^### Progress\s*$/m)[1]?.split(/^### /m)[0] ?? ''
 
-/** 완료로 바꿔도 되는지 — 안 되면 이유 글 @param {string} text */
-export const holdReason = (text) => {
+/** 완료로 바꿔도 되는지 — 안 되면 이유 글 @param {string} text @param {any} [config] 팩 설정(서버 · 데이터 계획서의 Live check 판정 — lib/live-check.mjs) */
+export const holdReason = (text, config) => {
   const status = text.match(/^- Status:\s*(\S+)/m)?.[1] ?? ''
   if (!status) return '계획서 Checkpoint 에 Status 줄이 없음'
   if (status === 'blocked') return 'Status 가 blocked'
   if (hasOpenSteps(progressOf(progressSection(text)))) return 'Progress 에 안 끝난 단계 칸이 남음'
-  return ''
+  return liveCheckReason(text, config)
 }
 
 /** Status 를 done 으로 · 왜 끝났는지 뒤에 적는다 — 현황판 setPlanStatus 와 같은 줄 모양 @param {string} text @param {string} repo */
 export const withDoneStatus = (text, repo) => text
   .replace(/^- Status:.*$/m, `- Status: done — 자동 — ${repo} 맥 전체 검증 통과(git 없는 프로젝트)`)
   .replace(/^- Updated:.*$/m, `- Updated: ${stamp()} / 맥 실행기(local-finish)`)
+
+/** 팩 설정을 읽어 보류 이유를 판단한다 — 설정을 못 읽으면 서버 계획서인지 모르니 완료를 보류한다(깨진 pack.json 으로 Live check 를 건너뛰지 않게)
+ * @param {string} text @param {() => unknown} load */
+export const holdWithConfig = (text, load = () => loadConfig(ROOT)) => {
+  let config
+  try { config = load() } catch (error) {
+    return `팩 설정(pack.json)을 읽지 못해 운영 확인 대상인지 판단하지 못함(${/** @type {Error} */ (error).message}) — 설정을 고친 뒤 local-finish 를 다시 부른다`
+  }
+  return holdReason(text, config)
+}
 
 /** 검증 출력에서 pane 으로 보낼 끝부분 — 비밀값 가림 · 한 줄 @param {string} raw */
 export const failureText = (raw) => maskText(String(raw).trim().split('\n').slice(-LOG_LINES).join(' | ')).slice(-LOG_CHARS)
@@ -109,7 +120,7 @@ const run = ({ plan, dir, repo, pane, marker }) => {
     // 잠금 안에서 지금 내용으로 다시 판단한다 — 검증하는 동안 계획서가 바뀌었을 수 있다
     let held = ''
     updatePlan(planPath, (/** @type {string} */ text) => {
-      held = holdReason(text)
+      held = holdWithConfig(text)
       return held ? null : withDoneStatus(text, repo)
     })
     if (held) {

@@ -21,12 +21,17 @@ def hook(hermes, rel, args=""):
 
 def pre_tool_use(hermes, agent):
     """Bash 보호 훅(commit-guard · secret-guard · process-guard · server-guard) + 고르기 질문 → 요청(ask-to-request) — reviewer 는 secret · process · server 만.
-    큰 파일 통째 읽기 알림(big-read-notice · Read)은 reviewer 포함 모든 위임 에이전트 — 막지 않고 알리기만 한다(아테나 본체 세션 .claude/settings.json 에는 걸지 않는다)"""
+    시안 보내기 관문(send-gate · Bash|Write|Edit|MultiEdit) · 계획서 done 쓰기 관문(done-gate · Write|Edit|MultiEdit)은 reviewer 를 뺀 위임 에이전트.
+    큰 파일 통째 읽기 관문(big-read-notice · Read)은 reviewer 포함 모든 위임 에이전트 — 같은 파일 첫 번째만 막고 범위 읽는 법을 알린다(아테나 본체 세션 .claude/settings.json 에는 걸지 않는다)"""
     bash_hooks = [] if agent == "reviewer" else [hook(hermes, "scripts/hooks/commit-guard.py")]
     bash_hooks += [hook(hermes, "scripts/hooks/secret-guard.py"), hook(hermes, "scripts/hooks/process-guard.py"), hook(hermes, "scripts/hooks/server-guard.py")]
     entries = [{"matcher": "Bash", "hooks": bash_hooks}, {"matcher": "Read", "hooks": [hook(hermes, "scripts/hooks/big-read-notice.py")]}]
     if agent != "reviewer":
         entries.append({"matcher": "AskUserQuestion", "hooks": [hook(hermes, "scripts/hooks/ask-to-request.py")]})
+        # 시안 보내기 관문(send-gate.py) — 그림 경로가 든 lead-send.py · 역할 넘김 파일. 열어 본 근거 줄이 없으면 막는다(Artifact 올리기는 빼기 — 결정 R1)
+        entries.append({"matcher": "Bash|Write|Edit|MultiEdit", "hooks": [hook(hermes, "scripts/hooks/send-gate.py")]})
+        # 계획서 done 쓰기 관문(done-gate.py) — 서버 · 데이터 계획서에 Live check 줄 없이 done 을 쓰면 막는다(scripts/lib/live-check.mjs 판정)
+        entries.append({"matcher": "Write|Edit|MultiEdit", "hooks": [hook(hermes, "scripts/hooks/done-gate.py")]})
     return entries
 
 

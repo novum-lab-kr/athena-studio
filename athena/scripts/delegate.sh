@@ -236,6 +236,24 @@ if [ "$ROLE" != reviewer ] && [ -n "$WORKDIR" ] && [ "$WORKDIR" != "$ATHENA_DIR"
 fi
 # 지시가 있든 없든(현황판 [작업 시작]도) — 범위가 커지면 멈춘다
 PLAN_HEADER="${PLAN_HEADER}요청이 여러 레포·API·구조 변경으로 커지면 멈추고 정식 계획서가 필요하다고 알린다. 버그 수정이면 AGENTS.md 5절대로 재현부터 확인하고 수정 전·후를 같은 방법으로 비교한다. "
+# 이해한 한 줄(결정 D5) — 화면 · 디자인 작업은 첫 구현 전에 이해한 것을 사용자에게 먼저 보인다(엉뚱한 화면을 끝까지 만든 뒤 고치는 것을 막는다)
+# Bash 가 없는 역할(프로필 tools 줄에 Bash 없음 — pm · design 등)은 bin/athena 를 못 부르니 AskUserQuestion 으로 묻는다(훅 ask-to-request 가 요청으로 연다)
+if grep -m1 '^tools:' "$ATHENA_DIR/.claude/agents/$AGENT.md" 2>/dev/null | grep -q .; then
+  grep -m1 '^tools:' "$ATHENA_DIR/.claude/agents/$AGENT.md" | grep -qw Bash && ASK_HOW='bash' || ASK_HOW='ask'
+else
+  ASK_HOW='bash'
+fi
+if [ "$ASK_HOW" = ask ]; then
+  UNDERSTAND_ASK="그 한 줄을 AskUserQuestion 으로 '이해한 것이 맞나요' 라고 물어(선택지 맞다 · 다르다) 답을 받은 뒤 구현한다"
+else
+  UNDERSTAND_ASK="그 한 줄을 $ATHENA_DIR/bin/athena request open --kind question --plan $ATHENA_DIR/$PLAN --title '이해한 것이 맞나요' --body '<이해한 한 줄>' 로 열어 답을 받은 뒤 구현한다"
+fi
+# 확인 관문 안내(결정 D1 · D5) — 처음 지시문과 이어 보내기(--reuse-pane) 모두에 싣는다
+GATE_RULE="화면 · 디자인 작업이면 첫 구현 전에 계획서 맨 위 '## 이해한 것' 에 사용자 말 원문과 이해한 한 줄을 나란히 적고(절이 없으면 만든다), ${UNDERSTAND_ASK}. 시안 · 화면 캡처를 보낼 때는 그 그림을 Read 로 직접 열어 보고 계획서 Checkpoint 에 '- Visual check: <그 경로> — <전과 달라진 점>' 을 적는다(없으면 훅이 막는다). 서버 · 데이터 작업이면 끝내기 전에 운영 응답을 고치기 전 · 후로 직접 보고 '- Live check: 전 <본 것> · 후 <본 것>' 을 적는다(없으면 완료로 옮겨지지 않는다). "
+PLAN_HEADER="${PLAN_HEADER}${GATE_RULE}"
+# 최근 정정(결정 D3) — 리드 기록 [정정] 줄 중 이 에이전트 · 레포 것(30일 · 최대 5개)을 싣고 같은 줄을 학습 후보로 올린다. 실패해도 띄우기는 계속
+RECENT_FIX="$(node "$ATHENA_DIR/scripts/recent-corrections.mjs" --agent "$AGENT" 2>/dev/null || true)"
+[ -z "$RECENT_FIX" ] || PLAN_HEADER="${PLAN_HEADER}${RECENT_FIX} "
 fi
 RAW_PROMPT="$PROMPT"   # 이어 보내기(--reuse-pane)는 긴 머리말 없이 이 요청만 싣는다
 PROMPT="$PLAN_HEADER${PROMPT}"
@@ -583,7 +601,7 @@ PYEOF
   fi
   BRANCH_NOW="$(git -C "$WORKDIR" rev-parse --abbrev-ref HEAD 2>/dev/null)"
   # pane 에는 처음 띄울 때의 긴 지시(커밋 · 리뷰 · 보고 규칙)가 이미 있다 — 새 계획서만 짧게 알린다. 줄바꿈 없이 한 줄(Enter 한 번에 한 지시)
-  REUSE_MSG="[아테나${LEAD_PANE:+ $LEAD_PANE} → $AGENT] 새 요청 — 새 계획서: $ATHENA_DIR/$PLAN . 앞 계획서와 별개다: 먼저 읽고 Checkpoint 의 Next 부터, Status·Progress·결과는 이 계획서에 쓰고(Validation 은 검증 스크립트가 이 계획서에 적는다) commit.sh · ship.sh 의 --plan 도 이 계획서다(앞 계획서는 더 고치지 않는다). 작업 폴더 $WORKDIR · 브랜치 ${BRANCH_NOW:-?}. 시작 전에 Status 를 in_progress 로. 커밋 · 보고 규칙은 처음 받은 지시 그대로, 올리는 방식은 지금 설정 기준으로 아래가 먼저다(처음 지시의 PR 설명과 다르면 이쪽). ${AUTO_SHIP_RULE:-$SHIP_LINE. }${REVIEW_RULE}"
+  REUSE_MSG="[아테나${LEAD_PANE:+ $LEAD_PANE} → $AGENT] 새 요청 — 새 계획서: $ATHENA_DIR/$PLAN . 앞 계획서와 별개다: 먼저 읽고 Checkpoint 의 Next 부터, Status·Progress·결과는 이 계획서에 쓰고(Validation 은 검증 스크립트가 이 계획서에 적는다) commit.sh · ship.sh 의 --plan 도 이 계획서다(앞 계획서는 더 고치지 않는다). 작업 폴더 $WORKDIR · 브랜치 ${BRANCH_NOW:-?}. 시작 전에 Status 를 in_progress 로. 커밋 · 보고 규칙은 처음 받은 지시 그대로, 올리는 방식은 지금 설정 기준으로 아래가 먼저다(처음 지시의 PR 설명과 다르면 이쪽). ${AUTO_SHIP_RULE:-$SHIP_LINE. }${REVIEW_RULE}${GATE_RULE:-}${RECENT_FIX:+$RECENT_FIX }"
   if [ -n "$RAW_PROMPT" ]; then REUSE_MSG="${REUSE_MSG}요청: $RAW_PROMPT"; else REUSE_MSG="${REUSE_MSG}계획서 '## 지시' 절이 요청이다 — 비어 있으면 사용자 요청을 기다린다."; fi
   # 한 줄로 — 줄바꿈이 있으면 Enter 로 여러 번 나뉘어 들어간다
   REUSE_MSG="$(printf '%s' "$REUSE_MSG" | tr '\n' ' ')"
