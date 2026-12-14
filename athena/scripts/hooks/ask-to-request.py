@@ -286,8 +286,29 @@ CHECKPOINT_HEAD = re.compile(r'^## Checkpoint[ \t]*$', re.M)  # plan_autofill.py
 NEXT_HEAD = re.compile(r'^## ', re.M)
 
 
+FENCE = re.compile(r'^[ \t]{0,3}(`{3,}|~{3,})')
+
+
+def without_code(text: str) -> str:
+    """Markdown 코드 블록(``` · ~~~ 울타리) 줄을 뺀 글 — 원문에 다른 계획서 Checkpoint 를 코드 블록으로 인용해도 읽지 않게(PR 자동 리뷰 2026-12-15).
+    닫는 울타리는 여는 것과 같은 글자 · 같거나 긴 길이일 때만 닫는다(CommonMark) · 닫히지 않으면 문서 끝까지 코드다"""
+    kept, fence = [], ''
+    for line in text.split('\n'):
+        marker = FENCE.match(line)
+        if fence:
+            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence) and not line.strip().lstrip(fence[0]):
+                fence = ''
+            continue
+        if marker:
+            fence = marker.group(1)
+            continue
+        kept.append(line)
+    return '\n'.join(kept)
+
+
 def checkpoint_of(text: str) -> str:
-    """계획서의 Checkpoint 절(제목 다음부터 다음 ## 제목 전까지) — 요청 원문 · 본문에 인용된 Lead pane · Status 줄을 읽지 않게. 없으면 ''"""
+    """계획서의 Checkpoint 절(제목 다음부터 다음 ## 제목 전까지 · 코드 블록 밖만) — 요청 원문 · 본문에 인용된 Lead pane · Status 줄을 읽지 않게. 없으면 ''"""
+    text = without_code(text)
     head = CHECKPOINT_HEAD.search(text)
     if not head:
         return ''

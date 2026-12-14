@@ -505,9 +505,12 @@ printf '# 리드 새 일\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: p
 printf '# 다른 리드\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl2\n' > plans/task/20261021-lead-other.md
 # 원문에 pl1 · in_progress 가 인용됐지만 실제 Checkpoint 는 pl2 — pl1 의 질문이 여기로 오면 안 된다
 printf '# 인용한 리드\n\n## 요청 원문\n- Lead pane: pl1\n- Status: in_progress\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl2\n' > plans/task/20261021-lead-quote.md
+# 원문 코드 블록에 다른 계획서 Checkpoint 전체(pl1 · in_progress)를 인용 · 실제 Checkpoint 는 pl2 — 가장 최근이어도 pl1 것이 아니다
+printf '# 코드 인용\n\n## 요청 원문\n```md\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl1\n```\n\n~~~\n## Checkpoint\n- Lead pane: pl1\n~~~\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl2\n' > plans/task/20261021-lead-code.md
 # 원문에 done 이 인용됐지만 실제 Checkpoint 는 in_progress · pl3 — 맡은 계획서로 고른다
 printf '# 끝 인용\n\n## 요청 원문\n- Status: done\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl3\n\n## 결과\n- Lead pane: pl9\n' > plans/task/20261021-lead-quote-done.md
 touch -t 202610210900 plans/task/20261021-lead-old.md; touch -t 202610211000 plans/task/20261021-lead-new.md; touch -t 202610211100 plans/task/20261021-lead-done.md plans/task/20261021-lead-cancel.md plans/task/20261021-lead-other.md plans/task/20261021-lead-quote.md plans/task/20261021-lead-quote-done.md
+touch -t 202610211200 plans/task/20261021-lead-code.md
 lead_console() { # $1=pane
   python3 - "$1" <<'PYLC'
 import sys, io, os, importlib.util
@@ -521,7 +524,7 @@ sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
 m.main()
 PYLC
 }
-check "아테나 맡은 계획서 — Checkpoint 절의 Lead pane 이 이 pane · done · cancelled 아님 · 가장 최근 것(원문에 인용된 Lead pane · Status 는 안 읽음)" '[ "$(python3 -c "import sys, importlib.util; sys.argv=[\"x\"]; spec=importlib.util.spec_from_file_location(\"hook\", \"scripts/hooks/ask-to-request.py\"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(m.lead_plan(\"pl1\"), m.lead_plan(\"pl9\") or \"-\", m.lead_plan(\"pl3\"))")" = "plans/task/20261021-lead-new.md - plans/task/20261021-lead-quote-done.md" ]'
+check "아테나 맡은 계획서 — Checkpoint 절의 Lead pane 이 이 pane · done · cancelled 아님 · 가장 최근 것(원문에 인용된 Lead pane · Status · 코드 블록 안 Checkpoint 는 안 읽음)" '[ "$(python3 -c "import sys, importlib.util; sys.argv=[\"x\"]; spec=importlib.util.spec_from_file_location(\"hook\", \"scripts/hooks/ask-to-request.py\"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(m.lead_plan(\"pl1\"), m.lead_plan(\"pl9\") or \"-\", m.lead_plan(\"pl3\"), m.lead_plan(\"pl2\"))")" = "plans/task/20261021-lead-new.md - plans/task/20261021-lead-quote-done.md plans/task/20261021-lead-code.md" ]'
 BEFORE_ROLE="$(ls "$DIR" | wc -l)"
 lead_console pl1 > "$WORK/ask-lead-console.out"
 LCQ="$(python3 -c 'import json,sys,re; print(re.findall(r"r-\d{8}-\d{6}-\w{4}", json.load(open(sys.argv[1]))["hookSpecificOutput"]["permissionDecisionReason"])[0])' "$WORK/ask-lead-console.out")"
