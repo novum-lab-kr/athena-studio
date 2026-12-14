@@ -2,7 +2,7 @@
 """에이전트의 고르기 질문을 사람에게 묻는 요청으로 바꾸는 훅 (PreToolUse · Claude AskUserQuestion / Codex request_user_input).
 
 왜: 위임 에이전트가 pane 안에서 고르기 창(AskUserQuestion)으로 물으면 요청이 열리지 않아 스튜디오 [작업] 에 질문이 안 올라온다(2026-10-29).
-무엇을: 질문마다 `bin/athena request open --kind question` 을 열고(계획서 = ATHENA_PLAN · pane = 부른 pane) 도구는 막는다.
+무엇을: `bin/athena request open --kind question` 을 열고(계획서 = ATHENA_PLAN · pane = 부른 pane) 도구는 막는다 — 질문이 둘 이상이면 카드 한 장(아래 결정 콘솔 · 요청 하나).
   돌려주는 안내(permissionDecisionReason)가 에이전트에게 간다 — 답은 `[요청 <id>] … 답:` 으로 이 pane 에 오고, 받으면 request ack.
 요청 형식이 못 담는 것: 여러 개 고르기(multiSelect)는 단일 선택 + 메모로(본문에 안내), 선택지 미리보기(preview)는 본문 끝에 붙인다, 직접 입력(Other)은 팝업의 메모칸이 맡는다.
 대상 둘(인자로 가른다 — 같은 세션에 두 설정이 겹쳐 실려도 요청이 두 번 열리지 않게):
@@ -13,6 +13,12 @@
   - 역할 에이전트(팩 roles — pm · strategy · growth · legal · tech · design · 계획서가 묶인 pane) — 질문마다 따로 열지 않고 모아서 그 계획서의 결정 콘솔 한 장으로(plan-html.mjs --add ·
     결정 요청 하나 · board.sh open). 답은 [이대로 진행] 한 번으로 그 pane 에 오고, 확정 기록 · 받음 표시는 입력 훅(agent-done-notify.py prompt)이 한다(2026-12-08 사용자 선택).
     콘솔을 못 만들면 질문마다 요청으로 돌아간다
+  - 레포 담당 에이전트(계획서가 묶인 pane)가 한 번에 질문을 둘 이상 물으면 역할처럼 결정 콘솔 한 장으로 묶는다(카드 하나 · 답도 한 번에 — 2026-12-15 사용자 지시
+    "질문이 많으면 묶어서 줘야지"). 확정 기록(--decide)은 훅이 대신하지 않고 에이전트가 직접 한다 — pr-auto 머지 문이 그 확정을 기다린다(보안 검토 2026-12-07 ·
+    agent-done-notify.py decide_console). 질문 하나는 지금처럼 요청 하나
+  - 아테나 pane 이 안 볼 때 질문을 둘 이상 물으면 맡은 계획서(Checkpoint Lead pane 이 이 pane · done 아님) 중 가장 최근에 고친 것 하나의 결정 콘솔로 묶는다(확정 기록은 아테나가 직접).
+    어느 쪽이든 콘솔을 못 만들거나(계획서 없음 · 다른 작업의 안 정한 결정) 보고 있는 아테나 pane 이면 질문 전부를 담은 요청 하나로(제목에 질문 수 · 본문에 질문마다 선택지 · 답은 글로)
+    — 질문마다 카드가 따로 뜨지 않게(2026-12-15 사용자 답 r-20261215-081903-c17c)
 요청을 열지 못하면 막지 않고 원래 고르기 창을 그대로 둔다(항상 exit 0).
 """
 import json
@@ -67,8 +73,15 @@ MULTI_SELECT = {
     'ja': '複数選べる質問です — 一つを選び、残りはメモに書いて送ってください。',
     'zh': '此问题可多选 — 选一个，其余写在备注里发送。',
 }
+MANY_TITLE = {'ko': '질문 {count}개 — {first}', 'en': '{count} questions — {first}', 'ja': '質問 {count} 件 — {first}', 'zh': '{count} 个问题 — {first}'}
+MANY_HOW = {
+    'ko': '질문이 여러 개라 한 번에 답하는 카드로 묶었어요 — 메모에 질문 번호마다 고른 것을 적어 보내 주세요(예: 1. A 안 / 2. main).',
+    'en': 'Several questions are bundled into one card — write your pick for each question number in the note (e.g. 1. Plan A / 2. main).',
+    'ja': '質問が複数あるので一枚のカードにまとめました — メモに質問番号ごとに選んだものを書いて送ってください(例: 1. A 案 / 2. main)。',
+    'zh': '多个问题已合并为一张卡片 — 请在备注中按问题编号写下所选内容(例: 1. A 方案 / 2. main)。',
+}
+RECOMMENDED_MARK = {'ko': '추천', 'en': 'recommended', 'ja': 'おすすめ', 'zh': '推荐'}
 PREVIEWS = {'ko': '선택지 미리보기', 'en': 'Option previews', 'ja': '選択肢のプレビュー', 'zh': '选项预览'}
-ASKED_IN_PANE = {'ko': '선택 프롬프트로 대신 물음', 'en': 'Asked in the choice prompt instead', 'ja': '選択プロンプトで代わりに質問', 'zh': '改为在选择提示中询问'}
 
 
 def body_of(question: dict, watched: bool = False) -> str:
@@ -85,7 +98,37 @@ def body_of(question: dict, watched: bool = False) -> str:
     return '\n'.join(lines)
 
 
-def open_request(question: dict, pane: str, watched: bool = False):
+def many_body(questions: list, watched: bool = False) -> str:
+    """질문 여럿을 담은 요청 하나의 본문 — 질문마다 번호 · 머리말 · 여러 개 고르기 안내 · 선택지(추천 · 설명 · 미리보기). 답은 메모 글로 받는다"""
+    lines = [pick(WATCHED_NOTE) if watched else pick(MANY_HOW)]  # 보는 pane 이면 pane 에서 고르라는 안내만(MANY_HOW 의 메모 답과 엇갈리지 않게)
+    for number, question in enumerate(questions, 1):
+        header = str(question.get('header') or '').strip()
+        lines += ['', f"{number}. {f'[{header}] ' if header else ''}{str(question.get('question') or '').strip()}"]
+        if question.get('multiSelect'):
+            lines.append(f'   {pick(MULTI_SELECT)}')
+        for option in question.get('options') or []:
+            if not isinstance(option, dict):
+                continue
+            label, is_recommended = clean_label(option.get('label'))
+            if not label:
+                continue
+            desc = str(option.get('description') or '').strip().replace('\n', ' ')
+            mark = f" ({pick(RECOMMENDED_MARK)})" if is_recommended else ''
+            lines.append(f'   - {label}{mark}{f" — {desc}" if desc else ""}')
+            preview = str(option.get('preview') or '').strip()
+            if preview:
+                lines += [f'     {line}' for line in preview.split('\n')]
+    return '\n'.join(lines)
+
+
+def open_many(questions: list, pane: str, watched: bool = False):
+    """질문 여럿 → 요청 하나(선택지 없는 question — [작업] 팝업 · 폰 앱이 지금 모양 그대로 본문과 메모칸으로 받는다)"""
+    first = str(questions[0].get('question') or '').strip().split('\n')[0]
+    title = pick(MANY_TITLE).format(count=len(questions), first=first)
+    return open_request({'question': title}, pane, body=many_body(questions, watched))
+
+
+def open_request(question: dict, pane: str, watched: bool = False, body: str = ''):
     options, recommend = [], None
     for option in question.get('options') or []:
         if not isinstance(option, dict):
@@ -98,7 +141,7 @@ def open_request(question: dict, pane: str, watched: bool = False):
         if is_recommended and recommend is None:
             recommend = label
     with tempfile.NamedTemporaryFile('w', suffix='.md', delete=False, encoding='utf-8') as handle:
-        handle.write(body_of(question, watched))
+        handle.write(body or body_of(question, watched))
         body_file = handle.name
     try:
         command = [str(ATHENA_DIR / 'bin' / 'athena'), 'request', 'open', '--kind', 'question', '--title', str(question.get('question') or '').strip(),
@@ -123,10 +166,10 @@ def open_request(question: dict, pane: str, watched: bool = False):
 
 
 CONSOLE_SUMMARY = {
-    'ko': '역할 에이전트가 모아서 묻는 결정 — 고르고 [이대로 진행] 을 누르면 답이 그 pane 에 한 번에 갑니다.',
-    'en': 'Decisions the role agent gathered — pick and press [Proceed] to send every answer to that pane at once.',
-    'ja': 'ロールエージェントがまとめて尋ねる決定 — 選んで [この内容で進める] を押すと、答えがその pane にまとめて届きます。',
-    'zh': '角色代理汇总询问的决定 — 选好后按 [按此进行]，答案会一次性发到该 pane。',
+    'ko': '에이전트가 모아서 묻는 결정 — 고르고 [이대로 진행] 을 누르면 답이 그 pane 에 한 번에 갑니다.',
+    'en': 'Decisions the agent gathered — pick and press [Proceed] to send every answer to that pane at once.',
+    'ja': 'エージェントがまとめて尋ねる決定 — 選んで [この内容で進める] を押すと、答えがその pane にまとめて届きます。',
+    'zh': '代理汇总询问的决定 — 选好后按 [按此进行]，答案会一次性发到该 pane。',
 }
 CUSTOM_OPTION = {'ko': '직접 입력', 'en': 'Other', 'ja': '直接入力', 'zh': '自行输入'}
 REQUEST_ID = re.compile(r'요청 (r-\d{8}-\d{6}-[0-9a-f]{4}) ·')
@@ -201,28 +244,63 @@ PLAN_DATA = re.compile(r'<script id="plan-data">\nconst PLAN = ([\s\S]*?)\n</scr
 def others_undecided(plan: str, pane: str) -> bool:
     """그 계획서 결정 콘솔에 이 pane 것이 아닌 안 정한 결정이 있나 — 있으면 합치지 않는다(보안 검토 2026-12-08:
     합치면 다른 작업의 결정까지 한 요청으로 묶여 agent-done-notify 가 대신 확정한다 · pr-auto 머지 문이 담당 에이전트 모르게 열릴 수 있다).
-    이 pane 이 연 콘솔 요청(plan:<계획서> · 답 전)이 살아 있으면 그 결정들은 이 pane 것이다(답 전에 더 물으면 같은 콘솔에 덧붙는다)"""
-    html = (ATHENA_DIR / plan).with_suffix('.html')
-    if not html.is_file():
-        return False
-    text = html.read_text(encoding='utf-8')
-    block = PLAN_DATA.search(text[text.find('-->') + 3:])
-    decisions = (json.loads(block.group(1)).get('decisions') or []) if block else []
-    if not any(isinstance(decision, dict) and decision.get('decided') is None for decision in decisions):
-        return False
+    이 pane 이 연 콘솔 요청(plan:<계획서> · 답 전)이 살아 있으면 그 결정들은 이 pane 것이다(답 전에 더 물으면 같은 콘솔에 덧붙는다).
+    안 정한 결정이 없는데 plan:<계획서> 요청이 살아 있으면(PR 자동 리뷰가 콘솔 등록에 실패해 직접 연 머지 대기 등) 합치지 않는다 —
+    같은 키로 덮어써 질문만 정하면 그 대기가 풀릴 수 있다(보안 검토 2026-12-15)"""
+    undecided = any(decision.get('decided') is None for decision in plan_decisions(plan))
+    live_panes = []
     for path in (ATHENA_DIR / '.pack-data' / 'state' / 'requests').glob('r-*.json'):
         try:
             request = json.loads(path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             continue
-        if request.get('dedupeKey') == f'plan:{plan}' and request.get('state') in ('open', 'answered') and request.get('pane') == pane:
-            return False
-    return True
+        if request.get('dedupeKey') == f'plan:{plan}' and request.get('state') in ('open', 'answered'):
+            live_panes.append(request.get('pane'))
+    if not undecided:
+        return bool(live_panes)
+    return pane not in live_panes
 
 
-def open_console(questions: list, pane: str, plan: str) -> str:
-    """역할 에이전트의 질문들을 그 계획서의 결정 콘솔 한 장으로 — 정식 계획서와 같은 plan-html.mjs --add(결정 요청 하나 · key plan:<계획서>).
-    역할 에이전트는 Bash 가 없어 직접 못 부르니 훅이 부른다. 콘솔은 현황판 주소로 연다(board.sh open — 떼어 띄워 훅이 기다리지 않는다). 돌려주는 것은 요청 id"""
+def plan_decisions(plan: str) -> list:
+    """그 계획서 결정 콘솔(html)의 결정 목록 — html 이 없거나 못 읽으면 빈 목록"""
+    html = (ATHENA_DIR / plan).with_suffix('.html')
+    if not html.is_file():
+        return []
+    text = html.read_text(encoding='utf-8')
+    block = PLAN_DATA.search(text[text.find('-->') + 3:])
+    decisions = (json.loads(block.group(1)).get('decisions') or []) if block else []
+    return [decision for decision in decisions if isinstance(decision, dict)]
+
+
+LEAD_PANE_LINE = re.compile(r'^- Lead pane:[ \t]*`?([^\s`]+)', re.M)
+DONE_STATUS = re.compile(r'^- Status:[ \t]*\**`?(?:done|cancelled)\b', re.M)
+
+
+def lead_plan(pane: str) -> str:
+    """아테나 pane 이 맡은 계획서 — Checkpoint Lead pane 이 이 pane 이고 done · cancelled 가 아닌 것 중 가장 최근에 고친(파일 시각) 것 하나. 보관함은 빼고 · 없으면 ''"""
+    if not pane:
+        return ''
+    found, newest = '', -1.0
+    root = ATHENA_DIR / 'plans'
+    for path in root.rglob('*.md'):
+        relative = path.relative_to(root)
+        if relative.parts[0] == 'archive':
+            continue
+        try:
+            text = path.read_text(encoding='utf-8')
+            modified = path.stat().st_mtime
+        except OSError:
+            continue
+        lead = LEAD_PANE_LINE.search(text)
+        if lead and lead.group(1) == pane and not DONE_STATUS.search(text) and modified > newest:
+            found, newest = f'plans/{relative.as_posix()}', modified
+    return found
+
+
+def open_console(questions: list, pane: str, plan: str):
+    """에이전트의 질문들을 그 계획서의 결정 콘솔 한 장으로 — 정식 계획서와 같은 plan-html.mjs --add(결정 요청 하나 · key plan:<계획서>).
+    역할 에이전트는 Bash 가 없어 직접 못 부르니 훅이 부른다. 콘솔은 현황판 주소로 연다(board.sh open — 떼어 띄워 훅이 기다리지 않는다).
+    돌려주는 것은 (요청 id, 이번에 더한 결정 id 목록) — plan-html.mjs 는 새 결정을 끝에 붙이고 겹치는 r 번호만 바꾼다"""
     md_path = ATHENA_DIR / plan
     if not plan.startswith('plans/') or not md_path.is_file():
         raise RuntimeError(f'계획서가 없다: {plan}')
@@ -245,13 +323,22 @@ def open_console(questions: list, pane: str, plan: str) -> str:
         raise RuntimeError(f'결정 콘솔을 만들지 못했다: {(done.stderr or done.stdout).strip()[-300:]}')
     subprocess.Popen([str(ATHENA_DIR / 'scripts' / 'board.sh'), 'open', plan], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, cwd=str(ATHENA_DIR))
-    return found.group(1)
+    added = [str(decision.get('id') or '') for decision in plan_decisions(plan)[-len(questions):]]
+    return found.group(1), added
 
 
-def console_reason(request_id: str, count: int, plan: str) -> str:
-    return (f'질문 {count}개를 결정 콘솔 한 장으로 올렸다(요청 {request_id} · 계획서 {plan}). 사람이 콘솔에서 고르고 [이대로 진행] 을 누르면 '
-            f'답이 `[요청 {request_id}] [작업계획서 결정사항 확정] …` 으로 이 pane 에 한 번에 온다 — 확정 기록(결정 콘솔)과 받음 표시는 저절로 된다. '
-            '그 답에 기대지 않는 일은 계속하고, 기대는 일만 멈춘다. 답이 오기 전에는 같은 질문을 다시 묻지 않는다 — 더 물을 것이 생기면 모아서 한 번에 묻는다(같은 콘솔에 덧붙는다).')
+def console_reason(request_id: str, count: int, plan: str, role: bool, added: list) -> str:
+    head = (f'질문 {count}개를 결정 콘솔 한 장으로 올렸다(요청 {request_id} · 계획서 {plan}). 사람이 콘솔에서 고르고 [이대로 진행] 을 누르면 '
+            f'답이 `[요청 {request_id}] [작업계획서 결정사항 확정] …` 으로 이 pane 에 한 번에 온다 — ')
+    if role:
+        record = '확정 기록(결정 콘솔)과 받음 표시는 저절로 된다. '
+    else:
+        # 레포 담당 에이전트 · 아테나 — 훅이 대신 확정하지 않는다(pr-auto 머지 문 · agent-done-notify.py decide_console). (미결정) 인 결정은 적지 않는다 — 요청이 그 결정만 담아 다시 열린다
+        picks = ' '.join(f"{decision_id}='<고른 값>'" for decision_id in added if decision_id)
+        record = (f"받으면 고른 값을 `node {ATHENA_DIR / 'scripts' / 'plan-html.mjs'} {ATHENA_DIR / plan} --decide {picks}` 로 확정 기록한다"
+                  '((미결정) 인 결정은 빼고 · request ack 는 하지 않는다 — 다 정해지면 요청이 저절로 닫힌다). ')
+    return (head + record + '그 답에 기대지 않는 일은 계속하고, 기대는 일만 멈춘다. 답이 오기 전에는 같은 질문을 다시 묻지 않는다 — '
+            '더 물을 것이 생기면 모아서 한 번에 묻는다(같은 콘솔에 덧붙는다).')
 
 
 def main() -> None:
@@ -270,11 +357,17 @@ def main() -> None:
     watched = lead and not pane_unwatched(pane)
     if watched and not pane:
         return  # pane 을 모르면 창이 닫힌 것을 알아볼 수 없어 요청이 남는다 — 올리지 않는다
-    # 역할 에이전트(pm 등) — 질문을 모아 결정 콘솔 한 장으로(카드 하나 · 답도 한 번에). 계획서가 없거나 못 만들면 아래처럼 질문마다
-    plan = '' if lead else plan_of(pane)
-    if plan and is_role(os.environ.get('ATHENA_AGENT') or ''):
+    # 역할 에이전트(pm 등) · 질문을 둘 이상 한 번에 물은 에이전트 — 질문을 모아 결정 콘솔 한 장으로(카드 하나 · 답도 한 번에).
+    # 아테나(lead)는 pane 기록에 계획서가 없어 맡은 계획서 중 가장 최근 것으로. 보고 있는 아테나 pane 은 콘솔로 옮기지 않는다(pane 창이 그대로라)
+    many = len(questions) > 1
+    if lead:
+        plan = lead_plan(pane) if many and not watched else ''
+    else:
+        plan = plan_of(pane)
+    role = is_role(os.environ.get('ATHENA_AGENT') or '')
+    if plan and (role or many):
         try:
-            request_id = open_console(questions, pane, plan)
+            request_id, added = open_console(questions, pane, plan)
         except Exception as error:
             log_failure(str(error))
         else:
@@ -282,21 +375,16 @@ def main() -> None:
                 agent_turn.write_turn(pane, state='asking', requests=[request_id])
             except Exception as error:
                 log_failure(f'차례 상태 기록 실패: {error}')
-            reason = console_reason(request_id, len(questions), plan)
+            reason = console_reason(request_id, len(questions), plan, role, added)
             print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': reason}}, ensure_ascii=False))
             return
     try:
-        for question in questions:
-            ids.append(open_request(question, pane, watched))
+        if many:
+            ids.append(open_many(questions, pane, watched))  # 콘솔로 못 묶었어도 카드는 하나
+        else:
+            ids.append(open_request(questions[0], pane, watched))
     except Exception as error:
         log_failure(str(error))
-        # 일부만 열렸으면 거둔다 — 원래 고르기 창이 그대로 뜨니 같은 질문이 두 곳에 남지 않게
-        for request_id in ids:
-            try:
-                subprocess.run([str(ATHENA_DIR / 'bin' / 'athena'), 'request', 'cancel', request_id, '--reason', pick(ASKED_IN_PANE)],
-                               capture_output=True, text=True, timeout=30)
-            except Exception as cancel_error:
-                log_failure(f'요청 {request_id} 거두기 실패: {cancel_error}')
         if watched:
             return  # pane 창은 어차피 그대로 — 올리지 못한 것은 흔적(request-hook-failed)으로만 남긴다
         # 막지 않고 원래 고르기 창을 둔다 — 스튜디오 [작업] 에는 안 올라갔다는 것을 에이전트에게 알린다(이유는 events.jsonl 에도 남았다)
@@ -314,7 +402,8 @@ def main() -> None:
     listed = ' · '.join(ids)
     # 위임 에이전트는 답이 입력으로 들어올 때 끝 알림 훅(agent-done-notify.py prompt)이 받음 표시를 한다 — 역할 에이전트(pm 등)는 Bash 가 없다
     ack = '받음 표시(ack)는 답이 들어오면 저절로 된다' if not lead else '받으면 바로 `bin/athena request ack <id>`'
-    reason = (f'질문을 스튜디오 [작업] 에 올렸다(요청 {listed}). 사람이 거기서 고르면 답이 `[요청 <id>] … 답:` 으로 이 pane 에 온다 — {ack}. 그 답에 기대지 않는 일은 계속하고, 기대는 일만 멈춘다(계획서 Blocked 에 요청 id 를 적는다). 답이 오기 전에는 같은 질문을 다시 묻지 않는다 — '
+    bundled = f'질문 {len(questions)}개를 요청 하나로 묶었다 — 답은 질문 번호마다 고른 것을 적은 글로 온다. ' if many else ''
+    reason = (f'{bundled}질문을 스튜디오 [작업] 에 올렸다(요청 {listed}). 사람이 거기서 고르면 답이 `[요청 <id>] … 답:` 으로 이 pane 에 온다 — {ack}. 그 답에 기대지 않는 일은 계속하고, 기대는 일만 멈춘다(계획서 Blocked 에 요청 id 를 적는다). 답이 오기 전에는 같은 질문을 다시 묻지 않는다 — '
               '다만 `bin/athena request show <id>` 가 expired · cancelled 로 닫혔다고 하면 답은 오지 않으니 같은 질문을 새 요청으로 다시 연다.')
     print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': reason}}, ensure_ascii=False))
 

@@ -345,5 +345,6 @@
   "Add a Claude Code install button — shown when Claude Code is missing (official installer in a pane)": "Claude Code 설치 버튼 추가 — 없으면 보이고 pane 에서 공식 설치",
   "Run Athena on Claude Code only — no tool choice on first run (Codex stays as a PR reviewer)": "아테나를 Claude Code 전용으로 — 첫 실행 도구 고르기 없음(Codex 는 PR 리뷰만)",
   "Fix pane details hidden under the side web view or simulator — the one opened last stays on top": "옆 웹 · 시뮬레이터에 pane 상세가 가려지던 문제 수정 — 나중에 연 것이 위",
-  "Add writing rules for agents — they follow a log of your copy edits": "에이전트 글쓰기 규칙 추가 — 문구 지적 장부를 따름"
+  "Add writing rules for agents — they follow a log of your copy edits": "에이전트 글쓰기 규칙 추가 — 문구 지적 장부를 따름",
+  "Fix agent questions showing up one card each — several questions now arrive as one card in Work": "에이전트 질문이 하나씩 따로 카드로 뜨던 문제 수정 — 여러 질문을 [작업] 카드 한 장으로"
 }

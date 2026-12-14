@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add an in-app tutorial — speech bubbles point out the main screen parts on first entry
 
+### Fixed
+- Fix agent questions showing up one card each — several questions now arrive as one card in Work
+
 ## 0.92 (v0.92.0 – · Dec 13, 2026)
 
 ### New
