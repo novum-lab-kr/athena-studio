@@ -74,6 +74,13 @@ MULTI_SELECT = {
     'zh': '此问题可多选 — 选一个，其余写在备注里发送。',
 }
 MANY_TITLE = {'ko': '질문 {count}개 — {first}', 'en': '{count} questions — {first}', 'ja': '質問 {count} 件 — {first}', 'zh': '{count} 个问题 — {first}'}
+MULTI_MARK = {
+    'ko': '(여러 개 고를 수 있음)',
+    'en': '(multiple choices allowed)',
+    'ja': '(複数選択可)',
+    'zh': '(可多选)',
+}
+
 MANY_HOW = {
     'ko': '질문이 여러 개라 한 번에 답하는 카드로 묶었어요 — 메모에 질문 번호마다 고른 것을 적어 보내 주세요(예: 1. A 안 / 2. main).',
     'en': 'Several questions are bundled into one card — write your pick for each question number in the note (e.g. 1. Plan A / 2. main).',
@@ -103,9 +110,9 @@ def many_body(questions: list, watched: bool = False) -> str:
     lines = [pick(WATCHED_NOTE) if watched else pick(MANY_HOW)]  # 보는 pane 이면 pane 에서 고르라는 안내만(MANY_HOW 의 메모 답과 엇갈리지 않게)
     for number, question in enumerate(questions, 1):
         header = str(question.get('header') or '').strip()
-        lines += ['', f"{number}. {f'[{header}] ' if header else ''}{str(question.get('question') or '').strip()}"]
-        if question.get('multiSelect'):
-            lines.append(f'   {pick(MULTI_SELECT)}')
+        # 여러 개 고르기는 표시만 — 답할 곳(pane · 메모)은 첫 줄 안내 하나로(묶음 카드엔 고르기 버튼이 없다)
+        multi = f' {pick(MULTI_MARK)}' if question.get('multiSelect') else ''
+        lines += ['', f"{number}. {f'[{header}] ' if header else ''}{str(question.get('question') or '').strip()}{multi}"]
         for option in question.get('options') or []:
             if not isinstance(option, dict):
                 continue
@@ -173,6 +180,7 @@ CONSOLE_SUMMARY = {
 }
 CUSTOM_OPTION = {'ko': '직접 입력', 'en': 'Other', 'ja': '直接入力', 'zh': '自行输入'}
 REQUEST_ID = re.compile(r'요청 (r-\d{8}-\d{6}-[0-9a-f]{4}) ·')
+ADDED_IDS = re.compile(r'^   더한 결정: (\S+)$', re.M)  # plan-html.mjs --add 가 이번에 배정한 id
 
 
 def is_role(agent: str) -> bool:
@@ -274,10 +282,21 @@ def plan_decisions(plan: str) -> list:
 
 LEAD_PANE_LINE = re.compile(r'^- Lead pane:[ \t]*`?([^\s`]+)', re.M)
 DONE_STATUS = re.compile(r'^- Status:[ \t]*\**`?(?:done|cancelled)\b', re.M)
+CHECKPOINT_HEAD = re.compile(r'^## Checkpoint[ \t]*$', re.M)  # plan_autofill.py 와 같은 제목
+NEXT_HEAD = re.compile(r'^## ', re.M)
+
+
+def checkpoint_of(text: str) -> str:
+    """계획서의 Checkpoint 절(제목 다음부터 다음 ## 제목 전까지) — 요청 원문 · 본문에 인용된 Lead pane · Status 줄을 읽지 않게. 없으면 ''"""
+    head = CHECKPOINT_HEAD.search(text)
+    if not head:
+        return ''
+    following = NEXT_HEAD.search(text, head.end())
+    return text[head.end():following.start() if following else len(text)]
 
 
 def lead_plan(pane: str) -> str:
-    """아테나 pane 이 맡은 계획서 — Checkpoint Lead pane 이 이 pane 이고 done · cancelled 가 아닌 것 중 가장 최근에 고친(파일 시각) 것 하나. 보관함은 빼고 · 없으면 ''"""
+    """아테나 pane 이 맡은 계획서 — Checkpoint 절의 Lead pane 이 이 pane 이고 Status 가 done · cancelled 가 아닌 것 중 가장 최근에 고친(파일 시각) 것 하나. 보관함은 빼고 · 없으면 ''"""
     if not pane:
         return ''
     found, newest = '', -1.0
@@ -291,8 +310,9 @@ def lead_plan(pane: str) -> str:
             modified = path.stat().st_mtime
         except OSError:
             continue
-        lead = LEAD_PANE_LINE.search(text)
-        if lead and lead.group(1) == pane and not DONE_STATUS.search(text) and modified > newest:
+        checkpoint = checkpoint_of(text)
+        lead = LEAD_PANE_LINE.search(checkpoint)
+        if lead and lead.group(1) == pane and not DONE_STATUS.search(checkpoint) and modified > newest:
             found, newest = f'plans/{relative.as_posix()}', modified
     return found
 
@@ -300,7 +320,8 @@ def lead_plan(pane: str) -> str:
 def open_console(questions: list, pane: str, plan: str):
     """에이전트의 질문들을 그 계획서의 결정 콘솔 한 장으로 — 정식 계획서와 같은 plan-html.mjs --add(결정 요청 하나 · key plan:<계획서>).
     역할 에이전트는 Bash 가 없어 직접 못 부르니 훅이 부른다. 콘솔은 현황판 주소로 연다(board.sh open — 떼어 띄워 훅이 기다리지 않는다).
-    돌려주는 것은 (요청 id, 이번에 더한 결정 id 목록) — plan-html.mjs 는 새 결정을 끝에 붙이고 겹치는 r 번호만 바꾼다"""
+    돌려주는 것은 (요청 id, 이번에 더한 결정 id 목록) — id 는 plan-html.mjs 가 찍는 '더한 결정:' 줄에서(겹치는 r 번호는 바뀐다 ·
+    html 끝을 다시 읽으면 그 사이 다른 호출이 덧붙인 결정이 섞인다 — PR 자동 리뷰 2026-12-15)"""
     md_path = ATHENA_DIR / plan
     if not plan.startswith('plans/') or not md_path.is_file():
         raise RuntimeError(f'계획서가 없다: {plan}')
@@ -319,12 +340,12 @@ def open_console(questions: list, pane: str, plan: str):
     finally:
         os.unlink(data_file)
     found = REQUEST_ID.search(done.stdout)
-    if done.returncode != 0 or not found:
+    added = ADDED_IDS.search(done.stdout)
+    if done.returncode != 0 or not found or not added:
         raise RuntimeError(f'결정 콘솔을 만들지 못했다: {(done.stderr or done.stdout).strip()[-300:]}')
     subprocess.Popen([str(ATHENA_DIR / 'scripts' / 'board.sh'), 'open', plan], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, cwd=str(ATHENA_DIR))
-    added = [str(decision.get('id') or '') for decision in plan_decisions(plan)[-len(questions):]]
-    return found.group(1), added
+    return found.group(1), added.group(1).split(',')
 
 
 def console_reason(request_id: str, count: int, plan: str, role: bool, added: list) -> str:

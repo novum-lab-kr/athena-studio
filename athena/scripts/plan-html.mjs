@@ -187,6 +187,7 @@ if (!plan) {
   const summary = typeof added?.summary === 'string' && added.summary.trim() ? added.summary.trim() : '리뷰 뒤 다시 결정할 사항'
   plan = { title, type: 'task', scope: '-', summary, decisions: [] }
 }
+let addedLine = ''
 if (added) {
   const list = Array.isArray(added) ? added : added.decisions ?? []
   // 콘솔은 id·title·options[].label 로 동작한다 — 빠지면 바로 거부
@@ -216,6 +217,8 @@ if (added) {
     taken.add(decision.id)
   }
   plan.decisions = [...(plan.decisions ?? []), ...list]
+  // 이번 호출이 실제로 배정한 id — 질문 훅(ask-to-request.py)이 이 줄로 --decide 안내를 만든다(다른 호출이 끝에 덧붙여도 섞이지 않게)
+  if (list.length) addedLine = `   더한 결정: ${list.map((decision) => decision.id).join(',')}`
 }
 for (const pair of decides) {
   const [id, ...rest] = pair.split('=')
@@ -299,6 +302,7 @@ if (existing === null && !addPath && !mdFile.startsWith('plans/setup/')) {
   if (label) console.log(`   🏷  pane 이름: ${label}`)
 }
 const decided = (plan.decisions ?? []).filter((decision) => decision.decided != null).length
+if (addedLine) console.log(addedLine)
 console.log(`${relative(ROOT, htmlPath)} · 결정 ${decided}/${plan.decisions?.length ?? 0} 확정 · 보낼 pane ${plan.leadPane || '(없음 — 복사로만)'}`)
 // 요청은 곁가지 — 못 열어도 결정 콘솔은 그대로 쓴다
 try {

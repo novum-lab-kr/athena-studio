@@ -345,7 +345,7 @@ check "[작업] 팝업 답 경로 그대로 — 고르면 answered, 받으면 ac
 BEFORE_ASK="$(ls "$DIR" | wc -l)"
 ATHENA_AGENT=athena-studio-fe ATHENA_PLAN= python3 scripts/hooks/ask-to-request.py <<< "$ASK_EVENT" > "$WORK/ask-many.out"
 MQ="$(python3 -c 'import json,sys,re; print(re.findall(r"r-\d{8}-\d{6}-\w{4}", json.load(open(sys.argv[1]))["hookSpecificOutput"]["permissionDecisionReason"])[0])' "$WORK/ask-many.out")"
-check "계획서 없는 에이전트의 질문 2개 → 요청 하나(제목에 질문 수 · 본문에 질문마다 선택지 · 추천 · 미리보기)" '[ "$(( $(ls "$DIR" | wc -l) - BEFORE_ASK ))" = 1 ] && grep -q "질문 2개를 요청 하나로" "$WORK/ask-many.out" && A request show "$MQ" | python3 -c "import json,sys; r=json.load(sys.stdin)[\"request\"]; b=r[\"body\"]; sys.exit(0 if r[\"title\"]==\"질문 2개 — 어느 방식으로 할까요?\" and not r[\"options\"] and \"1. [방식] 어느 방식으로 할까요?\" in b and \"- A 안 (추천) — 작게 고친다\" in b and \"diff A\" in b and \"2. [브랜치] 브랜치는?\" in b and \"- dev — 개발\" in b else 1)"' "$(cat "$WORK/ask-many.out"; A request show "$MQ")"
+check "계획서 없는 에이전트의 질문 2개 → 요청 하나(제목에 질문 수 · 본문에 질문마다 선택지 · 추천 · 미리보기)" '[ "$(( $(ls "$DIR" | wc -l) - BEFORE_ASK ))" = 1 ] && grep -q "질문 2개를 요청 하나로" "$WORK/ask-many.out" && A request show "$MQ" | python3 -c "import json,sys; r=json.load(sys.stdin)[\"request\"]; b=r[\"body\"]; sys.exit(0 if r[\"title\"]==\"질문 2개 — 어느 방식으로 할까요?\" and not r[\"options\"] and \"1. [방식] 어느 방식으로 할까요? (여러 개 고를 수 있음)\" in b and \"나머지는 메모에\" not in b and \"- A 안 (추천) — 작게 고친다\" in b and \"diff A\" in b and \"2. [브랜치] 브랜치는?\" in b and \"- dev — 개발\" in b else 1)"' "$(cat "$WORK/ask-many.out"; A request show "$MQ")"
 check "묶은 요청도 [작업] 답 경로 그대로 — 글로 답하면 answered → ack → delivered" '[ "$(A request answer "$MQ" --by app --text "1. A 안 / 2. main" | field request.state)" = answered ] && [ "$(A request ack "$MQ" | field request.state)" = delivered ]'
 # 이어 보낸 pane — pane 기록의 계획서가 환경 ATHENA_PLAN(옛 계획서)보다 먼저
 printf '# 새\n\n## Checkpoint\n- Status: in_progress\n' > plans/task/20261021-new.md
@@ -389,7 +389,7 @@ check "아테나 pane — pane 을 모르면 고르기 창 그대로(요청 0 ·
 for mode in true error; do lead_ask $mode > "$WORK/ask-lead-$mode.out"; done
 check "아테나 pane — 보고 있어도 · 포커스를 몰라도 질문 2개를 요청 하나로(두 번 · 2개) 열고 pane 창은 안 막는다(출력 없음)" '[ "$(( $(ls "$DIR" | wc -l) - BEFORE_LEAD ))" = 2 ] && [ ! -s "$WORK/ask-lead-true.out" ] && [ ! -s "$WORK/ask-lead-error.out" ]'
 WQ="$(A request list | python3 -c "import json,sys; rs=[r for r in json.load(sys.stdin)['requests'] if r['title']=='질문 2개 — 어느 방식으로 할까요?']; print(rs[0]['id'])")"
-check "보고 있을 때 요청 — pane(pt1)에 묶이고 글에 pane 에도 떠 있다는 안내" 'A request show "$WQ" | python3 -c "import json,sys; r=json.load(sys.stdin)[\"request\"]; sys.exit(0 if r[\"pane\"]==\"pt1\" and \"pane 에도 같은 선택 프롬프트\" in r[\"body\"] and \"- B 안 — 크게 고친다\" in r[\"body\"] and \"메모에 질문 번호\" not in r[\"body\"] else 1)"'
+check "보고 있을 때 요청 — pane(pt1)에 묶이고 글에 pane 에도 떠 있다는 안내" 'A request show "$WQ" | python3 -c "import json,sys; r=json.load(sys.stdin)[\"request\"]; sys.exit(0 if r[\"pane\"]==\"pt1\" and \"pane 에도 같은 선택 프롬프트\" in r[\"body\"] and \"- B 안 — 크게 고친다\" in r[\"body\"] and \"메모에 질문 번호\" not in r[\"body\"] and \"메모에\" not in r[\"body\"] and \"(여러 개 고를 수 있음)\" in r[\"body\"] else 1)"'
 check "pane 창이 닫히면 요청을 거두는 지킴이를 띄운다(close pt1 + 묶은 요청 번호 하나 · 두 번)" '[ "$(($(wc -l < "$WORK/spawn.log")))" = 2 ] && [ "$(grep -cE "^close pt1 r-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$" "$WORK/spawn.log")" = 2 ]' "$(cat "$WORK/spawn.log" 2>/dev/null)"
 for WID in $(A request list | python3 -c "import json,sys; print(' '.join(r['id'] for r in json.load(sys.stdin)['requests'] if r['pane']=='pt1' and r['links'].get('plan') is None and r['state']=='open'))"); do A request cancel "$WID" > /dev/null; done
 rm -f "$WORK/spawn.log"
@@ -492,6 +492,10 @@ sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
 m.main()
 PYFE
 check "레포 담당 에이전트 질문 2개 → 결정 콘솔 한 장(카드 하나 · deny) · 직접 --decide 안내(이번에 더한 r2 · r3)" '[ "$(( $(ls "$DIR" | wc -l) - BEFORE_ROLE ))" = 1 ] && grep -q "결정 콘솔 한 장" "$WORK/ask-fe.out" && grep -q "\"permissionDecision\": \"deny\"" "$WORK/ask-fe.out" && grep -q " /[^ ]*/plans/task/20261021-fe.md --decide r2=.<고른 값>. r3=.<고른 값>." "$WORK/ask-fe.out" && ! grep -q "저절로 된다. " "$WORK/ask-fe.out"' "$(cat "$WORK/ask-fe.out")"
+# 훅은 html 끝을 다시 읽지 않고 plan-html.mjs 가 찍은 '더한 결정:' 줄로 안내한다 — 그 줄이 이번 호출 id(겹친 r1 → 바뀐 번호)만 담는지
+printf '{"decisions":[{"id":"r1","title":"덧붙임","options":[{"label":"가"}]}]}' > "$WORK/add-one.json"
+node scripts/plan-html.mjs plans/task/20261021-fe.md --add "$WORK/add-one.json" --pane pf1 > "$WORK/add-one.out" 2>&1 || true
+check "plan-html.mjs --add — 이번에 배정한 id 만 '더한 결정:' 줄로(겹친 r1 → r4)" 'grep -qx "   더한 결정: r4" "$WORK/add-one.out"' "$(cat "$WORK/add-one.out")"
 for WID in $(A request list | python3 -c "import json,sys; print(' '.join(r['id'] for r in json.load(sys.stdin)['requests'] if r['pane']=='pf1' and r['state'] in ('open','answered')))"); do A request cancel "$WID" > /dev/null; done
 # 아테나 pane(안 볼 때) — 맡은 계획서(Lead pane 이 이 pane · done 아님) 중 가장 최근 것의 결정 콘솔로
 printf '# 리드 옛 일\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl1\n' > plans/task/20261021-lead-old.md
@@ -499,7 +503,11 @@ printf '# 리드 끝난 일\n\n## Checkpoint\n- Status: done\n- Lead pane: pl1\n
 printf '# 리드 취소한 일\n\n## Checkpoint\n- Status: cancelled\n- Lead pane: pl1\n' > plans/task/20261021-lead-cancel.md
 printf '# 리드 새 일\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl1\n' > plans/task/20261021-lead-new.md
 printf '# 다른 리드\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl2\n' > plans/task/20261021-lead-other.md
-touch -t 202610210900 plans/task/20261021-lead-old.md; touch -t 202610211000 plans/task/20261021-lead-new.md; touch -t 202610211100 plans/task/20261021-lead-done.md plans/task/20261021-lead-cancel.md plans/task/20261021-lead-other.md
+# 원문에 pl1 · in_progress 가 인용됐지만 실제 Checkpoint 는 pl2 — pl1 의 질문이 여기로 오면 안 된다
+printf '# 인용한 리드\n\n## 요청 원문\n- Lead pane: pl1\n- Status: in_progress\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl2\n' > plans/task/20261021-lead-quote.md
+# 원문에 done 이 인용됐지만 실제 Checkpoint 는 in_progress · pl3 — 맡은 계획서로 고른다
+printf '# 끝 인용\n\n## 요청 원문\n- Status: done\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl3\n\n## 결과\n- Lead pane: pl9\n' > plans/task/20261021-lead-quote-done.md
+touch -t 202610210900 plans/task/20261021-lead-old.md; touch -t 202610211000 plans/task/20261021-lead-new.md; touch -t 202610211100 plans/task/20261021-lead-done.md plans/task/20261021-lead-cancel.md plans/task/20261021-lead-other.md plans/task/20261021-lead-quote.md plans/task/20261021-lead-quote-done.md
 lead_console() { # $1=pane
   python3 - "$1" <<'PYLC'
 import sys, io, os, importlib.util
@@ -513,7 +521,7 @@ sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
 m.main()
 PYLC
 }
-check "아테나 맡은 계획서 — Lead pane 이 이 pane · done · cancelled 아님 · 가장 최근 것" '[ "$(python3 -c "import sys, importlib.util; sys.argv=[\"x\"]; spec=importlib.util.spec_from_file_location(\"hook\", \"scripts/hooks/ask-to-request.py\"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(m.lead_plan(\"pl1\"), m.lead_plan(\"pl9\") or \"-\")")" = "plans/task/20261021-lead-new.md -" ]'
+check "아테나 맡은 계획서 — Checkpoint 절의 Lead pane 이 이 pane · done · cancelled 아님 · 가장 최근 것(원문에 인용된 Lead pane · Status 는 안 읽음)" '[ "$(python3 -c "import sys, importlib.util; sys.argv=[\"x\"]; spec=importlib.util.spec_from_file_location(\"hook\", \"scripts/hooks/ask-to-request.py\"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(m.lead_plan(\"pl1\"), m.lead_plan(\"pl9\") or \"-\", m.lead_plan(\"pl3\"))")" = "plans/task/20261021-lead-new.md - plans/task/20261021-lead-quote-done.md" ]'
 BEFORE_ROLE="$(ls "$DIR" | wc -l)"
 lead_console pl1 > "$WORK/ask-lead-console.out"
 LCQ="$(python3 -c 'import json,sys,re; print(re.findall(r"r-\d{8}-\d{6}-\w{4}", json.load(open(sys.argv[1]))["hookSpecificOutput"]["permissionDecisionReason"])[0])' "$WORK/ask-lead-console.out")"
