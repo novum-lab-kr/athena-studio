@@ -19,7 +19,8 @@ import * as appUpdateCorner from './app-update-corner.tsx'
 import * as spaces from './spaces.tsx'
 import * as serverStatus from './server-status.tsx'
 import * as claudeInstall from './claude-install.tsx'
+import * as tutorial from './tutorial.tsx'
 
-const StudioUi = { connect, textsChanged, explorer, monitor, settings, work, planView, paneDetail, welcome, browser, sim, notices, spaces, packRail, packMenu, packProgress, coreUpdate, appUpdateCorner, serverStatus, serverAdd, claudeInstall }
+const StudioUi = { connect, textsChanged, explorer, monitor, settings, work, planView, paneDetail, welcome, browser, sim, notices, spaces, packRail, packMenu, packProgress, coreUpdate, appUpdateCorner, serverStatus, serverAdd, claudeInstall, tutorial }
 
 export { StudioUi }

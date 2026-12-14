@@ -1,4 +1,13 @@
 {
+  "0.93": [
+    {
+      "tag": "new",
+      "en": "Add an in-app tutorial — speech bubbles point out the main screen parts on first entry",
+      "ko": "앱 안 따라하기 튜토리얼 추가 — 처음 들어가면 말풍선으로 화면 곳곳 차례 안내",
+      "ja": "アプリ内チュートリアルを追加 — 初めて入ると吹き出しで画面の各部を順に案内",
+      "zh": "新增应用内教程 — 首次进入时用气泡依次介绍界面各部分"
+    }
+  ],
   "0.92": [
     {
       "tag": "new",

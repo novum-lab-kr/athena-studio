@@ -37,6 +37,10 @@
     <button id="settings-tab" class="tabbar-tool" title="설정" data-i18n-title="settings.title" aria-label="설정" data-i18n-aria-label="settings.title" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-pop">
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="2"/><circle cx="8" cy="8" r="4.5"/><path d="M8 1.75v1.75M8 12.5v1.75M1.75 8h1.75M12.5 8h1.75M3.58 3.58l1.24 1.24M11.18 11.18l1.24 1.24M3.58 12.42l1.24-1.24M11.18 4.82l1.24-1.24"/></svg>
     </button>
+    <!-- ? 튜토리얼 다시 보기 — 말풍선 안내(ui/tutorial.tsx)를 처음부터. 팩에 들어간 뒤에만 켜진다 -->
+    <button id="tutorial-open" class="tabbar-tool" title="튜토리얼 다시 보기" data-i18n-title="tutorial.open" aria-label="튜토리얼 다시 보기" data-i18n-aria-label="tutorial.open">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M6.2 6.3a1.85 1.85 0 1 1 2.65 1.65c-.55.27-.85.65-.85 1.2v.45" stroke-linecap="round"/><path d="M8 11.35v.05" stroke-linecap="round" stroke-width="1.6"/></svg>
+    </button>
   </header>
 
   <main>
@@ -176,6 +180,8 @@
 
   <!-- 알림 — 대화상자보다 위(대화상자가 떠 있어도 보이고 닫을 수 있게) -->
   <div id="toast" class="toast" hidden></div>
+  <!-- 따라하기 튜토리얼 — 말풍선 · 주변 어둡게(ui/tutorial.tsx) · 팩 대화상자 · 알림보다 아래 -->
+  <div id="tutorial"></div>
   <!-- 툴팁 — data-tip 이 있는 버튼에 마우스를 올리면(탭 줄은 기본 title 툴팁이 안 떠서 직접 그린다) -->
   <div id="tip" class="tip" role="tooltip" hidden></div>
 </body>

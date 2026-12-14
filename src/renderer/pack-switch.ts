@@ -160,6 +160,8 @@ export async function refreshDiagramsReady(): Promise<void> {
   diagramsReady = next
   renderPackWelcome()
 }
+// 따라하기 튜토리얼을 띄울 수 있나 — 유효한 팩의 작업 화면이 보일 때만
+const tutorialReady = (): boolean => Boolean(state && state.valid) && !welcomeShown() && Boolean(packs.current)
 function renderPackWelcome(): void {
   const on = welcomeShown()
   $('pack-welcome').hidden = !on
@@ -167,7 +169,7 @@ function renderPackWelcome(): void {
   // 현황판 · 다이어그램 · 작업 · 설정 · 브라우저 아이콘은 팩에 들어간 뒤에만 — 시작 화면이 뜨면 끄고, 열려 있었으면 닫는다.
   // 이 버튼들은 여기 한 곳에서만 정한다(renderState 도 renderPackRail → 여기를 부른다 — 같은 팩으로 들어갈 때 일부만 켜지던 것)
   const packOff = !state || !state.valid || on
-  for (const id of ['board-tab', 'work-tab', 'settings-tab']) $<HTMLButtonElement>(id).disabled = packOff
+  for (const id of ['board-tab', 'work-tab', 'settings-tab', 'tutorial-open']) $<HTMLButtonElement>(id).disabled = packOff
   // 다이어그램은 목록(docs/diagrams/index.html)이 있을 때 켠다(refreshDiagramsReady)
   $<HTMLButtonElement>('diagrams-open').disabled = packOff || !diagramsReady
   $<HTMLButtonElement>('browser-toggle').disabled = on
@@ -181,6 +183,10 @@ function renderPackWelcome(): void {
   // 몸통(로고 · 만들기 · 가져오기 · '내 팩')은 React(ui/pack-welcome.tsx) — 떠 있는 동안 목록을 넘기고, 닫히면 내린다
   if (on) StudioUi.welcome.open($('pack-welcome').querySelector<HTMLElement>('.pack-welcome-inner')!, welcomeRecent(), welcomeActions())
   else StudioUi.welcome.close()
+  // 팩에 들어가 작업 창이 보이면 따라하기 튜토리얼 — 본 적이 없을 때만 한 번(팩 목록을 받기 전 · 팩이 없으면 띄우지 않는다)
+  // 작업 화면이 꺼지면(시작 화면으로 돌아감 · 마지막 팩을 지움) 예약을 거두고, 예약이 실행될 때도 다시 확인한다
+  if (tutorialReady()) StudioUi.tutorial.maybeStart(tutorialReady)
+  else StudioUi.tutorial.cancelPending()
 }
 
 // '내 팩' — 지금 팩 맨 위 · 최근 순 · 최대 5개(main 의 packs.recent) · 팩이 없으면 비운다(만들기 · 가져오기만)

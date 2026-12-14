@@ -43,6 +43,14 @@ function workspacePanes(workspaceId: string): SpacePane[] {
     .flatMap((tab) => StudioLayout.paneIds(tab.tree).filter((id) => meta.has(id)).map((id) => ({ ...meta.get(id)!, tab: tab.id })))
 }
 
+// 아테나 pane — 아테나 작업 공간에서 에이전트가 도는 첫 pane(paneStatus — main 이 2초마다). 셸만 남았거나 상태를 아직 못 받았으면 null.
+// 그 작업 공간에서 손으로 켠 다른 에이전트도 잡힌다(튜토리얼이 짚는 데만 쓴다)
+export function athenaLeadPane(): string | null {
+  const workspace = screen.workspaces.find(isAthenaWorkspace)
+  if (!workspace) return null
+  return workspacePanes(workspace.id).find((pane) => paneStatus[pane.id])?.id ?? null
+}
+
 // 팩 레포 중 아직 작업 공간(에이전트 pane)이 없는 것 — 흐리게. 누르면 아테나에게 /call <그 레포 에이전트>
 let packRepos: SpaceRepo[] = []
 export async function refreshPackRepos(): Promise<void> {

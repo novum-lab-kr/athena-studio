@@ -60,6 +60,7 @@ export function placeBrowserView(): void {
   if (modalOpen()) return // 대화상자 위를 덮지 않게 — 닫힐 때 syncModal 이 다시 붙인다
   if (popOpen()) return // 탭 줄 팝업 위를 덮지 않게 — 닫힐 때 closePops 가 다시 붙인다
   if (detailPane !== null) return // pane 상세 위를 덮지 않게 — 닫힐 때 closePaneDetail 이 다시 붙인다
+  if (StudioUi.tutorial.isOpen()) return // 따라하기 튜토리얼 위를 덮지 않게 — 닫힐 때 튜토리얼이 다시 붙인다
   if (!browserOpen || $('browser').hidden || document.body.classList.contains('edge-resizing-x')) return
   const rect = $('browser-slot').getBoundingClientRect()
   // 자리가 없다(작업 창이 가려짐 — 처음 화면 등) — 떠 있는 페이지도 뗀다
