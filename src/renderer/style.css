@@ -104,6 +104,8 @@ body[data-platform="darwin"] .tabbar { padding-left: 80px; } /* 맥 신호등 �
 }
 .tip[hidden] { display: none; }
 .tabbar-tool:disabled { opacity: 0.35; cursor: default; background: transparent; color: var(--muted); } /* 시작 화면 동안 현황판 · 브라우저 */
+/* 팩이 없는 시작 화면 — 오른쪽 위에는 ? (튜토리얼 다시 보기)만. 서버 등록 · 현황판 등은 팩에 들어간 뒤(예시 화면은 그대로 다 보인다) */
+body.pack-welcome-on:not(.tutorial-demo-on) .tabbar-tool:not(#tutorial-open) { display: none; }
 .tabbar-tool svg { fill: none; stroke: currentColor; stroke-width: 1.2; }
 .tabbar-tool[aria-selected="true"] { background: var(--surface-active); color: var(--text); } /* 현황판 아이콘이 열린 탭일 때 */
 .spacer { flex: 1; }
@@ -2000,7 +2002,7 @@ body.pack-welcome-on .side-rail { display: none; }
 .tutorial-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .tutorial-title { color: var(--popup-title); font-weight: 600; }
 .tutorial-count { flex: none; color: var(--popup-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.tutorial-body { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border: 1px solid var(--popup-line); border-radius: 7px; background: var(--popup-inset); color: var(--popup-text); font-size: 12.5px; }
+.tutorial-body { display: flex; flex-direction: column; gap: 5px; margin: 0 -8px; padding: 8px 8px; border: 1px solid var(--popup-line); border-radius: 7px; background: var(--popup-inset); color: var(--popup-text); font-size: 12.5px; }
 .tutorial-body p { margin: 0; }
 .tutorial-body:lang(ko) { word-break: keep-all; }
 .tutorial-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
