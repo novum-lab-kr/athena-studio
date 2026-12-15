@@ -1,7 +1,7 @@
 // 따라하기 튜토리얼 — 화면 위 말풍선이 실제 칸 · 버튼을 차례로 짚는다(주변은 어둡게). [다음] · [건너뛰기] · Esc
 // 묶음 둘 — start(처음 시작 안내 · 팩이 없는 시작 화면에서 팩 만들기 전에) · features(기능 안내 · 작업 화면에서 ? 버튼으로).
-// start 는 「처음이세요?」([나중에] · [둘러보기])로 시작해 예시 작업 화면(tutorial-demo.tsx — 화면만 그린 가짜 팩)으로 첫 설정 · 칸마다 설명을 보여 주고,
-// 시작 화면의 [새 팩 만들기] · [팩 가져오기]로 끝난다. 어디서 닫든 예시 화면은 사라지고 시작 화면 그대로다.
+// start 는 「Athena Studio 둘러보기」([나중에] · [둘러보기])로 시작해 시작 화면의 [새 팩 만들기] · [팩 가져오기]를 짚고,
+// 예시 작업 화면(tutorial-demo.tsx — 화면만 그린 가짜 팩)으로 첫 설정 · 칸마다 설명을 보여 준 뒤 시작 화면의 ? 로 끝난다. 어디서 닫든 예시 화면은 사라지고 시작 화면 그대로다.
 // start 는 처음 한 번 저절로 뜨고(maybeStart — pack-switch.ts renderPackWelcome), 끝내거나 건너뛰면 localStorage 에 적어 다시 뜨지 않는다.
 // features 는 저절로 뜨지 않는다. 탭 줄 ? 버튼(#tutorial-open)이 시작 화면이면 start · 작업 화면이면 features 를 처음부터. 칸(#tutorial)은 켤 때 한 번 띄워 두고 내리지 않는다
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -54,14 +54,14 @@ const DEMO_TARGETS: Record<string, string> = {
   monitor: `${DEMO} .dock`,
   explorer: `${DEMO} .side-panel`,
 }
-// 처음 시작 안내 — 묻기 → 예시 화면에서 첫 설정 · 칸마다(다시 보기 빼고) → 시작 화면의 실제 버튼(ui/pack-welcome.tsx) → ? 다시 보기. 문구 키는 tutorial.start.<id>.*
+// 처음 시작 안내 — 묻기 → 시작 화면의 실제 버튼(ui/pack-welcome.tsx) → 예시 화면에서 첫 설정 · 칸마다(다시 보기 빼고) → 시작 화면으로 돌아와 ? 다시 보기. 문구 키는 tutorial.start.<id>.*
 const WELCOME_ACTION = '#pack-welcome .pack-welcome-action'
 const START_STEPS: Step[] = [
   { id: 'start.pack', target: null },
-  { id: 'start.setup', target: DEMO_TARGETS.athena!, demo: 'setup' },
-  ...FEATURE_STEPS.filter((step) => step.id !== 'again').map((step) => ({ id: step.id, target: DEMO_TARGETS[step.id] ?? step.target, demo: 'work' as const })),
   { id: 'start.new', target: `${WELCOME_ACTION}:nth-of-type(1)` },
   { id: 'start.import', target: `${WELCOME_ACTION}:nth-of-type(2)` },
+  { id: 'start.setup', target: DEMO_TARGETS.athena!, demo: 'setup' },
+  ...FEATURE_STEPS.filter((step) => step.id !== 'again').map((step) => ({ id: step.id, target: DEMO_TARGETS[step.id] ?? step.target, demo: 'work' as const })),
   { id: 'again', target: '#tutorial-open' },
 ]
 
@@ -106,6 +106,7 @@ export function mount(box: HTMLElement, next: Hooks): void {
 
 function open(tour: Tour): void {
   if (!isOpen()) focusBefore = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  wentBack = false
   current.set({ tour, index: 0 })
   hooks?.hide()
 }
@@ -226,7 +227,7 @@ function Tutorial() {
       setRect(null)
       hooks?.athenaPane().then((pane) => {
         if (!alive) return
-        if (!pane) return next()
+        if (!pane) return wentBack ? prev() : next()
         nodes = () => [pane]
         nextRef.current?.focus() // pane 으로 옮기며 터미널에 간 포커스를 말풍선으로
         measure()
@@ -269,7 +270,8 @@ function Tutorial() {
       }
       if (event.key === 'Enter' && bubble?.contains(document.activeElement)) return
       if (event.key === 'Escape') close()
-      else if (event.key === 'Enter') next()
+      else if (event.key === 'Enter' || event.key === 'ArrowRight') next()
+      else if (event.key === 'ArrowLeft') prev()
       else return
       event.preventDefault()
       event.stopPropagation()
@@ -298,7 +300,11 @@ function Tutorial() {
           </span>
           <span className="tutorial-count">{say('tutorial.step', { n: index + 1, total: steps.length })}</span>
         </div>
-        <p className="tutorial-body">{say(`tutorial.${step.id}.body`)}</p>
+        <div className="tutorial-body">
+          {sentences(say(`tutorial.${step.id}.body`)).map((sentence, at) => (
+            <p key={at}>{sentence}</p>
+          ))}
+        </div>
         <div className="tutorial-foot">
           {last ? (
             <span />
@@ -307,18 +313,42 @@ function Tutorial() {
               {say(skipLabel)}
             </button>
           )}
-          <button ref={nextRef} className="tutorial-next" type="button" onClick={next}>
-            {say(last ? 'common.close' : nextLabel)}
-          </button>
+          <span className="tutorial-nav">
+            {index > 0 ? (
+              <button className="tutorial-prev" type="button" onClick={prev}>
+                {say('tutorial.prev')}
+              </button>
+            ) : null}
+            <button ref={nextRef} className="tutorial-next" type="button" onClick={next}>
+              {say(last ? 'common.close' : nextLabel)}
+            </button>
+          </span>
         </div>
       </div>
     </div>
   )
 }
 
+// 본문을 문장마다 한 줄로 — 마침표 · 물음표 뒤에서 끊는다(ko · en 은 뒤에 공백이 있을 때만, ja · zh 는 「。」 뒤에서)
+function sentences(text: string): string[] {
+  return text.split(/(?<=[.!?](?=\s))\s+|(?<=[。！？])/).filter((part) => part.trim() !== '')
+}
+
+// 마지막으로 움직인 방향 — 아테나 pane 이 없어 건너뛰는 단계가 뒤로 갈 때는 더 뒤로 가야 한다
+let wentBack = false
+
+// 앞 단계로 — 화면 상태(예시 화면 · 짚는 칸)는 단계에서 정해지니 번호만 줄이면 되돌아간다
+function prev(): void {
+  const position = current.get()
+  if (!position || position.index === 0) return
+  wentBack = true
+  current.set({ tour: position.tour, index: position.index - 1 })
+}
+
 function next(): void {
   const position = current.get()
   if (!position) return
+  wentBack = false
   if (position.index >= TOURS[position.tour].length - 1) close()
   else current.set({ tour: position.tour, index: position.index + 1 })
 }

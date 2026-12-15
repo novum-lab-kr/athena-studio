@@ -2000,12 +2000,17 @@ body.pack-welcome-on .side-rail { display: none; }
 .tutorial-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .tutorial-title { color: var(--popup-title); font-weight: 600; }
 .tutorial-count { flex: none; color: var(--popup-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.tutorial-body { margin: 0; color: var(--popup-text); }
+.tutorial-body { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border: 1px solid var(--popup-line); border-radius: 7px; background: var(--popup-inset); color: var(--popup-text); font-size: 12.5px; }
+.tutorial-body p { margin: 0; }
+.tutorial-body:lang(ko) { word-break: keep-all; }
 .tutorial-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
 .tutorial-skip { padding: 4px 0; border: 0; background: transparent; color: var(--popup-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .tutorial-skip:hover { color: var(--popup-text); }
 .tutorial-next { padding: 4px 12px; border: 0; border-radius: var(--radius); background: var(--accent); color: #10131a; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.tutorial-next:focus-visible, .tutorial-skip:focus-visible { outline: 1px solid var(--focus-line); outline-offset: 2px; }
+.tutorial-nav { display: flex; gap: 6px; }
+.tutorial-prev { padding: 4px 12px; border: 1px solid var(--popup-line, var(--focus-line)); border-radius: var(--radius); background: transparent; color: var(--popup-text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.tutorial-prev:hover { background: rgba(255, 255, 255, 0.06); }
+.tutorial-next:focus-visible, .tutorial-prev:focus-visible, .tutorial-skip:focus-visible { outline: 1px solid var(--focus-line); outline-offset: 2px; }
 /* 둘러보기 예시 작업 화면(ui/tutorial-demo.tsx) — 시작 화면 위 · 탭 줄 아래를 진짜 작업 창처럼 덮는다(튜토리얼 덮개 49 아래).
    떠 있는 동안 시작 화면이 흐리게 한 위 아이콘 줄을 또렷하게 · 서버가 없어 숨은 서버 버튼도 보인다(누르기는 튜토리얼 덮개가 막는다) */
 .tutorial-demo { position: absolute; inset: 0; z-index: 20; display: flex; background: var(--bg); }
