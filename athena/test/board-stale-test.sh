@@ -46,9 +46,10 @@ plan 20261201-blocked blocked ''
 plan 20261201-done done ''
 plan 20261201-asked blocked ''
 plan 20261201-perm in_progress ''
+plan 20261201-late blocked ''
 # 막 움직인 fresh 만 두고 나머지는 5일 전으로(마지막 움직임 = 파일 고친 시각)
 OLD="$(node -e 'const d = new Date(Date.now() - 5 * 86400e3); const p = (n) => String(n).padStart(2, "0"); console.log(`${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}`)')"
-for name in close keep resume blocked done asked perm; do touch -t "$OLD" "$CORE/plans/task/20261201-$name.md"; done
+for name in close keep resume blocked done asked perm late; do touch -t "$OLD" "$CORE/plans/task/20261201-$name.md"; done
 # 열린 요청 — asked 는 막힘 + 질문(이유 Question · [닫기] 안 됨) · perm 은 권한 창 알림(키 perm:<pane> — 이유 Prompt · [닫기] 안 됨)
 (cd "$CORE" && node --input-type=module -e '
 import { openRequest } from "./scripts/lib/requests.mjs"
@@ -68,7 +69,7 @@ SERVER_PID=$!
 athena_test_guard "$SERVER_PID"
 
 node - "$TMP" "$CORE" "$PORT" <<'EOF'
-const { readFileSync } = require('node:fs')
+const { chmodSync, readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const [tmp, core, port] = process.argv.slice(2)
 let fail = 0
@@ -127,6 +128,18 @@ const main = async () => {
   ] }, token)
   check('지금 멈춘 일이 아닌 계획서 · 모르는 고르기 · Question · Prompt [닫기] → 줄마다 거절 · ok false', refused.status === 200 && refused.body?.ok === false && refused.body.results.length === 9 && refused.body.results.every((result) => result.ok === false && result.error), JSON.stringify(refused.body))
   check('거절한 계획서는 그대로', /^- Status: in_progress$/m.test(read(planPath('fresh'))) && /^- Status: blocked$/m.test(read(planPath('blocked'))) && /^- Status: blocked$/m.test(read(planPath('asked'))) && /^- Status: in_progress$/m.test(read(planPath('perm'))) && !/Stale keep/.test(planText('done')) && /^- Status: in_progress$/m.test(read(planPath('close'))))
+
+  console.log('── Blocked [닫기] 는 닫기 직전에 다시 본다')
+  const requests = await import(join(core, 'scripts/lib/requests.mjs'))
+  check('late — 처음엔 Blocked', cardOf(first, 'late')?.actionReason === 'blocked', JSON.stringify(cardOf(first, 'late')))
+  const dir = requests.requestsDir(core)
+  chmodSync(dir, 0o000)
+  let unreadable
+  try { unreadable = await post({ choices: [{ id: id('late'), choice: 'close' }] }, token) } finally { chmodSync(dir, 0o755) }
+  check('요청을 못 읽으면 Blocked [닫기] 거절 · 그대로', unreadable.body?.results?.[0]?.ok === false && /^- Status: blocked$/m.test(read(planPath('late'))), JSON.stringify(unreadable.body))
+  requests.openRequest(core, { kind: 'question', title: '늦은 질문', links: { plan: id('late') } })
+  const late = await post({ choices: [{ id: id('late'), choice: 'close' }] }, token)
+  check('스냅샷 뒤 질문이 열렸으면 Blocked [닫기] 거절 · 그대로', late.body?.results?.[0]?.ok === false && /^- Status: blocked$/m.test(read(planPath('late'))), JSON.stringify(late.body))
 
   console.log('── 적용')
   const applied = await post({ by: 'mobile', choices: [

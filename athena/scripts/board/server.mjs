@@ -1438,7 +1438,7 @@ const moveCard = (id, column) => {
 }
 
 // 계획서 Status 를 바꾼다 — note 가 있으면 뒤 설명을 그걸로 바꾸고, 없으면 상태 값만 바꾸고 설명은 둔다
-const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false) => {
+const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false, expect = '') => {
   const path = safePath(id, 'plans')
   if (!path || !status) return say('srv.err.planMove')
   if (path.includes('/archive/')) return say('srv.err.planArchived')
@@ -1449,6 +1449,8 @@ const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false) => 
       const oldStatus = text.match(/^- Status:.*$/m)?.[0]
       const oldUpdated = text.match(/^- Updated:.*$/m)?.[0]
       if (!oldStatus) return say('srv.err.planNoStatus')
+      // expect — 잠금 안에서 본 지금 Status 가 이 값일 때만 바꾼다(Blocked [닫기] — 스냅샷 뒤 다시 열렸으면 거절)
+      if (expect && oldStatus.match(STATUS_WORD)?.[0] !== expect) return say('srv.err.notClosable')
       // 서버 · 데이터 계획서는 운영 확인 줄(- Live check:)이 있어야 done — 사람 이동 · 자동 완료 모두(lib/live-check.mjs · 결정 D1). 팩 설정을 다시 읽어 끄기가 바로 먹는다
       if (status === 'done') {
         const live = liveCheckReason(text, (() => { try { return loadConfig(ROOT) } catch { return config } })())
@@ -1526,6 +1528,18 @@ const blockedNow = () => {
   }
   return found
 }
+// Blocked [닫기] 는 스냅샷(최대 몇 초 전)을 믿지 않고 닫기 직전에 다시 본다 — 그 뒤 질문이 열렸거나 요청을 못 읽으면 거절(Question 은 답이 먼저) · Status 는 잠금 안에서 blocked 인지 본다
+const closeBlocked = (id) => {
+  let asked
+  try {
+    asked = listRequests(ROOT).requests.some((request) => request.links?.plan === id && !String(request.dedupeKey ?? '').startsWith('perm:'))
+  } catch (error) {
+    console.log(`⚠️ Blocked 닫기 — 요청을 읽지 못해 거절: ${error.message}`)
+    return say('srv.err.notClosable')
+  }
+  if (asked) return say('srv.err.notClosable')
+  return setPlanStatus(id, 'done', '', '', false, 'blocked')
+}
 const keepStale = (id, by) => {
   const path = safePath(id, 'plans')
   if (!path || path.includes('/archive/')) return say('srv.err.planMove')
@@ -1562,7 +1576,7 @@ const applyStale = async (choices, by) => {
     const plan = stale.get(id)
     let error = null
     if (!STALE_CHOICES.includes(choice)) error = say('srv.err.badRequest')
-    else if (choice === 'close' && !plan && blocked.has(id)) error = setPlanStatus(id, 'done')
+    else if (choice === 'close' && !plan && blocked.has(id)) error = closeBlocked(id)
     else if (!plan) error = say(choice === 'close' ? 'srv.err.notClosable' : 'srv.err.notStale')
     else if (choice === 'close') error = setPlanStatus(id, 'done')
     else if (choice === 'keep') error = keepStale(id, by)

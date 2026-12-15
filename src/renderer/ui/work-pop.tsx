@@ -66,8 +66,8 @@ function WorkBody({ actions }: { actions: WorkActions }) {
                 key={request.id}
                 tone="answer"
                 title={request.permission && !request.codexApproval ? say(`work.permission.title.${request.permissionKind || 'permission'}`, { pane: String(request.pane || '') }) : request.title}
-                lead={say(request.permission ? 'progress.reason.prompt' : 'progress.reason.question')}
-                meta={requestMeta(say, request)}
+                lead={requestLead(say, request, blockedPlanOf(data, request))}
+                meta={[blockedPlanOf(data, request)?.blockedReason, requestMeta(say, request)].filter(Boolean).join(' · ')}
                 onClick={() => actions.openRequest(request)}
               />
             )),
@@ -91,6 +91,17 @@ function reasonOf(item: WorkItem): 'question' | 'prompt' | 'blocked' {
 function actionMeta(say: Say, item: WorkItem): string {
   if (!item.blockedReason) return progressMeta(say, item)
   return [item.blockedReason, agoText(say, item.lastActivity), stepsText(say, item)].filter(Boolean).join(' · ')
+}
+
+// 권한 창 알림 요청이 막힌 계획서(이유 Blocked)를 대신 보이는 줄이면 그 계획서 — 줄 앞은 Blocked · 둘째 줄 맨 앞은 막힌 이유(누르면 그대로 권한 요청을 연다)
+function blockedPlanOf(data: WorkData | null, request: WorkRequest): WorkItem | undefined {
+  if (!request.permission || !data || !request.plan) return undefined
+  return data.doing.find((item) => item.id === request.plan && item.actionReason === 'blocked')
+}
+
+function requestLead(say: Say, request: WorkRequest, blockedPlan: WorkItem | undefined): string {
+  if (blockedPlan) return say('progress.reason.blocked')
+  return say(request.permission ? 'progress.reason.prompt' : 'progress.reason.question')
 }
 
 function requestMeta(say: Say, request: WorkRequest): string {
