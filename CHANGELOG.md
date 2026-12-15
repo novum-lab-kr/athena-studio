@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add progress at a glance in Work — what each plan waits for, last move, stage and stalled plans
 
+### Fixed
+- Fix the tutorial covering first setup — an example-pack tour on the start screen instead
+
 ## 0.93 (v0.93.0 – · Dec 14, 2026)
 
 ### New

@@ -963,8 +963,9 @@ main.browser-docked #work > #side-resize { display: block; }
 .pack-rail { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 56px; padding: 8px 0; border-right: 1px solid var(--line); background: var(--bg); overflow-y: auto; }
 .pack-rail[hidden] { display: none; }
 /* 시작 화면은 자기 '내 팩' 목록이 있다 — 팩 아이콘 · ＋ 는 숨기고 맨 아래 계정(로그인)만 둔다 · 계정이 없으면(로그인 길이 꺼짐) 줄째 숨긴다 */
-body.pack-welcome-on .pack-rail > :not(.mobile-account) { display: none; }
-body.pack-welcome-on .pack-rail:not(:has(> .mobile-account)) { display: none; }
+/* #pack-rail 로 좁힌다 — 시작 화면 위에 뜨는 튜토리얼 예시 화면(.tutorial-demo)의 팩 줄은 숨기지 않게 */
+body.pack-welcome-on #pack-rail > :not(.mobile-account) { display: none; }
+body.pack-welcome-on #pack-rail:not(:has(> .mobile-account)) { display: none; }
 .pack-rail .pack-icon { flex: none; white-space: nowrap; } /* 넘침을 자르면 왼쪽 막대(::before)도 잘린다 */
 .pack-rail .pack-icon[aria-current="true"] { cursor: default; }
 /* 다른 창에 열려 있는 팩 — 오른쪽 아래 작은 점 */
@@ -1314,7 +1315,7 @@ body.pack-welcome-on .pack-rail:not(:has(> .mobile-account)) { display: none; }
 .pack-welcome-action:hover::after,
 .pack-welcome-action:focus-visible::after { color: #e9d2a0; transform: translateX(2px); }
 /* 시작 화면일 때는 탭 줄을 숨긴다 */
-body.pack-welcome-on .studio-tabs { display: none; }
+body.pack-welcome-on #studio-tabs { display: none; } /* 예시 화면(.tutorial-demo)의 탭 줄은 그대로 */
 /* 시작 화면(팩 0개 · 팩을 아직 안 고름) — 들어간 팩이 없으니 왼쪽 작업 공간 줄(펴기 · ＋)과 오른쪽 Explorer 펴기 줄을 숨긴다 */
 body.pack-welcome-on #spaces,
 body.pack-welcome-on #spaces-resize,
@@ -2005,6 +2006,13 @@ body.pack-welcome-on .side-rail { display: none; }
 .tutorial-skip:hover { color: var(--popup-text); }
 .tutorial-next { padding: 4px 12px; border: 0; border-radius: var(--radius); background: var(--accent); color: #10131a; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .tutorial-next:focus-visible, .tutorial-skip:focus-visible { outline: 1px solid var(--focus-line); outline-offset: 2px; }
+/* 둘러보기 예시 작업 화면(ui/tutorial-demo.tsx) — 시작 화면 위 · 탭 줄 아래를 진짜 작업 창처럼 덮는다(튜토리얼 덮개 49 아래).
+   떠 있는 동안 시작 화면이 흐리게 한 위 아이콘 줄을 또렷하게 · 서버가 없어 숨은 서버 버튼도 보인다(누르기는 튜토리얼 덮개가 막는다) */
+.tutorial-demo { position: absolute; inset: 0; z-index: 20; display: flex; background: var(--bg); }
+.tutorial-demo .pane { inset: 0; }
+.tutorial-demo-term { margin: 0; padding: 8px 10px; overflow: hidden; color: var(--text); font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; }
+body.tutorial-demo-on .tabbar-tool:disabled { opacity: 1; }
+body.tutorial-demo-on #servers-open[hidden] { display: grid; }
 
 /* ── 진행 칸(계획서 20261214 진행 상황 보이기 · ui/progress.tsx) — 기다리는 것 색은 폰(athena-app progress)과 같다 ──
    답 = 금(강조) · 리뷰 = 보라 · Actions = 하늘(금과 갈리게) · 에이전트 = 초록 · 쉬는 중 = 회색 #7a766e 점 + muted 글(폰과 같은 값 · 아테나 결정 2026-12-15) */
