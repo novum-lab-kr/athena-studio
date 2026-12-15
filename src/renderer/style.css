@@ -1543,7 +1543,8 @@ body.pack-welcome-on .side-rail { display: none; }
 .plan-cells i.done { background: var(--success); }
 .plan-cells i.now { background: var(--accent); }
 .plan-steps { margin: 0; padding: 0; list-style: none; }
-.plan-steps li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; color: var(--popup-muted); font-size: 13px; line-height: 20px; }
+/* 단계 글도 한국어 낱말 중간에서 끊지 않는다 — 긴 영어 · 경로만 끊는다(「지금」 줄과 같다) */
+.plan-steps li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; color: var(--popup-muted); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; word-break: keep-all; }
 .plan-steps li.now { color: var(--popup-title); font-weight: 600; }
 .plan-step-mark, .plan-item-mark { flex: none; display: grid; place-items: center; box-sizing: border-box; border: 1.5px solid var(--surface-active); }
 /* 단계 점(09:23 첫 판) — 끝 = 초록 점 · 지금 = 금색 고리 · 남음 = 흐린 고리 */
