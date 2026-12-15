@@ -1,10 +1,10 @@
-// [작업] 옆 칸 몸통(work-pop-body) — 조용한 목록(시안 A · 색은 줄 왼쪽 막대 + 둘째 줄 앞 짧은 글) · 내 답 기다림(사람에게 묻는 요청 · 막힌 계획서) · 진행 중(마지막 움직임 순) · 최근 끝난 것 · 접힌 멈춘 일
+// [작업] 옆 칸 몸통(work-pop-body) — 조용한 목록(시안 A · 색은 줄 왼쪽 막대 + 둘째 줄 앞 짧은 글) · Action required(사람에게 묻는 요청 Question · pane 의 권한 · 고르기 창과 권한 창 알림 요청 Prompt · 막힌 계획서 Blocked + 막힌 이유) · 진행 중(마지막 움직임 순) · 최근 끝난 것 · 접힌 멈춘 일
 // PR-R6. 팝업 껍데기(열기 · 닫기 · 머리줄 팩 이름 · Esc · 바깥 누르기 · 첫 버튼 포커스)와 데이터 읽기(workGet · onWorkRequests)는 바닐라 work.ts.
 // 바닐라가 목록을 읽거나 요청이 바뀌면 setWork 로 넣고, 여기서는 그리기만 한다. 줄을 누르면 바닐라의 요청 답하기 · 작업 상세를 부른다
 import { createStore, mountIsland, useSay, useStore } from './bridge.ts'
 import type { ReactNode } from 'react'
 import type { Say } from './bridge.ts'
-import { StaleSection, agoText, progressMeta, waitOf } from './progress.tsx'
+import { StaleSection, agoText, progressMeta, stepsText, waitOf } from './progress.tsx'
 import type { WaitingFor } from './progress.tsx'
 
 // main 의 requestsState · workState(src/main/work.mts) — 모양은 studio-api.d.ts(WorkRequestView · WorkItemView). 줄을 누르면 바닐라(work.ts · detail.ts)가 같은 값을 받아 더 많은 칸을 읽는다
@@ -25,6 +25,16 @@ export function setWork(data: WorkData | null, requests: WorkRequest[], requests
   workStore.set({ data, requests, requestsError })
 }
 
+// 머리 숫자 — Action required(열린 요청 + 막힌 계획서 · 열린 요청이 있는 계획서는 요청 줄이 대신한다) · 진행 중. 탭 줄 툴팁(work.ts)도 이것으로 센다
+function blockedItems(data: WorkData | null): WorkItem[] {
+  return data ? data.doing.filter((item) => waitOf(item) === 'answer' && item.state !== 'wait') : []
+}
+export function counts(data: WorkData | null, requests: WorkRequest[]): { waiting: number; doing: number } {
+  const waiting = requests.filter((request) => request.state === 'open').length + blockedItems(data).length
+  const doing = data ? data.doing.filter((item) => waitOf(item) !== 'answer').length : 0
+  return { waiting, doing }
+}
+
 let unmount: (() => void) | null = null
 
 // 팝업이 열릴 때 — 열 때마다 새로 띄운다(내용은 바닐라가 마지막으로 넣은 값부터)
@@ -43,8 +53,8 @@ function WorkBody({ actions }: { actions: WorkActions }) {
   const say = useSay()
   const { data, requests, requestsError } = useStore(workStore)
   // 막힌 계획서도 사람 몫 — 요청 줄과 같은 묶음 맨 위에. 열린 요청이 있는 계획서는 요청 줄이 대신한다(같은 일을 두 줄로 보이지 않게)
-  const blocked = data ? data.doing.filter((item) => waitOf(item) === 'answer' && item.state !== 'wait') : []
-  const waiting = requests.filter((request) => request.state === 'open').length + blocked.length
+  const blocked = blockedItems(data)
+  const { waiting } = counts(data, requests)
   return (
     <div className="wl">
       {requestsError && <p className="work-empty">{say('work.requestsError', { error: requestsError })}</p>}
@@ -56,19 +66,31 @@ function WorkBody({ actions }: { actions: WorkActions }) {
                 key={request.id}
                 tone="answer"
                 title={request.permission && !request.codexApproval ? say(`work.permission.title.${request.permissionKind || 'permission'}`, { pane: String(request.pane || '') }) : request.title}
-                lead={say(request.permission ? 'work.permission.notice' : `work.kind.${request.kind}`)}
+                lead={say(request.permission ? 'progress.reason.prompt' : 'progress.reason.question')}
                 meta={requestMeta(say, request)}
                 onClick={() => actions.openRequest(request)}
               />
             )),
-            // 묶음 제목이 「내 답 기다림」이라 줄 앞 짧은 글은 뺀다(줄마다 같은 낱말이 반복되지 않게)
-            ...blocked.map((item, index) => <ListRow key={item.id ?? index} tone="answer" title={item.title} meta={progressMeta(say, item)} onClick={() => actions.openWorkDetail(item)} />),
+            // 줄 앞 짧은 글은 왜 들었나(Prompt · Blocked) — Blocked 면 둘째 줄 맨 앞에 막힌 이유
+            ...blocked.map((item, index) => <ListRow key={item.id ?? index} tone="answer" title={item.title} lead={say(`progress.reason.${reasonOf(item)}`)} meta={actionMeta(say, item)} onClick={() => actions.openWorkDetail(item)} />),
           ]}
         </Section>
       )}
       {data ? <WorkLists data={data} say={say} actions={actions} /> : <p className="work-empty">{say('work.loading')}</p>}
     </div>
   )
+}
+
+// 계획서 줄의 이유 — 칸이 없는 값(옛 화면 상태)이면 막힘은 blocked, 그 밖은 prompt(요청 없이 사람을 기다림 · work-model.mts 와 같은 기준)
+function reasonOf(item: WorkItem): 'question' | 'prompt' | 'blocked' {
+  if (item.actionReason) return item.actionReason
+  return item.state === 'blocked' ? 'blocked' : 'prompt'
+}
+
+// 막힌 이유가 있으면 이유 · 마지막 움직임 · 단계(progressMeta 의 한 줄 요약 대신 — 막힌 계획서의 한 줄 요약이 곧 막힌 이유라 두 번 보이지 않게)
+function actionMeta(say: Say, item: WorkItem): string {
+  if (!item.blockedReason) return progressMeta(say, item)
+  return [item.blockedReason, agoText(say, item.lastActivity), stepsText(say, item)].filter(Boolean).join(' · ')
 }
 
 function requestMeta(say: Say, request: WorkRequest): string {

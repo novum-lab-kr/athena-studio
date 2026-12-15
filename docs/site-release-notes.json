@@ -1,4 +1,5 @@
 {
+  "0.95": [{"tag": "new", "en": "Add reasons in Work Action required — Question, Prompt or Blocked with why it is blocked", "ko": "[작업] Action required 이유 추가 — Question · Prompt · Blocked", "ja": "[作業] Action required に理由を追加 — Question・Prompt・Blocked", "zh": "[工作] Action required 新增原因 — Question、Prompt、Blocked"}],
   "0.94": [
     {
       "tag": "new",

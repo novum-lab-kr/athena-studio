@@ -8,6 +8,8 @@
  *   lastActivity 마지막 움직임(ms) — 계획서 파일 고친 시각 · 그 계획서의 마지막 사건 · 묶인 pane 의 마지막 차례 중 가장 늦은 것
  *   stage        { steps: Progress 칸 {checked,total}|null · review: 리뷰 바퀴 {round,max}|null · fresh: 아테나 새로 시작(lead.fresh) 횟수 }
  *   stale        진행 중 · 리뷰 대기 계획서가 STALE_MS(3일) 넘게 안 움직임(D2 — 모으고 묻는 화면은 3단계)
+ *   actionReason 'answer'(Action required) 묶음에 왜 들었나 — 'question'(열린 요청) → 'blocked'(Status blocked) → 'prompt'(묶인 pane 이 권한 · 고르기 창에서 멈춤) 순 · 그 밖은 null
+ *                (계획서 20261215-작업-탭-용어-Action-required · 사용자 정정 2026-12-15 — 폰 [닫기] 는 blocked 만 · server.mjs applyStale)
  * 파일을 읽지 않는 순수 함수 — 계획서 글은 server.mjs readPlan, 사건 수는 events.mjs planActivity, 대기열 · pane 상태는 server.mjs 가 넘긴다.
  * 시험 athena/test/plan-progress-test.sh
  */
@@ -17,6 +19,7 @@ export const STALE_MS = 3 * 86_400_000
 const STALE_STATUSES = ['in_progress', 'ready_for_review']
 
 /** @typedef {'answer' | 'review' | 'actions' | 'agent' | 'none'} WaitingFor */
+/** @typedef {'question' | 'prompt' | 'blocked'} ActionReason */
 /** @typedef {{ round: number, max: number }} ReviewRound */
 /** @typedef {{ mergeReview: boolean, review: ReviewRound | null, reviewPanes: string[] }} AutoFlow */
 
@@ -57,15 +60,27 @@ export const waitingForOf = ({ status, requested, queued, reviewing, mergeReview
   return 'none'
 }
 
-/** 카드에 싣는 진행 칸 넷
+/** Action required 줄의 이유 — 열린 요청이 있으면 막힘보다 먼저(질문에 답하는 게 먼저다 · 그래서 닫기도 없다)
+ * @param {{ status: string, requested: boolean, prompt: boolean }} input
+ * @returns {ActionReason | null} */
+export const actionReasonOf = ({ status, requested, prompt }) => {
+  if (status === 'done') return null
+  if (requested) return 'question'
+  if (status === 'blocked') return 'blocked'
+  if (prompt) return 'prompt'
+  return null
+}
+
+/** 카드에 싣는 진행 칸
  * @param {{ status: string, mtime: number, progress: { checked: number, total: number } | null, handoff: string, flow: AutoFlow }} plan
- * @param {{ requested: boolean, queued: boolean, reviewing: boolean, working: boolean, eventAt: number, fresh: number, paneAt: number, now: number }} context
- *   requested 열린 요청 · 입력 대기 pane · queued 자동 리뷰 대기열 · reviewing 리뷰 pane 이 일하는 중 · working 리뷰 pane 이 아닌 묶인 pane 이 일하는 중
- * @returns {{ waitingFor: WaitingFor, lastActivity: number, stage: { steps: { checked: number, total: number } | null, review: ReviewRound | null, fresh: number }, stale: boolean }} */
-export const planProgress = (plan, { requested, queued, reviewing, working, eventAt, fresh, paneAt, now }) => {
+ * @param {{ requested: boolean, prompt?: boolean, queued: boolean, reviewing: boolean, working: boolean, eventAt: number, fresh: number, paneAt: number, now: number }} context
+ *   requested 열린 요청 · prompt 묶인 pane 이 입력 대기(요청 없이 권한 · 고르기 창) · queued 자동 리뷰 대기열 · reviewing 리뷰 pane 이 일하는 중 · working 리뷰 pane 이 아닌 묶인 pane 이 일하는 중
+ * @returns {{ waitingFor: WaitingFor, actionReason: ActionReason | null, lastActivity: number, stage: { steps: { checked: number, total: number } | null, review: ReviewRound | null, fresh: number }, stale: boolean }} */
+export const planProgress = (plan, { requested, prompt = false, queued, reviewing, working, eventAt, fresh, paneAt, now }) => {
   const lastActivity = Math.max(Number(plan.mtime) || 0, eventAt || 0, paneAt || 0)
   return {
-    waitingFor: waitingForOf({ status: plan.status, requested, queued, reviewing, mergeReview: plan.flow.mergeReview, handoff: plan.handoff, working }),
+    waitingFor: waitingForOf({ status: plan.status, requested: requested || prompt, queued, reviewing, mergeReview: plan.flow.mergeReview, handoff: plan.handoff, working }),
+    actionReason: actionReasonOf({ status: plan.status, requested, prompt }),
     lastActivity,
     stage: { steps: plan.progress?.total ? { checked: plan.progress.checked, total: plan.progress.total } : null, review: plan.flow.review, fresh },
     stale: STALE_STATUSES.includes(plan.status) && now - lastActivity > STALE_MS,

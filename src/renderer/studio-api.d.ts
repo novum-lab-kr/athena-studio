@@ -194,6 +194,8 @@ declare global {
     doneAt: number
     // 진행 칸(work-model.mts — 옛 현황판이면 null · 0 · null · false)
     waitingFor: 'answer' | 'review' | 'actions' | 'agent' | 'none' | null
+    actionReason: 'question' | 'prompt' | 'blocked' | null
+    blockedReason: string
     lastActivity: number
     stage: { steps: { checked: number; total: number } | null; review: { round: number; max: number } | null; fresh: number } | null
     stale: boolean

@@ -11,14 +11,14 @@ import { StudioUi } from './ui/index.ts'
 // 칸반 대신 탭 줄 [작업] — 나를 기다리는 것(사람에게 묻는 요청) · 진행 중 · 최근 끝난 것. 작업을 누르면 상세, 질문을 누르면 앱 안에서 바로 답한다.
 // 요청 수는 main 이 요청 폴더를 보다가 바뀔 때 알린다(onWorkRequests) · 목록 전체는 팝업을 열 때 읽는다(현황판을 띄운다)
 export let workRequests: WorkRequestsState = { supported: false, requests: [] }
-let workData: WorkView | null = null // 마지막으로 읽은 목록(workGet) — 진행 중 숫자
+let workData: WorkView | null = null // 마지막으로 읽은 목록(workGet) — 툴팁 숫자 · 팝업 몸통
 
 function renderWorkTab(): void {
-  const waiting = workRequests.requests.filter((request) => request.state === 'open').length
-  // 숫자는 두지 않는다(사용자) — 있다는 것만 점으로, 수는 툴팁에
-  $('work-ask').hidden = !waiting
-  const doing = workData ? workData.counts.doing : 0
-  $('work-tab').classList.toggle('asking', waiting > 0)
+  // 숫자는 두지 않는다(사용자) — 있다는 것만 점으로, 수는 툴팁에. 점 · 강조는 열린 요청만(그대로) · 툴팁 수는 팝업 머리 숫자와 같게(Action required = 요청 + 막힌 계획서)
+  const asking = workRequests.requests.some((request) => request.state === 'open')
+  $('work-ask').hidden = !asking
+  $('work-tab').classList.toggle('asking', asking)
+  const { doing, waiting } = StudioUi.work.counts(workData, workRequests.requests)
   $('work-tab').dataset.tip = say('work.tip', { doing, waiting })
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 현황판 서버 — 멈춘 일 고르기(POST /api/stale · server.mjs applyStale).
 #   close  → Status done · keep → "- Stale keep:" 줄 + 다음 주기에 멈춘 일에서 빠짐(3일 다시 셈) · resume → 떠 있는 아테나 pane 에 한 줄
-#   지금 멈춘 일이 아닌 계획서(막 움직임 · 내 답 기다림 · 끝남 · 없는 경로)는 거절 — 폰에서 아무 계획서나 닫지 못하게
+#   지금 멈춘 일이 아닌 계획서(막 움직임 · 내 답 기다림 · 끝남 · 없는 경로)는 거절 — [닫기] 만 Blocked(막힘 · 열린 질문 없음)도 받는다 · 권한 창 알림 요청(perm:)은 Prompt — 폰에서 아무 계획서나 닫지 못하게
 #   토큰 없으면 403 · choices 없으면 400
 # 임시 코어 사본 · 가짜 gh · 가짜 화면 CLI · 몇 초
 #
@@ -44,9 +44,17 @@ plan 20261201-resume in_progress ''
 plan 20261201-fresh in_progress ''
 plan 20261201-blocked blocked ''
 plan 20261201-done done ''
+plan 20261201-asked blocked ''
+plan 20261201-perm in_progress ''
 # 막 움직인 fresh 만 두고 나머지는 5일 전으로(마지막 움직임 = 파일 고친 시각)
 OLD="$(node -e 'const d = new Date(Date.now() - 5 * 86400e3); const p = (n) => String(n).padStart(2, "0"); console.log(`${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}`)')"
-for name in close keep resume blocked done; do touch -t "$OLD" "$CORE/plans/task/20261201-$name.md"; done
+for name in close keep resume blocked done asked perm; do touch -t "$OLD" "$CORE/plans/task/20261201-$name.md"; done
+# 열린 요청 — asked 는 막힘 + 질문(이유 Question · [닫기] 안 됨) · perm 은 권한 창 알림(키 perm:<pane> — 이유 Prompt · [닫기] 안 됨)
+(cd "$CORE" && node --input-type=module -e '
+import { openRequest } from "./scripts/lib/requests.mjs"
+openRequest(process.cwd(), { kind: "question", title: "질문", links: { plan: "plans/task/20261201-asked.md" } })
+openRequest(process.cwd(), { kind: "question", title: "권한", pane: "p9", dedupeKey: "perm:p9", links: { plan: "plans/task/20261201-perm.md" } })
+') || { echo "✖ 요청 준비 실패"; exit 1; }
 
 mkdir -p "$TMP/fixture"
 cp "$SRC/scripts/screen-check/fixtures/studio/"* "$TMP/fixture/"
@@ -95,6 +103,11 @@ const main = async () => {
   console.log('── 멈춘 일 판정')
   check('5일 안 움직인 진행 중 · 리뷰 대기 → stale', ['close', 'keep', 'resume'].every((name) => cardOf(first, name)?.stale === true), brief)
   check('막 움직인 계획서 → stale 아님', cardOf(first, 'fresh')?.stale === false, brief)
+  console.log('── Action required 이유')
+  const reasons = JSON.stringify(['blocked', 'asked', 'perm'].map((name) => [name, cardOf(first, name)?.waitingFor, cardOf(first, name)?.actionReason]))
+  check('막힘만 → Blocked', cardOf(first, 'blocked')?.waitingFor === 'answer' && cardOf(first, 'blocked')?.actionReason === 'blocked', reasons)
+  check('막힘 + 열린 질문 → Question', cardOf(first, 'asked')?.waitingFor === 'answer' && cardOf(first, 'asked')?.actionReason === 'question', reasons)
+  check('권한 창 알림 요청(perm:) → Prompt(질문 아님)', cardOf(first, 'perm')?.waitingFor === 'answer' && cardOf(first, 'perm')?.actionReason === 'prompt', reasons)
 
   const token = (await (await fetch(`http://127.0.0.1:${port}/`)).text()).match(/const TOKEN\s*=\s*'([0-9a-f]+)'/)?.[1] ?? ''
   console.log('── 막기')
@@ -103,23 +116,28 @@ const main = async () => {
   check('choices 가 100개를 넘으면 잘라 적용하지 않고 400', (await post({ choices: Array.from({ length: 101 }, () => ({ id: id('keep'), choice: 'keep' })) }, token)).status === 400 && !/Stale keep/.test(planText('keep')))
   const refused = await post({ choices: [
     { id: id('fresh'), choice: 'close' },
-    { id: id('blocked'), choice: 'close' },
+    { id: id('blocked'), choice: 'keep' },
+    { id: id('blocked'), choice: 'resume' },
     { id: id('done'), choice: 'keep' },
     { id: 'plans/task/없음.md', choice: 'close' },
     { id: '../etc/passwd', choice: 'close' },
     { id: id('close'), choice: 'delete' },
+    { id: id('asked'), choice: 'close' },
+    { id: id('perm'), choice: 'close' },
   ] }, token)
-  check('지금 멈춘 일이 아닌 계획서 · 모르는 고르기 → 줄마다 거절 · ok false', refused.status === 200 && refused.body?.ok === false && refused.body.results.length === 6 && refused.body.results.every((result) => result.ok === false && result.error), JSON.stringify(refused.body))
-  check('거절한 계획서는 그대로', /^- Status: in_progress$/m.test(read(planPath('fresh'))) && /^- Status: blocked$/m.test(read(planPath('blocked'))) && !/Stale keep/.test(planText('done')) && /^- Status: in_progress$/m.test(read(planPath('close'))))
+  check('지금 멈춘 일이 아닌 계획서 · 모르는 고르기 · Question · Prompt [닫기] → 줄마다 거절 · ok false', refused.status === 200 && refused.body?.ok === false && refused.body.results.length === 9 && refused.body.results.every((result) => result.ok === false && result.error), JSON.stringify(refused.body))
+  check('거절한 계획서는 그대로', /^- Status: in_progress$/m.test(read(planPath('fresh'))) && /^- Status: blocked$/m.test(read(planPath('blocked'))) && /^- Status: blocked$/m.test(read(planPath('asked'))) && /^- Status: in_progress$/m.test(read(planPath('perm'))) && !/Stale keep/.test(planText('done')) && /^- Status: in_progress$/m.test(read(planPath('close'))))
 
   console.log('── 적용')
   const applied = await post({ by: 'mobile', choices: [
     { id: id('close'), choice: 'close' },
     { id: id('keep'), choice: 'keep' },
     { id: id('resume'), choice: 'resume' },
+    { id: id('blocked'), choice: 'close' },
   ] }, token)
-  check('셋 다 ok', applied.status === 200 && applied.body?.ok === true && applied.body.results.every((result) => result.ok), JSON.stringify(applied.body))
+  check('넷 다 ok', applied.status === 200 && applied.body?.ok === true && applied.body.results.every((result) => result.ok), JSON.stringify(applied.body))
   check('[닫기] → Status done(자동 보관으로 옮겨졌어도)', /^- Status: done$/m.test(planText('close')), planText('close'))
+  check('막힌 계획서(Action required · Blocked) [닫기] → Status done', /^- Status: done$/m.test(planText('blocked')), planText('blocked'))
   const kept = read(planPath('keep'))
   check('[그대로] → Updated 아래 "- Stale keep: <시각> · 폰" 줄 · Status 그대로', /^- Updated: .*\n- Stale keep: \d{4}-\d{2}-\d{2} \d{2}:\d{2} · 폰$/m.test(kept) && /^- Status: ready_for_review$/m.test(kept), kept)
   const sent = read(join(tmp, 'screen.log'))
