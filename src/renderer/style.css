@@ -1530,9 +1530,10 @@ body.pack-welcome-on .side-rail { display: none; }
 .plan-now { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding-bottom: 8px; font-size: 13px; line-height: 20px; }
 .plan-now + .plan-count { margin-top: 4px; }
 .plan-now-key { flex: none; color: var(--popup-muted); font-size: 11.5px; font-weight: 600; }
-/* 지금 단계 제목이 길면 카드 안에서 … 로 줄인다(다음 항목 칸이 먼저 줄고 그다음 제목) */
-.plan-now > b { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--popup-title); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.plan-now-next { flex: 1; min-width: 0; overflow: hidden; color: var(--popup-muted); text-overflow: ellipsis; white-space: nowrap; }
+/* 지금 · 막힘 글은 라벨 오른쪽 칸 안에서 줄바꿈해 전부 보인다 — 한국어 낱말은 중간에서 끊지 않고 긴 영어 · 경로만 끊는다 */
+.plan-now-text { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.plan-now-text > b { margin-right: 8px; color: var(--popup-title); font-weight: 600; }
+.plan-now-next { color: var(--popup-muted); }
 .plan-now.blocked .plan-now-key, .plan-now.blocked .plan-now-next { color: var(--error); }
 .plan-count { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
 .plan-count b { color: var(--popup-title); font-size: 34px; font-weight: 700; line-height: 40px; }

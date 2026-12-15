@@ -235,19 +235,23 @@ function NowLines({ detail }: { detail: Detail }) {
       {(title || detail.next) && (
         <div className="plan-now">
           <span className="plan-now-key">{say("work.detail.now")}</span>
-          {title && <b>{title}</b>}
-          {detail.next && (
-            <span className="plan-now-next">
-              <Inline text={detail.next} />
-            </span>
-          )}
+          <span className="plan-now-text">
+            {title && <b>{title}</b>}
+            {detail.next && (
+              <span className="plan-now-next">
+                <Inline text={detail.next} />
+              </span>
+            )}
+          </span>
         </div>
       )}
       {detail.blocked && (
         <div className="plan-now blocked">
           <span className="plan-now-key">{say("work.state.blocked")}</span>
-          <span className="plan-now-next">
-            <Inline text={detail.blocked.split("\n")[0] ?? ""} />
+          <span className="plan-now-text">
+            <span className="plan-now-next">
+              <Inline text={detail.blocked.split("\n")[0] ?? ""} />
+            </span>
           </span>
         </div>
       )}

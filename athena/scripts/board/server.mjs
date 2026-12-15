@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
 import { archiveBundle, commitArchive, listHistory, readHistoryItem } from './archive.mjs'
-import { answerRequest, cancelRequest, listRequests, openRequest } from '../lib/requests.mjs'
+import { answerRequest, cancelRequest, listRequests, openRequest, withNoOpenQuestion } from '../lib/requests.mjs'
 import { doneTimes, observePlanStatus, planActivity, planKeyOf, readEvents } from '../lib/events.mjs'
 import { autoFlowOf, planProgress } from './plan-progress.mjs'
 import { groupByPlan, parseSinceDate, summarize } from '../lib/metrics.mjs'
@@ -1528,17 +1528,16 @@ const blockedNow = () => {
   }
   return found
 }
-// Blocked [닫기] 는 스냅샷(최대 몇 초 전)을 믿지 않고 닫기 직전에 다시 본다 — 그 뒤 질문이 열렸거나 요청을 못 읽으면 거절(Question 은 답이 먼저) · Status 는 잠금 안에서 blocked 인지 본다
+// Blocked [닫기] 는 스냅샷(최대 몇 초 전)을 믿지 않고 닫기 직전에 다시 본다 — 질문 열기와 같은 요청 폴더 잠금을 쥔 채 열린 질문을 보고,
+// 그 안에서 계획서 잠금으로 Status 가 아직 blocked 인지 본 뒤 done 을 쓴다(그 사이 질문이 열리지 못한다) · 질문이 있거나 요청을 못 읽으면 거절(Question 은 답이 먼저)
 const closeBlocked = (id) => {
-  let asked
   try {
-    asked = listRequests(ROOT).requests.some((request) => request.links?.plan === id && !String(request.dedupeKey ?? '').startsWith('perm:'))
+    const { asked, result } = withNoOpenQuestion(ROOT, id, () => setPlanStatus(id, 'done', '', '', false, 'blocked'))
+    return asked ? say('srv.err.notClosable') : result
   } catch (error) {
     console.log(`⚠️ Blocked 닫기 — 요청을 읽지 못해 거절: ${error.message}`)
     return say('srv.err.notClosable')
   }
-  if (asked) return say('srv.err.notClosable')
-  return setPlanStatus(id, 'done', '', '', false, 'blocked')
 }
 const keepStale = (id, by) => {
   const path = safePath(id, 'plans')

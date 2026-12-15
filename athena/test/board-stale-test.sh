@@ -47,9 +47,10 @@ plan 20261201-done done ''
 plan 20261201-asked blocked ''
 plan 20261201-perm in_progress ''
 plan 20261201-late blocked ''
+plan 20261201-race blocked ''
 # 막 움직인 fresh 만 두고 나머지는 5일 전으로(마지막 움직임 = 파일 고친 시각)
 OLD="$(node -e 'const d = new Date(Date.now() - 5 * 86400e3); const p = (n) => String(n).padStart(2, "0"); console.log(`${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}`)')"
-for name in close keep resume blocked done asked perm late; do touch -t "$OLD" "$CORE/plans/task/20261201-$name.md"; done
+for name in close keep resume blocked done asked perm late race; do touch -t "$OLD" "$CORE/plans/task/20261201-$name.md"; done
 # 열린 요청 — asked 는 막힘 + 질문(이유 Question · [닫기] 안 됨) · perm 은 권한 창 알림(키 perm:<pane> — 이유 Prompt · [닫기] 안 됨)
 (cd "$CORE" && node --input-type=module -e '
 import { openRequest } from "./scripts/lib/requests.mjs"
@@ -70,6 +71,7 @@ athena_test_guard "$SERVER_PID"
 
 node - "$TMP" "$CORE" "$PORT" <<'EOF'
 const { chmodSync, readFileSync } = require('node:fs')
+const { spawn } = require('node:child_process')
 const { join } = require('node:path')
 const [tmp, core, port] = process.argv.slice(2)
 let fail = 0
@@ -140,6 +142,23 @@ const main = async () => {
   requests.openRequest(core, { kind: 'question', title: '늦은 질문', links: { plan: id('late') } })
   const late = await post({ choices: [{ id: id('late'), choice: 'close' }] }, token)
   check('스냅샷 뒤 질문이 열렸으면 Blocked [닫기] 거절 · 그대로', late.body?.results?.[0]?.ok === false && /^- Status: blocked$/m.test(read(planPath('late'))), JSON.stringify(late.body))
+
+  // 다른 프로세스가 계획서 잠금을 쥔 동안 [닫기] 를 보내고, 닫기가 기다리는 사이 질문을 연다 —
+  // 닫기는 질문 열기와 같은 요청 폴더 잠금을 쥐고 기다리니 질문은 닫기가 끝난 뒤에야 열린다(옛 코드는 질문이 먼저 열리고 그 뒤 done 을 썼다)
+  console.log('── Blocked [닫기] 와 질문 열기는 같은 잠금')
+  const holder = spawn(process.execPath, ['--input-type=module', '-e', `
+import { withPlanLock } from ${JSON.stringify(join(core, 'scripts/lib/plan-update.mjs'))}
+withPlanLock(${JSON.stringify(planPath('race'))}, () => { console.log('held'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500) })
+`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const holderExit = new Promise((done) => holder.on('exit', done))
+  await new Promise((done) => holder.stdout.on('data', (chunk) => { if (String(chunk).includes('held')) done() }))
+  const racing = post({ choices: [{ id: id('race'), choice: 'close' }] }, token)
+  await new Promise((done) => setTimeout(done, 400))
+  requests.openRequest(core, { kind: 'question', title: '닫는 중 질문', links: { plan: id('race') } })
+  const statusWhenAsked = read(planPath('race')).match(/^- Status: \S+/m)?.[0]
+  const raced = await racing
+  await holderExit
+  check('잠금 대기 중 연 질문은 닫기가 끝난 뒤에 열림(질문이 먼저 열린 채 done 이 되지 않음)', raced.body?.results?.[0]?.ok === true && statusWhenAsked === '- Status: done', JSON.stringify({ result: raced.body?.results?.[0], statusWhenAsked }))
 
   console.log('── 적용')
   const applied = await post({ by: 'mobile', choices: [
