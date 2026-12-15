@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
 import { archiveBundle, commitArchive, listHistory, readHistoryItem } from './archive.mjs'
-import { answerRequest, cancelRequest, listRequests, openRequest } from '../lib/requests.mjs'
+import { answerRequest, cancelRequest, listRequests, openRequest, withNoOpenQuestion } from '../lib/requests.mjs'
 import { doneTimes, observePlanStatus, planActivity, planKeyOf, readEvents } from '../lib/events.mjs'
 import { autoFlowOf, planProgress } from './plan-progress.mjs'
 import { groupByPlan, parseSinceDate, summarize } from '../lib/metrics.mjs'
@@ -98,8 +98,15 @@ const queuedPlans = () => {
 const ACTIVITY_STEP_MS = 10 * 60_000
 // 계획서 카드마다 진행 칸 넷(waitingFor · lastActivity · stage · stale)을 채운다. 열린 요청을 못 읽으면 요청 몫 'answer' 만 빠진다(앱 workList 가 요청으로 다시 본다)
 const fillProgress = (plans, paneStatuses, now) => {
+  // 열린 요청을 둘로 — 질문(Question) · 권한 창 알림(키 perm:<pane> — pane 이 창에서 멈춘 것이라 Prompt). 둘 다 사용자 답을 기다린다
   let requested = new Set()
-  try { requested = new Set(listRequests(ROOT).requests.map((request) => request.links?.plan).filter(Boolean)) } catch (error) { console.log(`⚠️ 진행 칸 — 요청을 읽지 못했다: ${error.message}`) }
+  let permitted = new Set()
+  try {
+    const open = listRequests(ROOT).requests.filter((request) => request.links?.plan)
+    const isPermission = (request) => String(request.dedupeKey ?? '').startsWith('perm:')
+    requested = new Set(open.filter((request) => !isPermission(request)).map((request) => request.links.plan))
+    permitted = new Set(open.filter(isPermission).map((request) => request.links.plan))
+  } catch (error) { console.log(`⚠️ 진행 칸 — 요청을 읽지 못했다: ${error.message}`) }
   const queued = queuedPlans()
   const activity = planActivity(ROOT)
   const workingAt = Math.floor(now / ACTIVITY_STEP_MS) * ACTIVITY_STEP_MS
@@ -111,8 +118,8 @@ const fillProgress = (plans, paneStatuses, now) => {
     const reviewing = plan.agents.some((id) => reviewPanes.has(id) && paneStatuses.get(id) === 'working')
     const working = plan.agents.some((id) => !reviewPanes.has(id) && paneStatuses.get(id) === 'working')
     const events = activity.get(plan.id)
-    // 묶인 pane 이 입력 대기(권한 창처럼 요청 없이 멈춤 — plan.waiting)여도 사용자 답을 기다린다
-    Object.assign(plan, planProgress(plan, { requested: requested.has(plan.id) || plan.waiting, queued: queued.has(plan.id), reviewing, working, eventAt: events?.at ?? 0, fresh: events?.fresh ?? 0, paneAt, now }))
+    // 묶인 pane 이 입력 대기(권한 · 고르기 창 — plan.waiting)거나 권한 창 알림 요청이 열려 있어도 사용자 답을 기다린다 — 이유 칸은 prompt
+    Object.assign(plan, planProgress(plan, { requested: requested.has(plan.id), prompt: Boolean(plan.waiting) || permitted.has(plan.id), queued: queued.has(plan.id), reviewing, working, eventAt: events?.at ?? 0, fresh: events?.fresh ?? 0, paneAt, now }))
   }
 }
 
@@ -1318,7 +1325,7 @@ const collect = async () => {
     if (issue.status === 'open' && !plan.issues.includes(issue.id)) continue
     merged.add(plan.id)
     followBundle(issue, plan)
-    issue.linkedPlan = { id: plan.id, grade: plan.grade, owner: plan.owner, created: plan.created, mtime: plan.mtime, doneAt: plan.doneAt, status: plan.status, progress: plan.progress, blocked: plan.blocked, next: plan.next, workRef: plan.workRef, agents: plan.agents, leadPane: plan.leadPane, handoff: plan.handoff, waitingFor: plan.waitingFor, lastActivity: plan.lastActivity, stage: plan.stage, stale: plan.stale }
+    issue.linkedPlan = { id: plan.id, grade: plan.grade, owner: plan.owner, created: plan.created, mtime: plan.mtime, doneAt: plan.doneAt, status: plan.status, progress: plan.progress, blocked: plan.blocked, next: plan.next, workRef: plan.workRef, agents: plan.agents, leadPane: plan.leadPane, handoff: plan.handoff, waitingFor: plan.waitingFor, actionReason: plan.actionReason, lastActivity: plan.lastActivity, stage: plan.stage, stale: plan.stale }
     // 계획서가 리뷰 단계면 이슈 카드도 리뷰 칸에
     if (issue.status === 'in_progress' && plan.status === 'ready_for_review') issue.column = 'review'
     if (plan.working && issue.column !== 'done') issue.column = 'doing'
@@ -1431,7 +1438,7 @@ const moveCard = (id, column) => {
 }
 
 // 계획서 Status 를 바꾼다 — note 가 있으면 뒤 설명을 그걸로 바꾸고, 없으면 상태 값만 바꾸고 설명은 둔다
-const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false) => {
+const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false, expect = '') => {
   const path = safePath(id, 'plans')
   if (!path || !status) return say('srv.err.planMove')
   if (path.includes('/archive/')) return say('srv.err.planArchived')
@@ -1442,6 +1449,8 @@ const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false) => 
       const oldStatus = text.match(/^- Status:.*$/m)?.[0]
       const oldUpdated = text.match(/^- Updated:.*$/m)?.[0]
       if (!oldStatus) return say('srv.err.planNoStatus')
+      // expect — 잠금 안에서 본 지금 Status 가 이 값일 때만 바꾼다(Blocked [닫기] — 스냅샷 뒤 다시 열렸으면 거절)
+      if (expect && oldStatus.match(STATUS_WORD)?.[0] !== expect) return say('srv.err.notClosable')
       // 서버 · 데이터 계획서는 운영 확인 줄(- Live check:)이 있어야 done — 사람 이동 · 자동 완료 모두(lib/live-check.mjs · 결정 D1). 팩 설정을 다시 읽어 끄기가 바로 먹는다
       if (status === 'done') {
         const live = liveCheckReason(text, (() => { try { return loadConfig(ROOT) } catch { return config } })())
@@ -1495,7 +1504,8 @@ const sendToPane = async (paneId, text) => {
   return result
 }
 // ── 쓰기: 멈춘 일 고르기(2026-12-14 계획서 "진행 상황 보이기" 3단계 · 사용자 답 2026-12-15) ──
-// 맥 [작업] · 폰 · 현황판의 「멈춘 일」 묶음이 고른 것을 한 번에 — 지금 화면에 멈춘 일(stale · 내 답 기다림 아님 · 안 끝남)로 보이는 계획서만 받는다(폰에서 아무 계획서나 닫지 못하게)
+// 맥 [작업] · 폰 · 현황판의 「멈춘 일」 묶음이 고른 것을 한 번에 — 지금 화면에 멈춘 일(stale · 내 답 기다림 아님 · 안 끝남)로 보이는 계획서만 받는다(폰에서 아무 계획서나 닫지 못하게) ·
+// close 만 예외로 Action required 의 Blocked 줄(actionReason blocked)도 받는다
 //   close  Status done(사람 이동과 같은 길 — 서버 · 데이터 계획서는 Live check 줄이 없으면 거절)
 //   resume 계획서 Lead pane(살아 있으면) · 아니면 떠 있는 아테나 pane 에 이어 가라는 한 줄
 //   keep   Checkpoint 에 "- Stale keep:" 줄(있으면 바꾼다) — 파일을 고친 시각이 마지막 움직임이라 3일을 다시 센다
@@ -1508,6 +1518,26 @@ const staleNow = () => {
     if (plan?.id && plan.stale && plan.status !== 'done' && plan.waitingFor !== 'answer' && !card.archived) found.set(plan.id, plan)
   }
   return found
+}
+// [닫기] 는 Action required 의 Blocked 줄도 받는다(2026-12-15 계획서 작업-탭-용어-Action-required · 사용자 정정 — Question · Prompt 줄은 닫지 않는다 · 질문에 답하는 게 먼저)
+const blockedNow = () => {
+  const found = new Map()
+  for (const card of snapshot?.cards ?? []) {
+    const plan = card.kind === 'issue' ? card.linkedPlan : card.kind === 'plan' ? card : null
+    if (plan?.id && plan.actionReason === 'blocked' && plan.status !== 'done' && !card.archived) found.set(plan.id, plan)
+  }
+  return found
+}
+// Blocked [닫기] 는 스냅샷(최대 몇 초 전)을 믿지 않고 닫기 직전에 다시 본다 — 질문 열기와 같은 요청 폴더 잠금을 쥔 채 열린 질문을 보고,
+// 그 안에서 계획서 잠금으로 Status 가 아직 blocked 인지 본 뒤 done 을 쓴다(그 사이 질문이 열리지 못한다) · 질문이 있거나 요청을 못 읽으면 거절(Question 은 답이 먼저)
+const closeBlocked = (id) => {
+  try {
+    const { asked, result } = withNoOpenQuestion(ROOT, id, () => setPlanStatus(id, 'done', '', '', false, 'blocked'))
+    return asked ? say('srv.err.notClosable') : result
+  } catch (error) {
+    console.log(`⚠️ Blocked 닫기 — 요청을 읽지 못해 거절: ${error.message}`)
+    return say('srv.err.notClosable')
+  }
 }
 const keepStale = (id, by) => {
   const path = safePath(id, 'plans')
@@ -1537,6 +1567,7 @@ const resumeStale = async (plan) => {
 }
 const applyStale = async (choices, by) => {
   const stale = staleNow()
+  const blocked = blockedNow()
   const results = []
   for (const entry of choices) {
     const id = String(entry?.id ?? '')
@@ -1544,7 +1575,8 @@ const applyStale = async (choices, by) => {
     const plan = stale.get(id)
     let error = null
     if (!STALE_CHOICES.includes(choice)) error = say('srv.err.badRequest')
-    else if (!plan) error = say('srv.err.notStale')
+    else if (choice === 'close' && !plan && blocked.has(id)) error = closeBlocked(id)
+    else if (!plan) error = say(choice === 'close' ? 'srv.err.notClosable' : 'srv.err.notStale')
     else if (choice === 'close') error = setPlanStatus(id, 'done')
     else if (choice === 'keep') error = keepStale(id, by)
     else error = await resumeStale(plan)

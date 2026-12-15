@@ -349,5 +349,7 @@
   "Run Athena on Claude Code only — no tool choice on first run (Codex stays as a PR reviewer)": "雅典娜仅用 Claude Code — 首次运行不选工具(Codex 只做 PR 评审)",
   "Fix pane details hidden under the side web view or simulator — the one opened last stays on top": "修复 pane 详情被侧边网页・模拟器遮住的问题 — 后打开的在上层",
   "Add writing rules for agents — they follow a log of your copy edits": "新增代理写作规则 — 遵循文案修改记录",
-  "Fix agent questions showing up one card each — several questions now arrive as one card in Work": "修复代理问题逐个单独显示为卡片 — 多个问题合并为 [工作] 中的一张卡片"
+  "Fix agent questions showing up one card each — several questions now arrive as one card in Work": "修复代理问题逐个单独显示为卡片 — 多个问题合并为 [工作] 中的一张卡片",
+  "Add reasons in Work Action required — Question, Prompt or Blocked with why it is blocked": "[工作] Action required 新增原因 — Question、Prompt、Blocked",
+  "Improve the Work button in the top bar — icon only, name in the tooltip": "改进顶部 [工作] 按钮 — 只显示图标,名称在提示中"
 }

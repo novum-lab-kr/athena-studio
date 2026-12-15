@@ -12,7 +12,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/athena-plan-progress-test.XXXXXX")" || exit 1
 node --input-type=module - "$SRC" "$TMP" <<'NODE'
 import { writeFileSync } from 'node:fs'
 const [src, tmp] = process.argv.slice(2)
-const { autoFlowOf, planProgress, waitingForOf, STALE_MS } = await import(`${src}/scripts/board/plan-progress.mjs`)
+const { actionReasonOf, autoFlowOf, planProgress, waitingForOf, STALE_MS } = await import(`${src}/scripts/board/plan-progress.mjs`)
 const { planActivity, planKeyOf } = await import(`${src}/scripts/lib/events.mjs`)
 let fail = 0
 const check = (name, actual, expected) => {
@@ -47,12 +47,20 @@ check('그 밖 → none', waitingForOf(base), 'none')
 check('막힘 → answer(요청이 없어도)', waitingForOf({ ...base, status: 'blocked', working: true }), 'answer')
 check('끝난 계획서 → none', waitingForOf({ ...base, status: 'done', requested: true }), 'none')
 
+// ── Action required 이유(2026-12-15 — question → blocked → prompt · 폰 닫기는 blocked 만) ──
+check('열린 요청 → question(막혀 있어도)', actionReasonOf({ status: 'blocked', requested: true, prompt: true }), 'question')
+check('막힘 → blocked(pane 창이 떠 있어도)', actionReasonOf({ status: 'blocked', requested: false, prompt: true }), 'blocked')
+check('pane 권한 · 고르기 창 → prompt', actionReasonOf({ status: 'in_progress', requested: false, prompt: true }), 'prompt')
+check('기다리는 것 없음 → null', actionReasonOf({ status: 'in_progress', requested: false, prompt: false }), null)
+check('끝난 계획서 → null', actionReasonOf({ status: 'done', requested: true, prompt: true }), null)
+
 // ── 카드 칸 ──
 const now = Date.parse('2026-12-14T12:00:00Z')
 const plan = { status: 'in_progress', mtime: now - 5 * 86_400_000, progress: { checked: 2, total: 5 }, handoff: '', flow: { ...idle, review: { round: 1, max: 3 } } }
 check('가장 늦은 시각 · 단계 · 3일 넘으면 멈춤', planProgress(plan, { requested: false, queued: false, reviewing: false, working: false, eventAt: now - 4 * 86_400_000, fresh: 2, paneAt: 0, now }), {
-  waitingFor: 'none', lastActivity: now - 4 * 86_400_000, stage: { steps: { checked: 2, total: 5 }, review: { round: 1, max: 3 }, fresh: 2 }, stale: true,
+  waitingFor: 'none', actionReason: null, lastActivity: now - 4 * 86_400_000, stage: { steps: { checked: 2, total: 5 }, review: { round: 1, max: 3 }, fresh: 2 }, stale: true,
 })
+check('pane 입력 대기 → answer · prompt', ((result) => [result.waitingFor, result.actionReason])(planProgress(plan, { requested: false, prompt: true, queued: false, reviewing: false, working: true, eventAt: 0, fresh: 0, paneAt: 0, now })), ['answer', 'prompt'])
 check('pane 차례가 늦으면 그 시각 · 멈춤 아님', planProgress(plan, { requested: false, queued: false, reviewing: false, working: false, eventAt: 0, fresh: 0, paneAt: now - 3600_000, now }).lastActivity, now - 3600_000)
 // Progress 절이 없는 계획서는 progress 가 null(실제 팩에서 나왔다 — 그대로 두면 현황판 수집이 멈춘다)
 check('Progress 절 없음 → 단계 칸 null', planProgress({ ...plan, progress: null }, { requested: false, queued: false, reviewing: false, working: false, eventAt: 0, fresh: 0, paneAt: 0, now }).stage.steps, null)

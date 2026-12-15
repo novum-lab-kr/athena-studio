@@ -194,6 +194,14 @@ export const listRequests = (root, { all = false, panes = null } = {}) => withLo
   return { ok: true, requests: all ? requests : requests.filter((request) => LIVE.includes(request.state)) }
 })
 
+// 계획서에 열린 질문(권한 창 알림 perm: 은 빼고)이 없을 때만 work() 를 요청 폴더 잠금 안에서 부른다 → { asked, result }
+// 질문 열기(openRequest)와 같은 잠금이라 확인하고 쓰는 사이에 질문이 끼지 못한다(현황판 Blocked [닫기] — 잠금 순서 요청 폴더 → 계획서)
+export const withNoOpenQuestion = (root, plan, work) => withLock(root, (dir) => {
+  const asked = readAll(dir).some((request) => request.links?.plan === plan
+    && (request.state === 'open' || (request.state === 'answered' && !answeredLongAgo(request)))
+    && !String(request.dedupeKey ?? '').startsWith('perm:'))
+  return asked ? { asked: true, result: null } : { asked: false, result: work() }
+})
 export const showRequest = (root, id) => withLock(root, (dir) => ({ ok: true, request: mustGet(dir, id) }))
 
 // 답하기 — { choice?, text?, by, rev?, relayed? }. 대화로 받은 답(by chat)은 바로 delivered.

@@ -1394,7 +1394,7 @@ body.pack-welcome-on .side-rail { display: none; }
 
 /* ── [작업] 팝업 · 현황판 페이지 메뉴 ─────────────────────────────
    탭 줄 [작업] — 나를 기다리는 것이 있으면 왼쪽 위 모서리에 금색 점만(숫자 없음 · 사용자). 팝업은 버튼 아래에 붙는 창(모달 아님) */
-.tabbar-tool.work-tool { position: relative; width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; font: 12.5px var(--font-ui); }
+.tabbar-tool.work-tool { position: relative; } /* 아이콘만 — 크기 · 간격은 다른 탭 줄 도구와 같다 */
 .work-ask { position: absolute; top: 3px; left: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bar); pointer-events: none; }
 .work-ask[hidden] { display: none; }
 .work-pop {
@@ -1530,8 +1530,10 @@ body.pack-welcome-on .side-rail { display: none; }
 .plan-now { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding-bottom: 8px; font-size: 13px; line-height: 20px; }
 .plan-now + .plan-count { margin-top: 4px; }
 .plan-now-key { flex: none; color: var(--popup-muted); font-size: 11.5px; font-weight: 600; }
-.plan-now > b { flex: none; color: var(--popup-title); font-weight: 600; }
-.plan-now-next { flex: 1; min-width: 0; overflow: hidden; color: var(--popup-muted); text-overflow: ellipsis; white-space: nowrap; }
+/* 지금 · 막힘 글은 라벨 오른쪽 칸 안에서 줄바꿈해 전부 보인다 — 한국어 낱말은 중간에서 끊지 않고 긴 영어 · 경로만 끊는다 */
+.plan-now-text { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.plan-now-text > b { margin-right: 8px; color: var(--popup-title); font-weight: 600; }
+.plan-now-next { color: var(--popup-muted); }
 .plan-now.blocked .plan-now-key, .plan-now.blocked .plan-now-next { color: var(--error); }
 .plan-count { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
 .plan-count b { color: var(--popup-title); font-size: 34px; font-weight: 700; line-height: 40px; }
@@ -1541,7 +1543,8 @@ body.pack-welcome-on .side-rail { display: none; }
 .plan-cells i.done { background: var(--success); }
 .plan-cells i.now { background: var(--accent); }
 .plan-steps { margin: 0; padding: 0; list-style: none; }
-.plan-steps li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; color: var(--popup-muted); font-size: 13px; line-height: 20px; }
+/* 단계 글도 한국어 낱말 중간에서 끊지 않는다 — 긴 영어 · 경로만 끊는다(「지금」 줄과 같다) */
+.plan-steps li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; color: var(--popup-muted); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; word-break: keep-all; }
 .plan-steps li.now { color: var(--popup-title); font-weight: 600; }
 .plan-step-mark, .plan-item-mark { flex: none; display: grid; place-items: center; box-sizing: border-box; border: 1.5px solid var(--surface-active); }
 /* 단계 점(09:23 첫 판) — 끝 = 초록 점 · 지금 = 금색 고리 · 남음 = 흐린 고리 */

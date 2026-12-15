@@ -26,10 +26,13 @@ export function agoText(say: Say, lastActivity: number, now: number = Date.now()
 
 // 목록 둘째 줄 — 마지막 움직임 · n/m 단계만(없으면 옛 한 줄 요약). 리뷰 바퀴 · 새로 시작은 줄마다 붙이면 많아 보여 상세(ProgressHead)에만 —
 // 사용자 화면 확인 2026-12-15 「줄마다 표시가 많음」 · 폰 · 현황판도 같은 모양
-export function progressMeta(say: Say, item: WorkItem): string {
+export function stepsText(say: Say, item: WorkItem): string {
   const steps = item.stage?.steps
-  const stepText = steps && steps.total > 0 ? say('progress.steps', { checked: steps.checked, total: steps.total }) : ''
-  const pieces = [agoText(say, item.lastActivity), stepText].filter(Boolean)
+  return steps && steps.total > 0 ? say('progress.steps', { checked: steps.checked, total: steps.total }) : ''
+}
+
+export function progressMeta(say: Say, item: WorkItem): string {
+  const pieces = [agoText(say, item.lastActivity), stepsText(say, item)].filter(Boolean)
   return pieces.length > 0 ? pieces.join(' · ') : item.line
 }
 

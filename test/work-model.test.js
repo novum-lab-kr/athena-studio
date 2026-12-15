@@ -4,7 +4,7 @@ const work = require('../src/lib/work-model.mts')
 
 const NOW = Date.parse('2026-10-21T06:00:00.000Z')
 // 진행 칸이 없는 옛 현황판 카드를 읽은 값
-const NO_PROGRESS = { waitingFor: null, lastActivity: 0, stage: null, stale: false }
+const NO_PROGRESS = { waitingFor: null, actionReason: null, blockedReason: '', lastActivity: 0, stage: null, stale: false }
 const plan = (id, extra = {}) => ({ kind: 'plan', id, title: id, status: 'in_progress', column: 'doing', grade: 'light', mtime: NOW - 60000, ...extra })
 
 test('목록: 진행 중은 내 답 기다림(열린 요청 · 막힘)이 맨 위 · 나머지는 마지막 움직임 순(모르면 파일 고친 시각)', () => {
@@ -187,7 +187,7 @@ test('폰 목록(mobileWork): 맥 [작업] 과 같은 묶음 · 순서 · 칸 �
   assert.deepEqual(phone.doing.map((item) => item.id), mac.doing.map((item) => item.id))
   assert.deepEqual(phone.done.map((item) => item.id), mac.done.map((item) => item.id))
   assert.deepEqual(phone.doing, [
-    { id: 'plans/feature/wait.md', title: 'plans/feature/wait.md', line: '', state: 'wait', grade: 'formal', maintenance: true, agents: [], mtime: NOW - 60000, doneAt: NOW - 60000, ...NO_PROGRESS, waitingFor: 'answer' },
+    { id: 'plans/feature/wait.md', title: 'plans/feature/wait.md', line: '', state: 'wait', grade: 'formal', maintenance: true, agents: [], mtime: NOW - 60000, doneAt: NOW - 60000, ...NO_PROGRESS, waitingFor: 'answer', actionReason: 'question' },
     { id: 'plans/task/work.md', title: 'plans/task/work.md', line: '시험 추가 · 1/4', state: 'work', grade: 'light', maintenance: false, agents: ['p1'], mtime: NOW - 60000, doneAt: NOW - 60000, ...NO_PROGRESS },
   ])
   assert.deepEqual(phone.done, [{ id: 'plans/task/done.md', title: 'plans/task/done.md', line: '', state: 'done', grade: 'light', maintenance: false, agents: [], mtime: NOW - 60000, doneAt: NOW - 5000, ...NO_PROGRESS, waitingFor: 'none' }])
@@ -402,4 +402,47 @@ test('staleChoices — plans/…md 와 close · resume · keep 만 · 하나라�
     assert.equal(staleChoices(bad), null, JSON.stringify(bad))
   }
   assert.equal(staleChoices(Array.from({ length: STALE_MAX + 1 }, (_, index) => ({ id: `plans/${index}.md`, choice: 'keep' }))), null)
+})
+
+test('Action required 이유: 열린 요청 Question · 막힘 Blocked(+ 막힌 이유) · pane 입력 대기 Prompt · 옛 현황판은 대신 정한다 · 폰에도 싣는다', () => {
+  const cards = [
+    plan('plans/task/asked.md', { status: 'blocked', blocked: '키가 없다', waitingFor: 'answer', actionReason: 'question' }),
+    plan('plans/task/blocked.md', { status: 'blocked', blocked: '스테이징 DB 권한이 없다', waitingFor: 'answer', actionReason: 'blocked' }),
+    plan('plans/task/prompt.md', { agents: ['p1'], waitingFor: 'answer', actionReason: 'prompt' }),
+    plan('plans/task/old-blocked.md', { status: 'blocked', blocked: '옛 현황판' }),
+    plan('plans/task/old-prompt.md', { agents: ['p2'], waitingFor: 'answer' }),
+    plan('plans/task/work.md', { agents: ['p3'], waitingFor: 'agent', actionReason: 'blocked' }),
+  ]
+  const list = work.workList(cards, [{ plan: 'plans/task/asked.md' }], NOW)
+  const byId = new Map(list.doing.map((item) => [item.id, item]))
+  const reasons = (id) => [byId.get(id).actionReason, byId.get(id).blockedReason]
+  assert.deepEqual(reasons('plans/task/asked.md'), ['question', ''])
+  assert.deepEqual(reasons('plans/task/blocked.md'), ['blocked', '스테이징 DB 권한이 없다'])
+  assert.deepEqual(reasons('plans/task/prompt.md'), ['prompt', ''])
+  assert.deepEqual(reasons('plans/task/old-blocked.md'), ['blocked', '옛 현황판'])
+  assert.deepEqual(reasons('plans/task/old-prompt.md'), ['prompt', ''])
+  assert.deepEqual(reasons('plans/task/work.md'), [null, ''], 'Action required 가 아니면 이유 없음')
+  const phone = new Map(work.mobileWork(cards, [{ plan: 'plans/task/asked.md' }], NOW).doing.map((item) => [item.id, item]))
+  assert.deepEqual([phone.get('plans/task/blocked.md').actionReason, phone.get('plans/task/blocked.md').blockedReason], ['blocked', '스테이징 DB 권한이 없다'])
+  assert.equal(phone.get('plans/task/asked.md').actionReason, 'question')
+})
+
+test('Action required 이유: 권한 창 알림 요청(permission)은 Question 이 아니라 Prompt · 질문이 같이 열렸으면 Question · 막힘이면 Blocked', () => {
+  const cards = [
+    plan('plans/task/perm.md', { agents: ['p1'] }),
+    plan('plans/task/perm-asked.md', { agents: ['p2'] }),
+    plan('plans/task/perm-blocked.md', { status: 'blocked', blocked: '키가 없다' }),
+  ]
+  const requests = [
+    { plan: 'plans/task/perm.md', permission: true },
+    { plan: 'plans/task/perm-asked.md', permission: true },
+    { plan: 'plans/task/perm-asked.md' },
+    { plan: 'plans/task/perm-blocked.md', permission: true },
+  ]
+  const byId = new Map(work.workList(cards, requests, NOW).doing.map((item) => [item.id, item]))
+  assert.deepEqual(['perm', 'perm-asked', 'perm-blocked'].map((name) => [byId.get(`plans/task/${name}.md`).waitingFor, byId.get(`plans/task/${name}.md`).actionReason]), [
+    ['answer', 'prompt'],
+    ['answer', 'question'],
+    ['answer', 'blocked'],
+  ])
 })

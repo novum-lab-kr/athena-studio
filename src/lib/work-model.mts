@@ -24,6 +24,7 @@ export type BoardCard = {
   doneAt?: unknown
   // 진행 칸(현황판 board/plan-progress.mjs) — 옛 현황판에는 없다
   waitingFor?: unknown
+  actionReason?: unknown
   lastActivity?: unknown
   stage?: unknown
   stale?: unknown
@@ -31,11 +32,13 @@ export type BoardCard = {
 }
 type PlanCard = BoardCard & { planId?: string }
 // 사람에게 묻는 요청 — plan 이 있는 것만 본다
-type WaitingRequest = { plan?: unknown }
+type WaitingRequest = { plan?: unknown; permission?: unknown }
 
 export type WorkState = 'wait' | 'work' | 'blocked' | 'idle' | 'done'
 // 지금 누구를 기다리나(결정 D1 순서) — 사용자 답 · 자동 리뷰 · Actions(바로 머지) · 에이전트 · 아무도 안 움직임
 export type WaitingFor = 'answer' | 'review' | 'actions' | 'agent' | 'none'
+// Action required(answer) 줄에 왜 들었나 — 열린 요청 · 묶인 pane 의 권한 · 고르기 창 · 막힘(현황판 plan-progress.mjs actionReasonOf · 폰 [닫기] 는 blocked 만)
+export type ActionReason = 'question' | 'prompt' | 'blocked'
 // 단계 한 줄 재료 — Progress 칸 n/m · 리뷰 바퀴 k/상한 · 새로 시작(lead.fresh) 횟수
 export type WorkStage = {
   steps: { checked: number; total: number } | null
@@ -55,6 +58,9 @@ export type WorkItem = {
   doneAt: number
   // 진행 칸 — 현황판이 안 실었으면(옛 현황판) null · 0 · false
   waitingFor: WaitingFor | null
+  // Action required 이유 · 막힌 이유(Checkpoint Blocked 첫 줄 — actionReason 이 blocked 일 때만, 아니면 빈 글)
+  actionReason: ActionReason | null
+  blockedReason: string
   lastActivity: number
   stage: WorkStage | null
   stale: boolean
@@ -84,6 +90,14 @@ function waitingForOf(plan: PlanCard, waitingPlans: ReadonlySet<unknown>): Waiti
   if (plan.status === 'done' || plan.column === 'done') return 'none'
   if (waitingPlans.has(plan.planId) || plan.status === 'blocked') return 'answer'
   return typeof plan.waitingFor === 'string' && WAITING_FOR.includes(plan.waitingFor) ? (plan.waitingFor as WaitingFor) : null
+}
+const ACTION_REASONS: readonly string[] = ['question', 'prompt', 'blocked']
+// 열린 질문 요청은 앱이 받은 목록이 먼저 · 그다음 현황판이 본 값 · 옛 현황판(칸 없음)이면 막힘 → blocked, 그 밖의 answer → prompt(권한 창 알림 요청 · 요청 없이 창에서 멈춤)
+function actionReasonOf(plan: PlanCard, questionPlans: ReadonlySet<unknown>, waitingFor: WaitingFor | null): ActionReason | null {
+  if (waitingFor !== 'answer') return null
+  if (questionPlans.has(plan.planId)) return 'question'
+  if (typeof plan.actionReason === 'string' && ACTION_REASONS.includes(plan.actionReason)) return plan.actionReason as ActionReason
+  return plan.status === 'blocked' ? 'blocked' : 'prompt'
 }
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 // 분수 칸 { a, b } — 둘 다 숫자일 때만
@@ -116,6 +130,8 @@ const OPEN_STATUSES: readonly string[] = ['in_progress', 'ready_for_review', 'bl
 export function workList(cards: unknown, requests: unknown = [], now: number = Date.now()): { doing: WorkItem[]; done: WorkItem[]; stale: WorkItem[]; counts: { doing: number } } {
   const requestList: WaitingRequest[] = Array.isArray(requests) ? requests : []
   const waitingPlans = new Set(requestList.filter((request) => request.plan).map((request) => request.plan))
+  // 권한 창 알림(permission)은 질문이 아니다 — Action required 이유는 Prompt
+  const questionPlans = new Set(requestList.filter((request) => request.plan && request.permission !== true).map((request) => request.plan))
   const cardList: (BoardCard | null | undefined)[] = Array.isArray(cards) ? cards : []
   // 이슈 여럿이 한 계획서를 가리키면(linkedPlan 이 같다) 한 줄만 — 앞의 것(현황판 멈춘 일 묶음과 같은 규칙)
   const seen = new Set<unknown>()
@@ -125,24 +141,30 @@ export function workList(cards: unknown, requests: unknown = [], now: number = D
     seen.add(plan.planId)
     plans.push(plan)
   }
-  const items = plans.map((plan): WorkItem & { open: boolean } => ({
-    id: plan.planId,
-    title: String(plan.title || plan.planId),
-    line: lineOf(plan),
-    state: stateOf(plan, waitingPlans),
-    grade: plan.grade === 'formal' ? 'formal' : 'light',
-    maintenance: plan.scope === 'hermes',
-    html: plan.html || null,
-    agents: Array.isArray(plan.agents) ? plan.agents : [],
-    mtime: Number(plan.mtime) || 0,
-    // 완료로 바뀐 시각(현황판 사건 기록) — 없으면(기록 전에 끝난 것) 파일을 마지막으로 고친 시각
-    doneAt: Number(plan.doneAt) || Number(plan.mtime) || 0,
-    waitingFor: waitingForOf(plan, waitingPlans),
-    lastActivity: Number(plan.lastActivity) || 0,
-    stage: stageOf(plan.stage),
-    stale: plan.stale === true,
-    open: OPEN_STATUSES.includes(String(plan.status)),
-  }))
+  const items = plans.map((plan): WorkItem & { open: boolean } => {
+    const waitingFor = waitingForOf(plan, waitingPlans)
+    const actionReason = actionReasonOf(plan, questionPlans, waitingFor)
+    return {
+      id: plan.planId,
+      title: String(plan.title || plan.planId),
+      line: lineOf(plan),
+      state: stateOf(plan, waitingPlans),
+      grade: plan.grade === 'formal' ? 'formal' : 'light',
+      maintenance: plan.scope === 'hermes',
+      html: plan.html || null,
+      agents: Array.isArray(plan.agents) ? plan.agents : [],
+      mtime: Number(plan.mtime) || 0,
+      // 완료로 바뀐 시각(현황판 사건 기록) — 없으면(기록 전에 끝난 것) 파일을 마지막으로 고친 시각
+      doneAt: Number(plan.doneAt) || Number(plan.mtime) || 0,
+      waitingFor,
+      actionReason,
+      blockedReason: actionReason === 'blocked' ? String(plan.blocked || '') : '',
+      lastActivity: Number(plan.lastActivity) || 0,
+      stage: stageOf(plan.stage),
+      stale: plan.stale === true,
+      open: OPEN_STATUSES.includes(String(plan.status)),
+    }
+  })
   // 진행 중 = 지금 도는 일 + 내 답을 기다리는 일 + 진행 중 · 리뷰 대기 · 막힘 계획서(pane 이 닫혀 있어도)
   const live = items.filter((item) => item.state !== 'done' && (item.state === 'wait' || item.state === 'work' || item.agents.length > 0 || item.open))
   const isStale = (item: WorkItem): boolean => item.stale && item.waitingFor !== 'answer'
@@ -185,6 +207,9 @@ const mobileItem = (item: WorkItem): MobileWorkItem => ({
   mtime: item.mtime,
   doneAt: item.doneAt,
   waitingFor: item.waitingFor,
+  // 앱 1.3.0 부터 읽는 칸 — 옛 폰은 모르는 칸이라 버린다 · 막힌 이유는 둘째 줄처럼 다듬는다
+  actionReason: item.actionReason,
+  blockedReason: phoneLine(item.blockedReason),
   lastActivity: item.lastActivity,
   stage: item.stage,
   stale: item.stale,
