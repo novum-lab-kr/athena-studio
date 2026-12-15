@@ -123,10 +123,10 @@
     <section id="server-view" class="server-view" role="dialog" aria-label="서버" data-i18n-aria-label="server.title" tabindex="-1" hidden></section>
   </main>
   <!-- [작업] 팝업 — 탭 줄 [작업] 아래에 붙는다(모달 아님 · 바깥을 누르거나 Esc 면 닫힌다). 내용은 renderer renderWorkPop -->
-  <div id="work-pop" class="work-pop" hidden role="dialog" aria-labelledby="work-pop-title">
-    <div class="work-pop-head"><span id="work-pop-title"></span></div>
+  <div id="work-pop" class="work-pop side" hidden role="dialog" aria-label="작업" data-i18n-aria-label="work.title">
+    <div class="work-pop-head"><span class="work-pop-name" data-i18n="work.title">작업</span><span id="work-pop-title" class="work-pop-pack"></span><button id="work-pop-close" class="work-pop-x" type="button" title="닫기" data-i18n-title="common.close" aria-label="닫기" data-i18n-aria-label="common.close"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
     <div id="work-pop-body" class="work-pop-body"></div>
-    <div class="work-pop-foot"><span data-i18n="work.foot">누르면 자세히 · 지난 일은 아카이브에서</span><button id="work-pop-pages" class="link" type="button" data-i18n="work.footPages">학습 · 아카이브 →</button></div>
+    <div class="work-pop-foot"><button id="work-pop-pages" class="link" type="button" data-i18n="work.footPages">학습 · 아카이브 →</button></div>
   </div>
   <!-- pane [상세] — 계획서에 묶인 pane 머리 줄 아이콘을 누르면 작업 창 위에 오른쪽에서 나온다(레이아웃에 끼지 않아 pane · 터미널 크기는 그대로). 내용은 renderer renderPaneDetail -->
   <aside id="pane-detail" class="pane-detail" hidden role="dialog" aria-labelledby="pane-detail-title">

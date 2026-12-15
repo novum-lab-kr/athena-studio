@@ -19,7 +19,7 @@ import * as workModel from '../lib/work-model.mts'
 import { planSteps } from '../lib/plan-doc.mts'
 import { mobileUsage, noMobileUsage } from '../lib/tray-model.mts'
 import type { MobileUsage } from '../lib/tray-model.mts'
-import { isBoardUp, queueBoard, boardOwner, boardJson, fetchBoardJson } from './board.mts'
+import { isBoardUp, queueBoard, boardOwner, boardJson, boardPoster, fetchBoardJson } from './board.mts'
 import type { BoardStart } from './board.mts'
 import type { PackResult, Say } from '../lib/pack.mts'
 import type { RunCoreOptions } from './core-runner.mts'
@@ -29,6 +29,8 @@ const screenModel: typeof import('../lib/screen-model.js') = createRequire(impor
 
 // error — 마지막 읽기가 실패한 까닭(코어 오류 코드) · 성공하면 null. "요청 없음" 과 "읽지 못함" 을 화면이 가르게
 export type RequestsState = { supported: boolean; requests: StudioRequest[]; error: string | null }
+// 멈춘 일 고르기 답 — 계획서마다 성공 · 실패(현황판 글)
+export type StaleReply = { ok: boolean; error?: string; results?: { id: string; ok: boolean; error?: string }[] }
 type RunCore = (args: string[], options: RunCoreOptions) => Promise<PackResult>
 // 현황판을 찾거나 띄운 결과(ensureBoard) — 성공 · 실패 모두 url, 실패면 error(띄우다 실패했으면 log 도)
 type BoardResult = { ok: boolean; url: string; started?: boolean; error?: string; log?: string }
@@ -64,6 +66,7 @@ export type WorkCtx = {
   openDiagrams?: unknown
   diagramsReady?: unknown
   workDetail?: unknown
+  staleApply?: (choices: unknown, by?: 'app' | 'mobile') => Promise<StaleReply>
   prepareBoardPort?: () => void
   studioEnv?: () => Record<string, string>
 }
@@ -421,6 +424,22 @@ export function installWork(ctx: WorkCtx, deps: WorkDeps): void {
     if (!card || typeof card.text !== 'string') return { ok: false, error: 'not-found' }
     const templateLines = Array.isArray(card.templateLines) ? card.templateLines.filter((line): line is string => typeof line === 'string') : []
     return { ok: true, id, text: card.text, templateLines, steps: planSteps(card.text, templateLines), ...workModel.planDetail(card.text, templateLines) }
+  }
+
+  // 멈춘 일 고르기 — 현황판 POST /api/stale(닫기 · 이어 하기 · 그대로). 현황판이 지금 멈춘 일로 보이는 계획서만 받는다 · 끝나면 [작업] 을 다시 읽는다
+  ctx.staleApply = async (choices: unknown, by: 'app' | 'mobile' = 'app'): Promise<StaleReply> => {
+    const picked = workModel.staleChoices(choices)
+    if (!picked) return { ok: false, error: 'bad-request' }
+    if (!core.checkAthenaDir(ctx.athenaDir).ok) return { ok: false, error: 'no-athena' }
+    const token = await runPack(['board-token'], { dir: ctx.athenaDir as string })
+    if (!token.ok || typeof token.token !== 'string') return { ok: false, error: 'board-unavailable' }
+    const reply = await boardPoster({ port: boardPortNow(), token: token.token }, '/api/stale', 60_000)({ choices: picked, by })
+    const body = reply.body && typeof reply.body === 'object' ? (reply.body as { results?: unknown; error?: unknown }) : {}
+    if (reply.status !== 200 || !Array.isArray(body.results)) return { ok: false, error: typeof body.error === 'string' ? body.error : 'board-unavailable' }
+    const results = body.results
+      .filter((entry): entry is { id: unknown; ok: unknown; error?: unknown } => Boolean(entry) && typeof entry === 'object')
+      .map((entry) => ({ id: String(entry.id ?? ''), ok: entry.ok === true, ...(typeof entry.error === 'string' ? { error: entry.error } : {}) }))
+    return { ok: results.every((entry) => entry.ok), results }
   }
 
   // 현황판은 띄우지 않고 포트만 미리 정해 적는다(창을 열 때 · 아테나 폴더를 정할 때) — 현황판 탭을 열기 전에도 아테나가 콘솔을 맞는 포트로 띄우게.

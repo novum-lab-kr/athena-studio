@@ -1,18 +1,21 @@
-// [작업] 팝업 몸통(work-pop-body) — 나를 기다리는 것(사람에게 묻는 요청) · 진행 중 · 최근 끝난 것
+// [작업] 옆 칸 몸통(work-pop-body) — 조용한 목록(시안 A · 색은 줄 왼쪽 막대 + 둘째 줄 앞 짧은 글) · 내 답 기다림(사람에게 묻는 요청 · 막힌 계획서) · 진행 중(마지막 움직임 순) · 최근 끝난 것 · 접힌 멈춘 일
 // PR-R6. 팝업 껍데기(열기 · 닫기 · 머리줄 팩 이름 · Esc · 바깥 누르기 · 첫 버튼 포커스)와 데이터 읽기(workGet · onWorkRequests)는 바닐라 work.ts.
 // 바닐라가 목록을 읽거나 요청이 바뀌면 setWork 로 넣고, 여기서는 그리기만 한다. 줄을 누르면 바닐라의 요청 답하기 · 작업 상세를 부른다
 import { createStore, mountIsland, useSay, useStore } from './bridge.ts'
 import type { ReactNode } from 'react'
 import type { Say } from './bridge.ts'
+import { StaleSection, agoText, progressMeta, waitOf } from './progress.tsx'
+import type { WaitingFor } from './progress.tsx'
 
 // main 의 requestsState · workState(src/main/work.mts) — 모양은 studio-api.d.ts(WorkRequestView · WorkItemView). 줄을 누르면 바닐라(work.ts · detail.ts)가 같은 값을 받아 더 많은 칸을 읽는다
 type WorkRequest = WorkRequestView
 type WorkState = 'wait' | 'work' | 'blocked' | 'idle' | 'done'
 type WorkItem = WorkItemView
-type WorkData = { boardUp: boolean; requestsError?: string | null; doing: WorkItem[]; done: WorkItem[] }
+type Tone = WaitingFor | 'done'
+type WorkData = { boardUp: boolean; requestsError?: string | null; doing: WorkItem[]; done: WorkItem[]; stale: WorkItem[] }
 
 // 줄을 누르면 — 바닐라가 넘긴다(요청 답하기 대화상자 detail.ts · 작업 상세 대화상자 work.ts)
-export type WorkActions = { openRequest: (request: WorkRequest) => void; openWorkDetail: (item: WorkItem) => void }
+export type WorkActions = { openRequest: (request: WorkRequest) => void; openWorkDetail: (item: WorkItem) => void; applyStale: (choices: StaleChoiceView[]) => Promise<string[]> }
 
 // data: 마지막으로 읽은 목록(workGet — 아직 없으면 null · 읽는 중) · requests: 요청 목록(목록을 읽었으면 그 요청, 아니면 onWorkRequests 의 것)
 const workStore = createStore<{ data: WorkData | null; requests: WorkRequest[]; requestsError: string | null }>({ data: null, requests: [], requestsError: null })
@@ -39,26 +42,32 @@ export function close(): void {
 function WorkBody({ actions }: { actions: WorkActions }) {
   const say = useSay()
   const { data, requests, requestsError } = useStore(workStore)
-  const waiting = requests.filter((request) => request.state === 'open').length
+  // 막힌 계획서도 사람 몫 — 요청 줄과 같은 묶음 맨 위에. 열린 요청이 있는 계획서는 요청 줄이 대신한다(같은 일을 두 줄로 보이지 않게)
+  const blocked = data ? data.doing.filter((item) => waitOf(item) === 'answer' && item.state !== 'wait') : []
+  const waiting = requests.filter((request) => request.state === 'open').length + blocked.length
   return (
-    <>
+    <div className="wl">
       {requestsError && <p className="work-empty">{say('work.requestsError', { error: requestsError })}</p>}
-      {requests.length > 0 && (
-        <Section title={say('work.section.waiting')} count={waiting}>
-          {requests.map((request) => (
-            <WorkRow
-              key={request.id}
-              className="ask"
-              kindLabel={say(request.permission ? 'work.permission.notice' : `work.kind.${request.kind}`)}
-              title={request.permission && !request.codexApproval ? say(`work.permission.title.${request.permissionKind || 'permission'}`, { pane: String(request.pane || '') }) : request.title}
-              meta={requestMeta(say, request)}
-              onClick={() => actions.openRequest(request)}
-            />
-          ))}
+      {requests.length + blocked.length > 0 && (
+        <Section title={say('progress.wait.answer')} count={waiting}>
+          {[
+            ...requests.map((request) => (
+              <ListRow
+                key={request.id}
+                tone="answer"
+                title={request.permission && !request.codexApproval ? say(`work.permission.title.${request.permissionKind || 'permission'}`, { pane: String(request.pane || '') }) : request.title}
+                lead={say(request.permission ? 'work.permission.notice' : `work.kind.${request.kind}`)}
+                meta={requestMeta(say, request)}
+                onClick={() => actions.openRequest(request)}
+              />
+            )),
+            // 묶음 제목이 「내 답 기다림」이라 줄 앞 짧은 글은 뺀다(줄마다 같은 낱말이 반복되지 않게)
+            ...blocked.map((item, index) => <ListRow key={item.id ?? index} tone="answer" title={item.title} meta={progressMeta(say, item)} onClick={() => actions.openWorkDetail(item)} />),
+          ]}
         </Section>
       )}
       {data ? <WorkLists data={data} say={say} actions={actions} /> : <p className="work-empty">{say('work.loading')}</p>}
-    </>
+    </div>
   )
 }
 
@@ -66,34 +75,55 @@ function requestMeta(say: Say, request: WorkRequest): string {
   return [request.codexApproval ? String(request.pane || '') : '', request.state === 'answered' ? say('work.notDelivered') : '', request.waited ? say('work.waited', { time: request.waited }) : ''].filter(Boolean).join(' · ')
 }
 
-// 현황판이 꺼져 있으면 알림 한 줄 · 진행 중(비었으면 현황판이 떠 있을 때만 "없어요") · 최근 끝난 것(있을 때만)
+// 현황판이 꺼져 있으면 알림 한 줄 · 진행 중(내 답 기다림은 위 묶음으로 · 비었으면 현황판이 떠 있을 때만 "없어요") · 최근 끝난 것(있을 때만) · 멈춘 일(있을 때만 · 접힘)
 function WorkLists({ data, say, actions }: { data: WorkData; say: Say; actions: WorkActions }) {
+  const doing = data.doing.filter((item) => waitOf(item) !== 'answer')
   return (
     <>
       {!data.boardUp && <p className="work-empty">{say('work.boardDown')}</p>}
-      <Section title={say('work.section.doing')} count={0} empty={data.boardUp ? say('work.empty') : ''}>
-        {data.doing.map((item, index) => (
-          <WorkRow key={item.id ?? index} title={item.title} meta={item.line} state={item.state} onClick={() => actions.openWorkDetail(item)} />
+      <Section title={say('work.section.doing')} count={doing.length} empty={data.boardUp ? say('work.empty') : ''}>
+        {doing.map((item, index) => (
+          <ListRow key={item.id ?? index} tone={waitOf(item)} title={item.title} lead={say(`progress.short.${waitOf(item)}`)} meta={progressMeta(say, item)} onClick={() => actions.openWorkDetail(item)} />
         ))}
       </Section>
       {data.done.length > 0 && (
-        <Section title={say('work.section.done')} count={0}>
+        <Section title={say('work.section.done')} count={data.done.length}>
           {data.done.map((item, index) => (
-            <WorkRow key={item.id ?? index} title={item.title} meta={item.line} state="done" onClick={() => actions.openWorkDetail(item)} />
+            <ListRow key={item.id ?? index} tone="done" title={item.title} meta={agoText(say, item.doneAt || item.mtime) || item.line} onClick={() => actions.openWorkDetail(item)} />
           ))}
         </Section>
       )}
+      <StaleSection items={data.stale} open={actions.openWorkDetail} onApply={actions.applyStale} />
     </>
   )
 }
 
-// 묶음 — 제목 옆 숫자는 0 이면 숨긴다 · 줄이 없으면 빈 글(빈 글도 없으면 제목만)
+// 한 줄 — 왼쪽 3px 막대(색 = 기다리는 것) · 제목 · 둘째 줄 [짧은 글(막대와 같은 색)] · 메타.
+// 색만으로 뜻을 나르지 않게 짧은 글을 같이 둔다(사용자 결정 2026-12-15 · 시안 A 보완 1)
+function ListRow({ tone, title, lead = '', meta, onClick }: { tone: Tone; title: string; lead?: string; meta: string; onClick: () => void }) {
+  return (
+    <button className="wl-row" type="button" data-tone={tone} onClick={onClick}>
+      <span className="wl-main">
+        <span className="wl-title">{title}</span>
+        {(lead !== '' || meta !== '') && (
+          <span className="wl-meta">
+            {lead !== '' && <b className="wl-lead">{lead}</b>}
+            {lead !== '' && meta !== '' && ' · '}
+            {meta}
+          </span>
+        )}
+      </span>
+    </button>
+  )
+}
+
+// 묶음 — 제목(붙어 다님) 옆 숫자는 0 이면 숨긴다 · 줄이 없으면 빈 글(빈 글도 없으면 제목만)
 function Section({ title, count, empty = '', children }: { title: string; count: number; empty?: string; children: ReactNode[] }) {
   return (
-    <section className="work-sec">
-      <h3>
+    <section className="wl-sec">
+      <h3 className="wl-sec-h">
         {title}
-        {count > 0 && <span className="work-sec-count">{String(count)}</span>}
+        {count > 0 && <span className="wl-count">{String(count)}</span>}
       </h3>
       {children.length > 0 && children}
       {children.length === 0 && empty !== '' && <p className="work-empty">{empty}</p>}

@@ -125,6 +125,7 @@ async function setup(overrides = {}) {
   const approved = []
   const repoSets = []
   const opened = []
+  const staled = []
   const daemonPaths = () => ({ socket, log: path.join(dir, 'daemon.log'), endpoint: path.join(dir, 'endpoint.json') })
   const bridge = createMobileBridge({
     daemonPaths,
@@ -157,6 +158,10 @@ async function setup(overrides = {}) {
       opened.push(id)
       return { ok: true, id, switched: true }
     },
+    staleApply: async (choices) => {
+      staled.push(choices)
+      return { ok: true, results: choices.map(({ id }) => ({ id, ok: true })) }
+    },
     logEvent: (type, fields) => logged.push({ type, fields }),
     flushMs: 40,
     ...overrides,
@@ -175,7 +180,7 @@ async function setup(overrides = {}) {
     await daemon.close()
     fs.rmSync(dir, { recursive: true, force: true })
   }
-  return { daemon, daemonPaths, phone, bridge, ask, events, logged, answered, posted, approved, repoSets, opened, flags, cleanup }
+  return { daemon, daemonPaths, phone, bridge, ask, events, logged, answered, posted, approved, repoSets, opened, staled, flags, cleanup }
 }
 
 test('push.key — 폰 푸시 공개 열쇠를 그 기기 기록에 넘긴다 · 못 받으면(모양 틀림 · 받을 곳 없음) usage', async () => {
@@ -211,7 +216,7 @@ test('snapshot — 확인 요청 · 살아 있는 pane 전부(쉬는 것도 · �
     assert.equal(reply.result.todayTop, null)
     assert.deepEqual(reply.result.mac, { name: null })
     assert.deepEqual(reply.result.devices, [])
-    assert.deepEqual(reply.result.work, { boardUp: false, boardError: null, doing: [], done: [] }, '작업 목록을 안 넘기면 빈 값')
+    assert.deepEqual(reply.result.work, { boardUp: false, boardError: null, doing: [], done: [], stale: [] }, '작업 목록을 안 넘기면 빈 값')
     assert.deepEqual(reply.result.usage, { boardUp: false, tools: [] }, '사용량을 안 넘기면(옛 부르는 쪽) 현황판 꺼짐과 같은 빈 값')
     assert.deepEqual(reply.result.otherPacks, [{ id: 'globex', name: 'globex', displayName: '글로벡스', icon: null, working: 0, question: 0 }])
     assert.deepEqual(reply.result.spaces, [], '이름 · 이미지 원천(look)을 안 넘기면 빈 목록')
@@ -277,7 +282,7 @@ test('snapshot.work — 맥 [작업] 과 같은 작업 목록(doing · done)을 
     work = null
     const third = await env.ask('snapshot')
     assert.equal(third.ok, true)
-    assert.deepEqual(third.result.work, { boardUp: false, boardError: null, doing: [], done: [] })
+    assert.deepEqual(third.result.work, { boardUp: false, boardError: null, doing: [], done: [], stale: [] })
     assert.deepEqual(third.result.requests, [{ id: 'r-20261111-090000-abcd', title: '질문' }])
   } finally {
     await env.cleanup()
@@ -661,7 +666,7 @@ test('pane.input 직후 — 길의 묶음이 짧은 값보다 짧으면(직접 �
   }
 })
 
-test('폰 입력 허용이 꺼지면 pane.input · request.answer(권한 요청 포함) · decision.answer · repo.set · pack.open 을 input-off 로 거절하고 아무것도 하지 않는다', async () => {
+test('폰 입력 허용이 꺼지면 pane.input · request.answer(권한 요청 포함) · decision.answer · plan.stale · repo.set · pack.open 을 input-off 로 거절하고 아무것도 하지 않는다', async () => {
   const env = await setup({ requests: () => [CODEX_REQUEST] })
   env.flags.input = false
   try {
@@ -670,6 +675,7 @@ test('폰 입력 허용이 꺼지면 pane.input · request.answer(권한 요청 
       ['request.answer', { id: 'r-20261111-090000-abcd', choice: '예' }],
       ['request.answer', { id: CODEX_REQUEST.id, choice: 'accept', generation: 'g1' }],
       ['decision.answer', { plan: 'plans/feature/a.md', decisions: ['D1'], text: '진행' }],
+      ['plan.stale', { choices: [{ id: 'plans/feature/a.md', choice: 'close' }] }],
       ['repo.set', { repo: 'web', review: false }],
       ['pack.open', { id: 'globex' }],
     ]) {
@@ -683,6 +689,7 @@ test('폰 입력 허용이 꺼지면 pane.input · request.answer(권한 요청 
     assert.equal(env.approved.length, 0)
     assert.equal(env.repoSets.length, 0)
     assert.equal(env.opened.length, 0)
+    assert.equal(env.staled.length, 0)
     // 보기는 그대로 된다(결정 목록 · 팩 목록도)
     assert.equal((await env.ask('decision.list')).ok, true)
     assert.equal((await env.ask('pack.list')).ok, true)
@@ -821,6 +828,37 @@ test('브리지가 정하지 않은 오류는 internal · 고정 문구로(원�
   } finally {
     console.error = originalError
     await env.cleanup()
+  }
+})
+
+test('plan.stale — 고른 것을 맥 staleApply 로 넘기고 계획서마다 답을 돌려준다 · 모양이 하나라도 틀리면 아무것도 보내지 않는다', async () => {
+  const env = await setup()
+  try {
+    const choices = [{ id: 'plans/feature/a.md', choice: 'close' }, { id: 'plans/task/b.md', choice: 'resume' }, { id: 'plans/task/c.md', choice: 'keep' }]
+    const reply = await env.ask('plan.stale', { choices })
+    assert.equal(reply.ok, true)
+    assert.deepEqual(reply.result, { ok: true, results: choices.map(({ id }) => ({ id, ok: true })) })
+    assert.deepEqual(env.staled, [choices])
+    for (const bad of [[], [{ id: 'plans/../x.md', choice: 'close' }], [{ id: 'issues/a.md', choice: 'close' }], [{ id: 'plans/a.md', choice: 'delete' }], [{ id: 'plans/a.md', choice: 'keep' }, null], 'plans/a.md']) {
+      assert.equal((await env.ask('plan.stale', { choices: bad })).error.code, 'usage', JSON.stringify(bad))
+    }
+    assert.equal(env.staled.length, 1, '틀린 모양은 보내지 않았다')
+  } finally {
+    await env.cleanup()
+  }
+  // 현황판이 일부를 거절하면 그 줄만 ok false · 못 닿으면 failed
+  const partial = await setup({ staleApply: async (choices) => ({ ok: false, results: choices.map(({ id }, index) => (index ? { id, ok: false, error: '지금 멈춘 일이 아니에요' } : { id, ok: true })) }) })
+  try {
+    const reply = await partial.ask('plan.stale', { choices: [{ id: 'plans/a.md', choice: 'keep' }, { id: 'plans/b.md', choice: 'close' }] })
+    assert.deepEqual(reply.result, { ok: false, results: [{ id: 'plans/a.md', ok: true }, { id: 'plans/b.md', ok: false, error: '지금 멈춘 일이 아니에요' }] })
+  } finally {
+    await partial.cleanup()
+  }
+  const down = await setup({ staleApply: async () => ({ ok: false, error: 'board-unavailable' }) })
+  try {
+    assert.equal((await down.ask('plan.stale', { choices: [{ id: 'plans/a.md', choice: 'keep' }] })).error.code, 'failed')
+  } finally {
+    await down.cleanup()
   }
 })
 

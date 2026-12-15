@@ -149,6 +149,7 @@ type MainCalls = {
   openDiagrams(): Promise<unknown>
   diagramsReady(): Promise<boolean>
   workDetail(id: string): Promise<unknown>
+  staleApply(choices: unknown, by?: 'app' | 'mobile'): Promise<unknown>
   paneBound(): unknown
   paneTokens(): unknown
   paneDetail(paneId: string): Promise<unknown>
@@ -1096,6 +1097,7 @@ handle('board:section', (ctx, section: unknown) => ctx.openBoardSection(String(s
 handle('board:diagrams', (ctx) => ctx.openDiagrams())
 handle('board:diagrams-ready', (ctx) => ctx.diagramsReady())
 handle('work:detail', (ctx, id: unknown) => ctx.workDetail(String(id || '')))
+handle('work:stale', (ctx, choices: unknown) => ctx.staleApply(choices, 'app'))
 // pane [상세] — 계획서에 묶인 pane(머리 줄 아이콘) · 그 pane 의 상세
 handle('pane:bound', (ctx) => ctx.paneBound())
 handle('pane:tokens', (ctx) => ctx.paneTokens())

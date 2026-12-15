@@ -11,7 +11,6 @@
 // 데몬 연결은 둘: 묻기용(pane list · input — attach 하지 않음)과 흘리기용(pane 을 열었을 때만 attach).
 // attach 한 연결은 데몬이 "붙은 앱"으로 친다(fitTab 건너뜀 · open-url 받을 창 고르기 — src/daemon/daemon.mts) — 그래서 열린 pane 이 없으면 끊는다.
 // 흘리기용은 본체로 묶지 않는다(body 없음) — 묶으면 open-url 을 그 본체 앱 창 대신 브리지가 받을 수 있다.
-import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -23,8 +22,9 @@ import * as core from '../lib/core.mts'
 import { displayLabel } from '../lib/athena-workspace.mts'
 import { ATHENA_LOGO, createIconTokens } from './mobile-look.mts'
 import type { IconTokens } from './mobile-look.mts'
-import { noMobileWork } from '../lib/work-model.mts'
-import type { MobileWork, PlanDetail } from '../lib/work-model.mts'
+import { boardPoster } from './board.mts'
+import { noMobileWork, staleChoices } from '../lib/work-model.mts'
+import type { MobileWork, PlanDetail, StaleChoice } from '../lib/work-model.mts'
 import { noMobileUsage } from '../lib/tray-model.mts'
 import type { MobileUsage } from '../lib/tray-model.mts'
 import { isWheelInput, splitWheel, spreadOffsets } from '../lib/wheel-spread.mts'
@@ -84,7 +84,7 @@ export type PackResultLike = { ok?: unknown; error?: unknown; switched?: unknown
 export type BridgeDeps = {
   daemonPaths: () => DaemonPaths
   transport: Transport
-  inputAllowed: () => boolean // "폰 입력 허용" — 꺼지면 pane.input · pane.image · pane.create · request.answer · decision.answer · repo.set · pack.open 을 거절
+  inputAllowed: () => boolean // "폰 입력 허용" — 꺼지면 pane.input · pane.image · pane.create · request.answer · decision.answer · plan.stale · repo.set · pack.open 을 거절
   requests: () => unknown[] | Promise<unknown[]> // 확인 요청 목록(open · answered — 맥 [작업] 과 같은 목록)
   servers: () => unknown | Promise<unknown> // 서버 상태
   events: () => EventRow[] | Promise<EventRow[]> // 7일 머지 원천
@@ -111,6 +111,8 @@ export type BridgeDeps = {
   pushKey?: (publicKey: unknown) => boolean // 폰 푸시 공개 열쇠(push.key) — 그 기기 기록에 저장(mobile-relay setPushKey) · 못 받으면 false
   serverDetail?: (name: string) => Promise<unknown | null> // 서버 하나의 상세 · 이력(server.detail) — 없는 서버면 null
   planDetail?: (id: string) => Promise<PlanView | null> // 계획서 하나(plan.detail) — md 전문 + 맥 [작업] 계획서 화면과 같은 요약 칸 · 못 읽으면 null
+  // 멈춘 일 고르기(plan.stale) — 맥 [작업] 과 같은 길(앞 창 work.mts staleApply → 현황판 /api/stale · by mobile). 현황판이 지금 멈춘 일인 계획서만 받는다
+  staleApply?: (choices: StaleChoice[]) => Promise<{ ok: boolean; error?: string; results?: { id: string; ok: boolean; error?: string }[] }>
   control?: PaneControl // 제어 주인(D9) — 기기끼리 나눠 쓴다. 없으면 이 브리지 혼자 쓰는 것
   imageDir?: () => string // 폰 이미지 저장 폴더 — 없으면 defaultImageDir()(맥 사용자 임시 폴더 아래)
   now?: () => number
@@ -820,30 +822,9 @@ export function decisionPrompt(data: PlanData, picks: Record<string, unknown>): 
   return lines.join('\n')
 }
 
-// 현황판 /api/action — 결정 콘솔과 같은 출처(Origin) · 토큰(runPack board-token)으로 맥 안에서 부른다
+// 현황판 /api/action — 결정 콘솔과 같은 출처(Origin) · 토큰(runPack board-token)으로 맥 안에서 부른다(몸통은 board.mts boardPoster)
 export function boardActionPoster({ port, token }: { port: number; token: string }) {
-  return (body: DecisionPost): Promise<BoardReply> =>
-    new Promise((resolve) => {
-      const payload = JSON.stringify(body)
-      const request = http.request(
-        { host: '127.0.0.1', port, path: '/api/action', method: 'POST', timeout: 5000, headers: { 'content-type': 'application/json', origin: `http://localhost:${port}`, 'x-board-token': token, 'content-length': Buffer.byteLength(payload) } },
-        (response) => {
-          let text = ''
-          response.setEncoding('utf8')
-          response.on('data', (chunk) => (text += chunk))
-          response.on('end', () => {
-            let parsed: unknown = null
-            try {
-              parsed = JSON.parse(text)
-            } catch {}
-            resolve({ status: response.statusCode || 0, body: parsed })
-          })
-        },
-      )
-      request.on('timeout', () => request.destroy())
-      request.on('error', () => resolve({ status: 0, body: null }))
-      request.end(payload)
-    })
+  return (body: DecisionPost): Promise<BoardReply> => boardPoster({ port, token }, '/api/action')(body)
 }
 
 // ── 제어 주인(D9) ──
@@ -1542,6 +1523,18 @@ export function createMobileBridge(deps: BridgeDeps) {
     return { id, text: found.text, why: found.why, decided: found.decided, progress: found.progress, validation: found.validation, results: found.results, next: found.next, blocked: found.blocked, templateLines }
   }
 
+  // 멈춘 일 고르기 — {choices:[{id, choice:"close"|"resume"|"keep"}]} → {ok, results:[{id, ok, error?}]}. 계획서를 닫는 원격 쓰기라 "폰 입력 허용" 이 켜져 있어야 한다.
+  // 모양이 하나라도 틀리면 아무것도 보내지 않는다(work-model staleChoices) · 바뀐 [작업] 은 맥 workWatch 가 알린다
+  async function planStale(args: Record<string, unknown>) {
+    requireInput()
+    const choices = staleChoices(args.choices)
+    if (!choices) return fail('usage', 'choices 는 [{id: plans/…md, choice: close|resume|keep}] 여야 해요')
+    if (!deps.staleApply) return fail('failed', '현황판에 보내지 못했어요')
+    const reply = await deps.staleApply(choices)
+    if (!reply.results) return fail('failed', `현황판이 받지 않았어요(${reply.error || '?'})`)
+    return { ok: reply.ok, results: reply.results }
+  }
+
   // 머지 하나 — 머지 줄(snapshot.merges)을 눌렀을 때. 열쇠는 그 줄의 repo + pr(PR 머지) 또는 repo + sha(바로 머지 · 줄의 merged).
   // 파일 · 커밋 · url 을 못 읽으면 그 칸만 null(흐름은 사건 기록에서 그대로) — 흐름 사건이 없으면 빈 목록
   async function mergeDetail(args: Record<string, unknown>) {
@@ -1840,6 +1833,8 @@ export function createMobileBridge(deps: BridgeDeps) {
         return serverDetail(args)
       case 'plan.detail':
         return planDetail(args)
+      case 'plan.stale':
+        return planStale(args)
       case 'merge.detail':
         return mergeDetail(args)
       case 'look.icon':

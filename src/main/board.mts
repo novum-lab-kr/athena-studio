@@ -154,6 +154,34 @@ export function createBoard({ say, boardLogFile, daemonPaths, runPack }: { say: 
   return { startBoard, stopStaleBoard }
 }
 
+// 현황판 POST 하나 — 결정 콘솔 · 현황판 화면과 같은 출처(Origin) · 토큰(runPack board-token) · JSON 으로 맥 안에서 부른다.
+// 답 몸통은 JSON 이면 읽고(아니면 null) 상태 코드와 같이 돌려준다 · 못 닿으면 { status: 0, body: null }(폰 결정 답 · 멈춘 일 고르기가 같이 쓴다)
+// timeoutMs — 답을 기다리는 시간(기본 5초 · 멈춘 일 고르기는 서버가 다 적용한 뒤 답해 길게)
+export function boardPoster({ port, token }: { port: number; token: string }, pathName: string, timeoutMs = 5000) {
+  return (body: unknown): Promise<BoardReply> =>
+    new Promise((resolve) => {
+      const payload = JSON.stringify(body)
+      const request = http.request(
+        { host: '127.0.0.1', port, path: pathName, method: 'POST', timeout: timeoutMs, headers: { 'content-type': 'application/json', origin: `http://localhost:${port}`, 'x-board-token': token, 'content-length': Buffer.byteLength(payload) } },
+        (response) => {
+          let text = ''
+          response.setEncoding('utf8')
+          response.on('data', (chunk) => (text += chunk))
+          response.on('end', () => {
+            let parsed: unknown = null
+            try {
+              parsed = JSON.parse(text)
+            } catch {}
+            resolve({ status: response.statusCode || 0, body: parsed })
+          })
+        },
+      )
+      request.on('timeout', () => request.destroy())
+      request.on('error', () => resolve({ status: 0, body: null }))
+      request.end(payload)
+    })
+}
+
 // 현황판 GET 하나 → JSON(실패면 null) — main.js 메뉴 막대 묶음에서 옮겼다(PR3d · 팩 창도 쓴다)
 export function fetchBoardJson(port: number, pathName: string): Promise<unknown> {
   return new Promise((resolve) => {

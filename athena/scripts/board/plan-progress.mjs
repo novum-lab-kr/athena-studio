@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * 현황판 — 계획서 진행 칸(2026-12-14 계획서 "진행 상황 보이기" 1단계 · 결정 D1 · D2). 카드마다 아래 넷을 싣고 앱 work-model.mts 가 [작업] · 폰 목록에 옮긴다.
- *   waitingFor   지금 누구를 기다리나 — D1 순서로 처음 맞는 것: 'answer'(열린 요청 · 묶인 pane 이 입력 대기) → 'review'(자동 리뷰 대기열에 있음 ·
+ *   waitingFor   지금 누구를 기다리나 — D1 순서로 처음 맞는 것: 'answer'(열린 요청 · 묶인 pane 이 입력 대기 · 막힘 — 막힌 계획서는 사람이 풀어야 한다) → 'review'(자동 리뷰 대기열에 있음 ·
  *                리뷰 pane 이 일하는 중 · 바로 머지 앞 리뷰 문이 기다리는 중) → 'actions'(Actions 로 넘긴 일이 기다리거나 도는 중)
  *                → 'agent'(리뷰 pane 이 아닌 묶인 pane 이 작업 중) → 'none'(아무도 안 움직임). 끝난 계획서는 'none'
  *                "- Auto review:" 결과 줄은 리뷰가 끝난 뒤에 써서(첫 리뷰 중엔 없고 · 수정 필요 · 머지 확인 대기처럼 다른 쪽 차례도 남는다) 바퀴 수에만 쓴다
@@ -49,7 +49,8 @@ export const autoFlowOf = (planText) => {
  * @returns {WaitingFor} */
 export const waitingForOf = ({ status, requested, queued, reviewing, mergeReview, handoff, working }) => {
   if (status === 'done') return 'none'
-  if (requested) return 'answer'
+  // 막힘(Status blocked)도 사람 몫 — 화면에 「막힘」과 「아무도 안 움직임」 두 낱말이 같이 뜨지 않게 하나로(3단계 design ①)
+  if (requested || status === 'blocked') return 'answer'
   if (queued || reviewing || mergeReview) return 'review'
   if (handoff === 'waiting' || handoff === 'running') return 'actions'
   if (working) return 'agent'

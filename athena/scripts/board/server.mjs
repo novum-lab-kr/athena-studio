@@ -1494,6 +1494,64 @@ const sendToPane = async (paneId, text) => {
   if (result === 'queued') return { queued: true }
   return result
 }
+// ── 쓰기: 멈춘 일 고르기(2026-12-14 계획서 "진행 상황 보이기" 3단계 · 사용자 답 2026-12-15) ──
+// 맥 [작업] · 폰 · 현황판의 「멈춘 일」 묶음이 고른 것을 한 번에 — 지금 화면에 멈춘 일(stale · 내 답 기다림 아님 · 안 끝남)로 보이는 계획서만 받는다(폰에서 아무 계획서나 닫지 못하게)
+//   close  Status done(사람 이동과 같은 길 — 서버 · 데이터 계획서는 Live check 줄이 없으면 거절)
+//   resume 계획서 Lead pane(살아 있으면) · 아니면 떠 있는 아테나 pane 에 이어 가라는 한 줄
+//   keep   Checkpoint 에 "- Stale keep:" 줄(있으면 바꾼다) — 파일을 고친 시각이 마지막 움직임이라 3일을 다시 센다
+const STALE_CHOICES = ['close', 'resume', 'keep']
+const STALE_MAX = 100
+const staleNow = () => {
+  const found = new Map()
+  for (const card of snapshot?.cards ?? []) {
+    const plan = card.kind === 'issue' ? card.linkedPlan : card.kind === 'plan' ? card : null
+    if (plan?.id && plan.stale && plan.status !== 'done' && plan.waitingFor !== 'answer' && !card.archived) found.set(plan.id, plan)
+  }
+  return found
+}
+const keepStale = (id, by) => {
+  const path = safePath(id, 'plans')
+  if (!path || path.includes('/archive/')) return say('srv.err.planMove')
+  try {
+    return withPlanLock(path, () => {
+      const text = readFileSync(path, 'utf8')
+      const line = `- Stale keep: ${stamp()} · ${by}`
+      let next
+      if (/^- Stale keep:.*$/m.test(text)) next = text.replace(/^- Stale keep:.*$/m, () => line)
+      else if (/^- Updated:.*$/m.test(text)) next = text.replace(/^(- Updated:.*)$/m, (found) => `${found}\n${line}`)
+      else if (/^- Status:.*$/m.test(text)) next = text.replace(/^(- Status:.*)$/m, (found) => `${found}\n${line}`)
+      else return say('srv.err.planNoStatus')
+      writeAtomic(path, next)
+      return null
+    })
+  } catch (error) {
+    return say('srv.err.planWrite', { error: error.message })
+  }
+}
+const resumeStale = async (plan) => {
+  const panes = snapshot?.panes ?? []
+  const lead = String(plan.leadPane ?? '').split(/\s+/)[0]
+  const target = lead && panes.some((pane) => pane.id === lead && pane.role !== 'other') ? lead : 'hermes'
+  const outcome = await sendToPane(target, say('srv.stale.resume', { plan: plan.id }))
+  return typeof outcome === 'string' ? outcome : null
+}
+const applyStale = async (choices, by) => {
+  const stale = staleNow()
+  const results = []
+  for (const entry of choices) {
+    const id = String(entry?.id ?? '')
+    const choice = String(entry?.choice ?? '')
+    const plan = stale.get(id)
+    let error = null
+    if (!STALE_CHOICES.includes(choice)) error = say('srv.err.badRequest')
+    else if (!plan) error = say('srv.err.notStale')
+    else if (choice === 'close') error = setPlanStatus(id, 'done')
+    else if (choice === 'keep') error = keepStale(id, by)
+    else error = await resumeStale(plan)
+    results.push(error ? { id, ok: false, error } : { id, ok: true })
+  }
+  return results
+}
 // ── 에이전트 끝 · 멈춤 · 질문을 아테나가 받았는지 지키기(turn-watch.mjs · 계획서 결정 D1~D4) ──
 // 현황판이 떠 있을 때만 돈다 — 꺼져 있으면 훅이 바로 보내는 첫 알림만 간다
 const TURN_WATCH_MS = 15_000
@@ -1961,7 +2019,7 @@ const handleRequest = async (request, response) => {
     response.end(JSON.stringify({ ...snapshot, updatedAt, boot: BOOT, ...(BOOT_PACK ? { pack: BOOT_PACK } : {}) }))
     return
   }
-  if (request.method === 'POST' && ['/api/move', '/api/action', '/api/dispatch', '/api/review', '/api/worktree-remove', '/api/delete', '/api/archive', '/api/hermes-new', '/api/learn-apply', '/api/learn-discard', '/api/learn-edit', '/api/learn-candidate-edit', '/api/learn-remove', '/api/learn-tidy', '/api/shutdown', '/api/learn-batch'].includes(url.pathname)) {
+  if (request.method === 'POST' && ['/api/move', '/api/action', '/api/stale', '/api/dispatch', '/api/review', '/api/worktree-remove', '/api/delete', '/api/archive', '/api/hermes-new', '/api/learn-apply', '/api/learn-discard', '/api/learn-edit', '/api/learn-candidate-edit', '/api/learn-remove', '/api/learn-tidy', '/api/shutdown', '/api/learn-batch'].includes(url.pathname)) {
     const reply = (code, body) => {
       response.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' })
       response.end(JSON.stringify(body))
@@ -2014,6 +2072,15 @@ const handleRequest = async (request, response) => {
       if (result.error) return reply(400, result)
       await refresh()
       return reply(200, { ok: true, ...result })
+    }
+    if (url.pathname === '/api/stale') {
+      // 한 번에 STALE_MAX 개까지 — 넘으면 잘라 성공처럼 보이지 않게 통째로 거절(보내는 쪽이 나눠 보낸다)
+      if (!Array.isArray(body.choices) || !body.choices.length || body.choices.length > STALE_MAX) return reply(400, { error: say('srv.err.badRequest') })
+      const by = { mobile: '폰', app: '맥 앱' }[String(body.by ?? '')] ?? '현황판'
+      const results = await applyStale(body.choices, by)
+      // 갱신은 기다리되 오래 걸리면(수집이 느릴 때) 먼저 답한다 — 화면은 SSE 로 새 상태를 받는다
+      await Promise.race([refresh(), new Promise((resolve) => setTimeout(resolve, 5000))])
+      return reply(200, { ok: results.every((result) => result.ok), results })
     }
     if (url.pathname === '/api/delete' || url.pathname === '/api/archive') {
       const result = url.pathname === '/api/delete' ? await deleteCard(String(body.id ?? '')) : await archiveCard(String(body.id ?? ''))

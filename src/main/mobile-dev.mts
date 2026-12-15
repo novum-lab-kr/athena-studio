@@ -90,6 +90,7 @@ type FrontCtx = {
   workPeek(options?: { launch?: boolean }): Promise<MobileWork>
   usagePeek(): Promise<MobileUsage>
   workDetail(id: string): Promise<unknown>
+  staleApply(choices: unknown, by?: 'app' | 'mobile'): Promise<{ ok: boolean; error?: string; results?: { id: string; ok: boolean; error?: string }[] }>
   answerRequest(id: string, answer: RequestAnswer, by: 'mobile'): Promise<unknown>
   approveRequest(id: string, generation: string, choice: number): Promise<unknown>
   boardPortNow(): number
@@ -355,6 +356,11 @@ export function startMobileDev(deps: DevDeps) {
           const ctx = front()
           const found = ctx ? ((await ctx.workDetail(id).catch(() => null)) as ({ ok?: unknown } & Partial<PlanView>) | null) : null
           return found && found.ok === true && typeof found.text === 'string' ? (found as PlanView) : null
+        },
+        // 멈춘 일 고르기 — 맥 [작업] 과 같은 길(앞 창 work.mts staleApply · by mobile). 앞 창이 없으면 받지 않는다
+        staleApply: async (choices) => {
+          const ctx = front()
+          return ctx ? ctx.staleApply(choices, 'mobile') : { ok: false, error: 'no-window' }
         },
         bodyPacks: () => {
           const ctx = front()
