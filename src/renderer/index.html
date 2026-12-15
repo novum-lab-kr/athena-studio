@@ -37,7 +37,7 @@
     <button id="settings-tab" class="tabbar-tool" title="설정" data-i18n-title="settings.title" aria-label="설정" data-i18n-aria-label="settings.title" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-pop">
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="2"/><circle cx="8" cy="8" r="4.5"/><path d="M8 1.75v1.75M8 12.5v1.75M1.75 8h1.75M12.5 8h1.75M3.58 3.58l1.24 1.24M11.18 11.18l1.24 1.24M3.58 12.42l1.24-1.24M11.18 4.82l1.24-1.24"/></svg>
     </button>
-    <!-- ? 튜토리얼 다시 보기 — 말풍선 안내(ui/tutorial.tsx)를 처음부터. 팩에 들어간 뒤에만 켜진다 -->
+    <!-- ? 튜토리얼 다시 보기 — 말풍선 안내(ui/tutorial.tsx)를 처음부터. 시작 화면이면 처음 시작 안내 · 작업 화면이면 기능 안내 -->
     <button id="tutorial-open" class="tabbar-tool" title="튜토리얼 다시 보기" data-i18n-title="tutorial.open" aria-label="튜토리얼 다시 보기" data-i18n-aria-label="tutorial.open">
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M6.2 6.3a1.85 1.85 0 1 1 2.65 1.65c-.55.27-.85.65-.85 1.2v.45" stroke-linecap="round"/><path d="M8 11.35v.05" stroke-linecap="round" stroke-width="1.6"/></svg>
     </button>
@@ -107,6 +107,9 @@
         </button>
       </aside>
     </section>
+
+    <!-- 튜토리얼 둘러보기 예시 작업 화면 — 처음 시작 안내 동안만 ui/tutorial-demo.tsx 가 그린다(작업 창 위 · 탭 줄 아래) -->
+    <div id="tutorial-demo"></div>
 
     <!-- 옆 브라우저 — 열려 있는 동안(main.browser-docked) 화면 칸 오른쪽을 웹 너비만큼 비우고 그 자리에 붙는다. 작업 창이면 오른쪽 칸(Explorer · 접힌 줄)을 숨겨
          작업 공간 | 터미널 | 웹 이 된다(browser.ts · style.css). 작업 창 밖(처음 화면)에서도 보이게 #work 밖에 둔다. 너비 손잡이는 #side-resize.

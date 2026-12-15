@@ -1,4 +1,5 @@
 {
+  "Fix the tutorial covering first setup — an example-pack tour on the start screen instead": "修复教程遮住首次设置的问题 — 改为在开始界面用示例包看一遍",
   "Add progress at a glance in Work — what each plan waits for, last move, stage and stalled plans": "[工作] 新增进度一览 — 在等什么、最后动态、阶段和停滞的工作",
   "Add an in-app tutorial — speech bubbles point out the main screen parts on first entry": "新增应用内教程 — 首次进入时用气泡依次介绍界面各部分",
   "Add collapsible repo rows in Settings — folded by default with a short summary": "新增设置中仓库栏折叠 — 默认折叠 · 折叠行显示当前设置摘要",

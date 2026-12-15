@@ -9,7 +9,7 @@ import { PREVIEW_ID } from './preview-pane.ts'
 import { holdForRedraw, holdOutputArrived, initMonitor, layoutPanes, syncPaneShells, syncPaneTokens, sendPaneSize } from './pane-layout.ts'
 import { initEdgeResize } from './edge-resize.ts'
 import { packs, setPacks, showCoreUpdate, showOldPanes } from './pack-dialogs.ts'
-import { hasNoPacks, openNoPacks, packRailActions, refreshDiagramsReady, refreshPackList, renderPackRail, runPackCommand } from './pack-switch.ts'
+import { hasNoPacks, openNoPacks, packRailActions, refreshDiagramsReady, refreshPackList, renderPackRail, runPackCommand, tutorialTour } from './pack-switch.ts'
 import { initTips } from './tips.ts'
 import { athenaLeadPane, refreshPackRepos, refreshServers, renderSides, spaceColor, spaceInitials, spacesActions } from './space-actions.ts'
 import { applySideFolds, closePreview, explorerActions, setPanelHidden } from './side-panels.ts'
@@ -161,7 +161,7 @@ async function init(): Promise<void> {
       return views.get(paneId)?.el ?? null
     },
   })
-  $('tutorial-open').addEventListener('click', StudioUi.tutorial.start)
+  $('tutorial-open').addEventListener('click', () => StudioUi.tutorial.start(tutorialTour()))
   studio.onOldPanes(showOldPanes)
   // 코어 업데이트 중 표시 — 바뀔 때 알림을 받고, 처음 값은 한 번 묻는다
   studio.onCoreUpdateState((running) => ($('core-updating').hidden = !running))
