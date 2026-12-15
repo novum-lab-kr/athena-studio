@@ -143,6 +143,7 @@ contextBridge.exposeInMainWorld('studio', /** @type {Bridge} */ ({
   openDiagrams: () => ipcRenderer.invoke('board:diagrams'),
   diagramsReady: () => ipcRenderer.invoke('board:diagrams-ready'),
   workDetail: (id) => ipcRenderer.invoke('work:detail', id),
+  staleApply: (choices) => ipcRenderer.invoke('work:stale', choices),
   // pane [상세] — 계획서에 묶인 pane id → agent · lead / 그 pane 의 상세(열려 있는 동안 화면이 다시 부른다)
   paneBound: () => ipcRenderer.invoke('pane:bound'),
   paneDetail: (paneId) => ipcRenderer.invoke('pane:detail', paneId),

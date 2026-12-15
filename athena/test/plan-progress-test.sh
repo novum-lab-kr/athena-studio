@@ -44,6 +44,7 @@ check('Actions(넘김 도는 중)', waitingForOf({ ...base, handoff: 'running', 
 check('Actions(넘김 기다림)', waitingForOf({ ...base, handoff: 'waiting' }), 'actions')
 check('넘김 실패는 Actions 아님 → 에이전트', waitingForOf({ ...base, handoff: 'failed', working: true }), 'agent')
 check('그 밖 → none', waitingForOf(base), 'none')
+check('막힘 → answer(요청이 없어도)', waitingForOf({ ...base, status: 'blocked', working: true }), 'answer')
 check('끝난 계획서 → none', waitingForOf({ ...base, status: 'done', requested: true }), 'none')
 
 // ── 카드 칸 ──

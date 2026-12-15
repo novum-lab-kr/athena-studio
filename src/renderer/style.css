@@ -1190,9 +1190,11 @@ body.pack-welcome-on .pack-rail:not(:has(> .mobile-account)) { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .pack-overlay:not([hidden]) { animation: popup-fade 140ms ease-out; }
   .pack-overlay:not([hidden]) .pack-box, .toast:not([hidden]) { animation: popup-rise 160ms ease-out; }
+  .work-pop.side:not([hidden]) { animation: side-in 180ms ease-out; }
 }
 @keyframes popup-fade { from { opacity: 0; } }
 @keyframes popup-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes side-in { from { transform: translateX(100%); } }
 
 /* 팩이 없을 때 시작 화면 — 작업 창 가운데(VS Code 시작 화면처럼) · 밤하늘(어두운 무채색 + 부엉이 달무리 + 깜빡이는 별) · 2026-10-18 확정 */
 .work-area { position: relative; }
@@ -1407,6 +1409,17 @@ body.pack-welcome-on .side-rail { display: none; }
   -webkit-app-region: no-drag;
 }
 .work-pop[hidden] { display: none; }
+/* [작업] 은 오른쪽 옆 칸 — 탭 줄 아래부터 창 바닥까지 오른쪽 끝에 붙어 밀려 나온다(사용자 2026-12-15 "웹처럼 옆에서 나오게").
+   오른쪽인 까닭: [작업] 버튼이 탭 줄 오른쪽 끝 · 왼쪽은 팩 줄과 spaces 사이드바 · 옆 브라우저도 오른쪽 칸이라 열린 동안 떼는 자리와 같다.
+   모달 아님(바깥 누르기 · Esc · 다시 누르기로 닫힘)은 팝업 그대로. 설정 · 현황판 메뉴는 버튼 아래 팝업 그대로 */
+.work-pop.side {
+  bottom: 0;
+  width: min(440px, calc(100vw - 48px));
+  max-height: none;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  box-shadow: -18px 0 44px rgb(0 0 0 / 40%);
+}
 .work-pop-head { flex: none; padding: 10px 14px 4px; color: var(--popup-muted); font-size: 12px; }
 .work-pop-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; }
 .work-pop-foot { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid rgb(255 255 255 / 6%); color: var(--popup-muted); font-size: 12px; }
@@ -1502,9 +1515,6 @@ body.pack-welcome-on .side-rail { display: none; }
 .plan-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .plan-chip { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; background: color-mix(in srgb, var(--plan-state) 14%, transparent); color: var(--plan-state); font-size: 11.5px; font-weight: 600; line-height: 14px; white-space: nowrap; }
 .plan-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.plan-chip[data-state="work"] { --plan-state: var(--success); }
-.plan-chip[data-state="wait"] { --plan-state: var(--accent); }
-.plan-chip[data-state="blocked"] { --plan-state: var(--error); }
 .plan-chip[data-state="done"] { --plan-state: #6e8f7d; }
 .plan-path { flex: 1; min-width: 0; overflow: hidden; color: var(--popup-muted); font: 11px var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .plan-tools { display: flex; flex: none; gap: 4px; margin-left: auto; }
@@ -1995,3 +2005,85 @@ body.pack-welcome-on .side-rail { display: none; }
 .tutorial-skip:hover { color: var(--popup-text); }
 .tutorial-next { padding: 4px 12px; border: 0; border-radius: var(--radius); background: var(--accent); color: #10131a; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .tutorial-next:focus-visible, .tutorial-skip:focus-visible { outline: 1px solid var(--focus-line); outline-offset: 2px; }
+
+/* ── 진행 칸(계획서 20261214 진행 상황 보이기 · ui/progress.tsx) — 기다리는 것 색은 폰(athena-app progress)과 같다 ──
+   답 = 금(강조) · 리뷰 = 보라 · Actions = 하늘(금과 갈리게) · 에이전트 = 초록 · 쉬는 중 = 회색 #7a766e 점 + muted 글(폰과 같은 값 · 아테나 결정 2026-12-15) */
+[data-wait="answer"] { --wait-tone: var(--accent); }
+[data-wait="review"] { --wait-tone: #b48ce0; }
+[data-wait="actions"] { --wait-tone: var(--metric-cpu); }
+[data-wait="agent"] { --wait-tone: var(--success); }
+[data-wait="none"] { --wait-tone: #7a766e; } /* 막대 · 점이 바탕과 3:1 이상(#6b6862 는 2.9) */
+.wait-mark { display: inline-flex; flex: none; align-items: center; gap: 5px; color: var(--popup-text); font-size: 11.5px; white-space: nowrap; }
+.wait-mark::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--wait-tone); }
+.wait-mark[data-wait="none"] { color: var(--muted); }
+.wait-mark.big { gap: 8px; color: var(--popup-title); font-size: 16px; font-weight: 600; }
+.wait-mark.big::before { width: 9px; height: 9px; }
+.progress-head { display: grid; grid-template-columns: 3px 1fr; gap: 12px; margin: 4px 0 14px; }
+.progress-rail { border-radius: 2px; background: var(--wait-tone); }
+.progress-head-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.progress-head-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.progress-ago { color: var(--popup-muted); font-size: 12px; }
+.progress-head-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--popup-muted); font-size: 11.5px; }
+.progress-rounds { display: inline-flex; align-items: center; gap: 4px; }
+.progress-rounds i { width: 7px; height: 7px; margin-left: 1px; border: 1px solid var(--popup-muted); border-radius: 50%; }
+.progress-rounds i.on { border-color: var(--accent); background: var(--accent); }
+/* ── [작업] 옆 칸 — 조용한 목록(시안 A · 사용자 결정 2026-12-15) ──
+   머리 48(작업 + 팩 이름 · 닫기) · 묶음 제목은 붙어 다님 · 줄 52 · 색은 줄 왼쪽 3px 막대와 둘째 줄 앞 짧은 글에만(색만으로 뜻을 나르지 않게).
+   막대 · 아이콘은 바탕(--bar · hover)과 3:1 이상 — 회색 #7a766e 는 #1f2125 에서 3.57 · 폰과 같은 값 · hover #28292d 에서 3.22 */
+.work-pop.side { background: var(--bar); border-color: var(--line); }
+.work-pop.side .work-pop-head { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
+.work-pop-head .work-pop-name { color: var(--text); font-size: 15px; font-weight: 600; }
+.work-pop-head .work-pop-pack { flex: 1; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.work-pop-x { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); cursor: pointer; }
+.work-pop-x:hover { background: var(--hover); color: var(--text); }
+.work-pop-x:focus-visible { outline: 1px solid var(--focus-line); outline-offset: -1px; }
+.work-pop.side .work-pop-body { padding: 0; }
+.work-pop.side .work-pop-foot { justify-content: flex-end; border-top-color: var(--line); }
+.wl { display: flex; flex-direction: column; color: var(--text); font-variant-numeric: tabular-nums; }
+.wl .work-empty { margin: 10px 16px; }
+.wl [data-tone="answer"] { --tone: var(--accent); }
+.wl [data-tone="review"] { --tone: #b48ce0; }
+.wl [data-tone="actions"] { --tone: var(--metric-cpu); }
+.wl [data-tone="agent"] { --tone: var(--success); }
+.wl [data-tone="none"] { --tone: #7a766e; }
+.wl [data-tone="done"] { --tone: rgb(134 199 163 / 40%); }
+.wl-sec { display: flex; flex-direction: column; gap: 2px; }
+.wl-sec-h { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; height: 32px; margin: 12px 0 0; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--bar); color: var(--text); font-size: 13px; font-weight: 600; }
+.wl-sec:first-child .wl-sec-h { margin-top: 0; }
+.wl-count { color: var(--muted); font-weight: 400; }
+.wl-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 16px 8px 13px; border: 0; border-left: 3px solid var(--tone); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.wl-row[data-tone="agent"] { border-left-color: transparent; } /* 에이전트가 일하는 중은 할 일 없음 — 막대 없이 둘째 줄 「작업 중」 글만 */
+.wl-row:hover, .wl-row:focus-visible, .wl-row:focus-within { background: var(--hover); outline: none; }
+.wl-row:focus-visible { box-shadow: inset 0 0 0 1px var(--focus-line); }
+.wl-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wl-title { overflow: hidden; font-size: 13.5px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.wl-meta { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+/* 짧은 글 — 막대와 같은 색(글자라 4.5:1 이 필요한 회색 · 초록 바탕 칸은 muted 글 그대로) */
+.wl-lead { color: var(--tone); font-weight: 500; }
+.wl-row[data-tone="none"] .wl-lead, .wl-row[data-tone="agent"] .wl-lead { color: var(--muted); }
+/* 멈춘 일 — 접힌 묶음 · 줄에 올리거나 키보드로 들어가면 아이콘 셋 · 고르면 아래 적용 막대 */
+.wl-fold { display: flex; align-items: center; gap: 6px; width: 100%; height: 44px; margin-top: 12px; padding: 0 16px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.wl-fold:hover { background: var(--hover); }
+.wl-fold:focus-visible { outline: 1px solid var(--focus-line); outline-offset: -1px; }
+.wl-fold-note { flex: 1; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 400; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.wl-chev { color: var(--muted); transition: transform var(--motion); }
+.wl-fold[aria-expanded="true"] > .wl-chev { transform: rotate(90deg); }
+.wl-stale-row { cursor: default; }
+.wl-acts { display: none; flex: none; gap: 2px; }
+.wl-stale-row:hover .wl-acts, .wl-stale-row:focus-within .wl-acts { display: inline-flex; }
+.wl-icon { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); cursor: pointer; }
+.wl-icon:hover, .wl-icon[aria-pressed="true"] { background: var(--surface-active); }
+.wl-icon:focus-visible { outline: 1px solid var(--focus-line); outline-offset: -1px; }
+.wl-icon[data-choice="close"] { color: var(--error); }
+.wl-icon[data-choice="resume"] { color: var(--accent); }
+.wl-stale-row[data-pick="close"] .wl-title { text-decoration: line-through; }
+.wl-stale-row[data-pick="close"] .wl-main { opacity: .45; }
+.wl-stale-row[data-pick="resume"] { border-left-color: var(--accent); }
+.wl-picked { font-weight: 500; }
+.wl-stale-row[data-pick="close"] .wl-picked { color: var(--error); }
+.wl-stale-row[data-pick="resume"] .wl-picked { color: var(--accent); }
+.wl-stale-row[data-pick="keep"] .wl-picked { color: var(--muted); font-weight: 400; }
+.wl-applybar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface-active); font-size: 13px; }
+.wl-primary { height: 28px; padding: 0 14px; border: 0; border-radius: var(--radius); background: var(--accent); color: #1b1812; font: inherit; font-weight: 600; cursor: pointer; }
+.wl-primary:disabled { opacity: .4; cursor: default; }
+.wl-primary:focus-visible { outline: 1px solid var(--focus-line); outline-offset: 2px; }

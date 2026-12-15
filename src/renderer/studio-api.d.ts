@@ -192,13 +192,21 @@ declare global {
     agents: unknown[]
     mtime: number
     doneAt: number
+    // 진행 칸(work-model.mts — 옛 현황판이면 null · 0 · null · false)
+    waitingFor: 'answer' | 'review' | 'actions' | 'agent' | 'none' | null
+    lastActivity: number
+    stage: { steps: { checked: number; total: number } | null; review: { round: number; max: number } | null; fresh: number } | null
+    stale: boolean
   }
   // [작업] 팝업 목록(src/main/work.mts ctx.workState — 요청 + work-model.mts workList)
-  type WorkView = { supported: boolean; requestsError: string | null; requests: WorkRequestView[]; boardUp: boolean; boardError: string | null; doing: WorkItemView[]; done: WorkItemView[]; counts: { doing: number } }
+  type WorkView = { supported: boolean; requestsError: string | null; requests: WorkRequestView[]; boardUp: boolean; boardError: string | null; doing: WorkItemView[]; done: WorkItemView[]; stale: WorkItemView[]; counts: { doing: number } }
   // 작업 상세(work.mts ctx.workDetail — 계획서 md 전문 text · 진행 칸 steps(lib/plan-doc.mts planSteps) · 요약 칸(work-model.mts planDetail))
   type WorkDetailReply =
     | { ok: false; error: string }
     | { ok: true; id: string; text: string; steps: { done: boolean; text: string }[]; why: string; decided: string[]; progress: { checked: number; total: number; now: string }; validation: string; results: string[]; next: string; blocked: string }
+  // 멈춘 일 고르기(work.mts staleApply → 현황판 POST /api/stale) — 계획서마다 성공 · 실패(현황판 글)
+  type StaleChoiceView = { id: string; choice: 'close' | 'resume' | 'keep' }
+  type StaleApplyReply = { ok: boolean; error?: string; results?: { id: string; ok: boolean; error?: string }[] }
   // 앱에서 답하기 · 다시 보내기(work.mts answerRequest · redeliverRequest) — delivered: 그 pane 에 넣었는지(못 넣으면 답만 저장 · reason 이 이유 — src/lib/answer-delivery.mts)
   type WorkAnswerReply = { ok: boolean; error?: string; message?: string; delivered?: boolean; reason?: 'no-pane' | 'prompt-open' | 'unconfirmed' }
 
@@ -410,6 +418,7 @@ declare global {
     workAnswer(id: string, answer: { choice: string; text: string; rev: number }): Promise<WorkAnswerReply>
     workRedeliver(id: string): Promise<WorkAnswerReply>
     workDetail(id: string): Promise<WorkDetailReply>
+    staleApply(choices: StaleChoiceView[]): Promise<StaleApplyReply>
     // 트레이에서 요청을 누르면(src/main/tray.mts openRequestFromTray) — id 가 없으면 [작업] 팝업
     onWorkOpen(callback: (id: string | null) => void): () => void
     // 현황판 페이지 메뉴(work.mts openBoardSection · openDiagrams · diagramsReady — 다이어그램 버튼을 켤지)

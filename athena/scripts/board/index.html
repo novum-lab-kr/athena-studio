@@ -45,11 +45,11 @@
 <style>
   :root {
     --bg: #f5f3ee; --panel: #ffffff; --line: #e4e0d6; --text: #23211d; --muted: #77726a;
-    --accent: #3b6fd8; --ok: #2f9e62; --warn: #c98a12; --bad: #d1463b; --idle: #9a958c;
+    --accent: #8f7238; --ok: #2f9e62; --warn: #c98a12; --bad: #d1463b; --idle: #9a958c;
     --col-issue: #d1463b; --col-plan: #7a62c9; --col-doing: #3b6fd8; --col-review: #c98a12; --col-done: #2f9e62;
   }
   /* color-scheme — 콤보박스·스크롤바 같은 브라우저 기본 컨트롤도 어두운 모양으로 */
-  :root[data-theme="dark"] { --bg: #16171a; --panel: #1f2125; --line: #2e3137; --text: #e8e6e1; --muted: #9a968e; --idle: #6d6a64; color-scheme: dark; }
+  :root[data-theme="dark"] { --bg: #16171a; --panel: #1f2125; --line: #2e3137; --text: #e8e6e1; --muted: #9a968e; --idle: #6d6a64; --accent: #c9ad78; color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif; }
   header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
@@ -979,6 +979,52 @@
   /* 모드 버튼 — 켜져 있으면 강조(기본 화면에서는 다크 · 라이트 버튼과 같은 모양) */
   .skin-toggle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
   :root[data-skin="terminal"] .skin-toggle[aria-pressed="true"] { color: var(--c11); }
+  /* 진행 칸(계획서 20261214 진행 상황 보이기 · 시안 A 조용한 목록 · 사용자 결정 2026-12-15) — 색은 줄 왼쪽 막대와 둘째 줄 앞 짧은 글에만.
+     기다리는 것 색은 앱 · 폰과 같다(답 금 · 리뷰 보라 · Actions 하늘 · 에이전트 초록 · 쉬는 중 회색). 막대가 뜻을 나르니 바탕과 3:1 이상 —
+     밝은 테마는 짙은 값(금 #8f7238 4.5 · 보라 #8b5cc6 4.7 · 하늘 #0284c7 4.1 · 회색 muted 4.8), 어두운 테마 회색은 #7a766e(#1f2125 에서 3.57 · 폰과 같은 값) */
+  [data-wait="answer"] { --wait-tone: var(--accent); }
+  [data-wait="review"] { --wait-tone: #8b5cc6; }
+  [data-wait="actions"] { --wait-tone: #0284c7; }
+  [data-wait="agent"] { --wait-tone: var(--ok); }
+  [data-wait="none"] { --wait-tone: var(--muted); }
+  :root[data-theme="dark"] [data-wait="review"] { --wait-tone: #b48ce0; }
+  :root[data-theme="dark"] [data-wait="actions"] { --wait-tone: #38bdf8; }
+  :root[data-theme="dark"] [data-wait="none"] { --wait-tone: #7a766e; }
+  :root[data-theme="dark"]:not([data-skin="terminal"]) .btn.primary { color: #1b1812; }
+  .issue-row.started { background: transparent; }
+  .issue-row[data-wait] { --sev: var(--wait-tone); }
+  .issue-row[data-wait="agent"] { --sev: transparent; } /* 에이전트가 일하는 중은 할 일 없음 — 막대 없이 둘째 줄 「작업 중」 글만 */
+  .issue-row .state .pill { border: 0; background: none; padding: 0; color: var(--muted); }
+  .issue-row[data-wait] .state .pill.ready { display: none; } /* 완료 가능은 둘째 줄 초록 글로 */
+  /* 짧은 글 — 막대와 같은 색(글자라 회색 · 초록은 muted 그대로) */
+  .wait-lead { color: var(--wait-tone); font-weight: 600; }
+  .wait-lead[data-wait="none"], .wait-lead[data-wait="agent"] { color: var(--muted); font-weight: 500; }
+  .ready-lead { color: var(--ok); font-weight: 600; }
+  /* 멈춘 일 — 접힌 묶음 · 줄에 올리거나 키보드로 들어가면(focus-within) 아이콘 셋 · 고르면 아래 적용 막대 */
+  .stale-group { overflow: clip; } /* hidden 은 아래 적용 막대의 sticky 를 막는다 — clip 은 둥근 모서리만 자르고 스크롤 상자를 만들지 않는다 */
+  .stale-group .repo-head { cursor: pointer; }
+  .stale-group .repo-head::before { content: "›"; display: inline-block; width: 10px; transition: transform .12s ease; }
+  .stale-group.open .repo-head::before { transform: rotate(90deg); }
+  .stale-group .repo-head small { margin-left: 8px; color: var(--muted); font-weight: 400; }
+  .stale-group .issue-row { --sev: var(--wait-tone); }
+  .stale-group .issue-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .stale-group .issue-row:hover, .stale-group .issue-row:focus-within { background: color-mix(in srgb, var(--text) 5%, transparent); }
+  .stale-group .issue-row .title { color: var(--muted); }
+  .stale-acts { display: none; gap: 2px; }
+  .stale-group .issue-row:hover .stale-acts, .stale-group .issue-row:focus-within .stale-acts { display: inline-flex; }
+  .stale-ic { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+  .stale-ic:hover, .stale-ic[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); }
+  .stale-ic:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .stale-ic[data-choice="close"] { color: var(--bad); }
+  .stale-ic[data-choice="resume"] { color: var(--accent); }
+  .stale-group .issue-row[data-pick="resume"] { --sev: var(--accent); }
+  .stale-group .issue-row[data-pick="close"] .title { text-decoration: line-through; opacity: .45; }
+  .stale-group .issue-row[data-pick="close"] .sub > span { opacity: .45; }
+  .stale-picked { font-weight: 600; }
+  .stale-picked[data-pick="close"] { color: var(--bad); }
+  .stale-picked[data-pick="resume"] { color: var(--accent); }
+  .stale-picked[data-pick="keep"] { color: var(--muted); font-weight: 400; }
+  .stale-applybar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -2653,7 +2699,85 @@
     for (let index = 0; index < leftRank.length; index += 1) if (leftRank[index] !== rightRank[index]) return leftRank[index] - rightRank[index];
     return 0;
   };
-  // 상태 칸 — 열린 이슈는 [작업 시작](기존 처리 흐름), 시작한 이슈는 진행 중 + 맡은 pane
+  // ── 진행 칸(계획서 20261214 진행 상황 보이기) — 낱말 · 순서는 앱 · 폰과 같다: 기다리는 것 → 마지막 움직임 → 단계 한 줄 ──
+  const WAITS = ['answer', 'review', 'actions', 'agent', 'none'];
+  const waitOf = (plan) => (WAITS.includes(plan.waitingFor) ? plan.waitingFor : null);
+  // 둘째 줄 앞 짧은 글 — 막대와 같은 색(색만으로 뜻을 나르지 않게 · 시안 A 보완 1)
+  const waitLead = (wait) => `<b class="wait-lead" data-wait="${wait}">${esc(t(`progress.short.${wait}`))}</b>`;
+  // 줄에는 마지막 움직임 · n/m 단계만 — 리뷰 바퀴 · 새로 시작은 줄마다 붙이면 많아 보여 계획서 상세에만(사용자 화면 확인 2026-12-15 「줄마다 표시가 많음」)
+  const progressLine = (plan) => {
+    const steps = plan.stage?.steps;
+    const pieces = [plan.lastActivity > 0 ? since(plan.lastActivity) : '', steps?.total > 0 ? t('progress.steps', { checked: steps.checked, total: steps.total }) : ''];
+    return pieces.filter(Boolean).join(' · ');
+  };
+  // 멈춘 일 — 앱 [작업] 과 같은 규칙(src/lib/work-model.mts workList): 현황판이 stale 로 본 안 끝난 계획서 중 내 답을 기다리지 않는 것 · 오래된 것부터.
+  // 이슈에 붙은 계획서는 이슈 줄로, 이슈 없는 계획서는 계획서 줄로 — 이슈 거르기와 상관없이 센다(앱 · 폰과 수가 같게)
+  const isStale = (plan) => Boolean(plan && plan.stale && plan.status !== 'done' && plan.waitingFor !== 'answer');
+  // 이슈 여럿이 한 계획서를 가리키면 그 계획서는 한 줄만(앞의 것) — 수 · 이어 하기가 두 번 되지 않게
+  const staleCards = (cards) => cards
+    .filter((card) => !card.archived && ((card.kind === 'issue' && isStale(card.linkedPlan)) || (card.kind === 'plan' && isStale(card))))
+    .filter((card, index, list) => list.findIndex((other) => (other.linkedPlan || other).id === (card.linkedPlan || card).id) === index)
+    .sort((left, right) => ((left.linkedPlan || left).lastActivity || 0) - ((right.linkedPlan || right).lastActivity || 0));
+  // 멈춘 일 아이콘 — ✕ 닫기 · ↻ 이어 하기 · 시계 3일 뒤 다시(앱 ui/progress.tsx STALE_ICON 과 같은 선)
+  const STALE_ICON = {
+    close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+    resume: '<path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2M12.5 2.8v2.5H10"/>',
+    keep: '<circle cx="8" cy="8" r="5"/><path d="M8 5.2V8l2 1.3"/>',
+  };
+  const STALE_KEY = { close: 'C', resume: 'R', keep: 'K' };
+  // 고른 것을 부르는 말 — 그대로는 「3일 뒤 다시」(계획서에 표시하고 3일을 다시 센다)
+  const staleWord = (choice) => t(choice === 'keep' ? 'stale.keepLater' : `stale.${choice}`);
+  const staleIcon = (choice) => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${STALE_ICON[choice]}</svg>`;
+  let staleOpen = false;
+  const stalePicked = {};
+  // 멈춘 일 한 줄 — 줄에서 C · R · K 로도 고른다(같은 것을 다시 고르면 풀린다)
+  const staleRow = (card) => {
+    const plan = card.linkedPlan || card;
+    const pick = stalePicked[card.id] || '';
+    const icons = ['close', 'resume', 'keep'].map((choice) => {
+      const label = esc(`${staleWord(choice)} (${STALE_KEY[choice]})`);
+      return `<button type="button" class="stale-ic" data-stale="${esc(card.id)}" data-choice="${choice}" aria-pressed="${pick === choice}" title="${label}" aria-label="${label}">${staleIcon(choice)}</button>`;
+    }).join('');
+    return `<div class="issue-row started" data-key="${esc(card.id)}" data-wait="none" data-pick="${pick}" tabindex="0" aria-label="${esc(card.title || card.id)}" aria-keyshortcuts="C R K">
+      <div class="title" title="${esc(t('issue.titleHint'))}">${formalMark(plan)}${esc(card.title || card.id)}</div>
+      <div class="state"><span class="stale-acts" role="group" aria-label="${esc(card.title || card.id)}">${icons}</span></div>
+      <div class="sub"><span>${esc(progressLine(plan))}</span>${pick ? `<b class="stale-picked" data-pick="${pick}">${esc(staleWord(pick))}</b>` : ''}</div>
+    </div>`;
+  };
+  // 적용 — 닫기(Status done) · 이어 하기(아테나에 한 줄) · 그대로(계획서에 표시 · 3일 다시 셈)를 현황판 POST /api/stale 하나로(맥 · 폰과 같은 길).
+  // 이슈 줄은 붙은 계획서 id 로 보낸다
+  let staleBusy = false;
+  const planIdOf = (card) => (card.kind === 'issue' ? card.linkedPlan?.id : card.id);
+  const applyStale = async (stale) => {
+    const choices = stale
+      .map((card) => ({ id: planIdOf(card), choice: stalePicked[card.id] }))
+      .filter((entry) => entry.id && entry.choice);
+    if (!choices.length || staleBusy) return;
+    staleBusy = true;
+    render(lastState);
+    try {
+      // 서버는 한 번에 100개까지 받는다 — 나눠 보낸다(한 묶음이라도 오류면 catch 로)
+      const results = [];
+      for (let start = 0; start < choices.length; start += 100) results.push(...((await api('/api/stale', { choices: choices.slice(start, start + 100) })).results || []));
+      const failed = results.filter((entry) => !entry.ok);
+      for (const card of stale) if (!failed.some((entry) => entry.id === planIdOf(card))) delete stalePicked[card.id];
+      toast(failed.length ? t('stale.failed', { count: failed.length, error: failed[0].error || '' }) : t('stale.applied', { count: choices.length }));
+    } catch (error) {
+      toast(t('stale.failed', { count: choices.length, error: error.message }));
+    } finally {
+      staleBusy = false;
+      render(lastState);
+    }
+  };
+  const staleGroup = (stale) => {
+    if (!stale.length) return '';
+    const head = `<div class="repo-head" role="button" tabindex="0" aria-expanded="${staleOpen}" data-stale-toggle>${esc(t('stale.title'))}<span class="n">${stale.length}</span><small>${esc(t('stale.note'))}</small></div>`;
+    const picked = stale.filter((card) => stalePicked[card.id]);
+    const counts = ['close', 'resume', 'keep'].map((choice) => [choice, picked.filter((card) => stalePicked[card.id] === choice).length]).filter(([, count]) => count).map(([choice, count]) => `${staleWord(choice)} ${count}`).join(' · ');
+    const bar = picked.length ? `<div class="stale-applybar"><span>${esc(counts)}</span><button class="btn primary" type="button" data-stale-apply${staleBusy ? ' disabled' : ''}>${esc(t('stale.applyNow'))}</button></div>` : '';
+    return `<div class="repo-group stale-group${staleOpen ? ' open' : ''}">${head}${staleOpen ? stale.map(staleRow).join('') + bar : ''}</div>`;
+  };
+  // 상태 칸 — 열린 이슈는 [작업 시작](기존 처리 흐름), 시작한 이슈는 기다리는 것 + 맡은 pane
   const issueState = (card, panes) => {
     if (card.status === 'open') {
       const actions = actionsFor(card).map(([label], index) => `<button class="btn primary" data-act="${index}" data-id="${esc(card.id)}">${esc(label)}</button>`).join('');
@@ -2663,10 +2787,14 @@
     if (isFinished(card)) return `<span class="pill">${esc(CHIP_STATUS[card.status])}</span>`;
     const plan = card.linkedPlan;
     const running = (plan?.agents || []).map((id) => panes.find((pane) => pane.id === id)).filter(Boolean);
-    const pills = [`<span class="pill working">${t('issue.working')}</span>`];
-    if (plan?.status === 'blocked' || card.blocked) pills.push(`<span class="pill bad">${t('issue.blocked')}</span>`);
+    // 진행 칸이 있으면 상태 낱말은 기다리는 것 하나 — 막힘(내 답 기다림) · Actions 도는 중 · 기다림은 그 안에 든다(넘김 실패만 따로)
+    const wait = plan ? waitOf(plan) : null;
+    // 기다리는 것은 둘째 줄 앞 짧은 글(issueRow) — 진행 칸이 없는 옛 계획서만 여기 「작업 중」
+    const pills = wait ? [] : [`<span class="pill working">${t('issue.working')}</span>`];
+    if (!wait && (plan?.status === 'blocked' || card.blocked)) pills.push(`<span class="pill bad">${t('issue.blocked')}</span>`);
     const handoff = plan?.handoff || card.handoff;
-    if (handoff) pills.push(handoff === 'failed' ? `<span class="pill bad">${t('issue.actionsFailed')}</span>` : `<span class="pill working">${handoff === 'running' ? t('issue.actionsRunning') : t('issue.actionsWaiting')}</span>`);
+    if (handoff === 'failed') pills.push(`<span class="pill bad">${t('issue.actionsFailed')}</span>`);
+    else if (handoff && !wait) pills.push(`<span class="pill working">${handoff === 'running' ? t('issue.actionsRunning') : t('issue.actionsWaiting')}</span>`);
     if (card.doneCheck?.ready) pills.push(`<span class="pill ready">${t('issue.doneReady')}</span>`);
     for (const pane of running) pills.push(`<span class="pill ${({ working: 'working', waiting: 'waiting' })[pane.status] || ''}" title="${esc(pane.cwd || '')}">🤖 ${esc(pane.agent)} · ${esc(pane.id)}${pane.status === 'waiting' ? t('issue.inputWait') : ''}</span>`);
     for (const pane of running) if (pane.done) pills.push(`<span class="pill ready" title="${esc(pane.done.summary)}">${t('issue.paneDone', { agent: esc(pane.agent) })}</span>`);
@@ -2676,10 +2804,17 @@
   const issueRow = (card, panes) => {
     const created = card.created || card.mtime;
     const origin = issueOrigin(card.source);
-    return `<div class="issue-row${card.status === 'open' || isFinished(card) ? '' : ' started'}" data-key="${esc(card.id)}" data-severity="${esc(card.severity || '')}">
+    const started = !(card.status === 'open' || isFinished(card));
+    // 시작한 이슈 — 줄 왼쪽 막대 색 = 기다리는 것(완료 가능은 둘째 줄 초록 글 · 막대는 뜻 하나만)
+    const wait = started && card.linkedPlan ? waitOf(card.linkedPlan) : null;
+    const waitAttrs = wait ? ` data-wait="${wait}"` : '';
+    return `<div class="issue-row${started ? ' started' : ''}" data-key="${esc(card.id)}" data-severity="${esc(card.severity || '')}"${waitAttrs}>
       <div class="title" title="${esc(t('issue.titleHint'))}">${formalMark(card.linkedPlan)}${esc(card.title)}</div>
       <div class="state">${issueState(card, panes)}</div>
       <div class="sub">
+        ${wait ? waitLead(wait) : ''}
+        ${wait && card.doneCheck?.ready ? `<b class="ready-lead">${esc(t('issue.doneReady'))}</b>` : ''}
+        ${card.linkedPlan && card.status !== 'open' && !isFinished(card) && progressLine(card.linkedPlan) ? `<span>${esc(progressLine(card.linkedPlan))}</span>` : ''}
         <span title="${esc(new Date(created).toLocaleString(LOCALE, { hour12: false }))}">${esc(t('issue.registered', { when: clock(created) }))}</span>
         ${origin ? `<span title="${esc(card.source)}">${origin.icon} ${esc(origin.label)}</span>` : ''}
         ${card.summary ? `<span class="summary" title="${esc(card.summary)}">${esc(card.summary)}</span>` : ''}
@@ -2711,9 +2846,36 @@
     const issues = (state.cards || []).filter(isListIssue).filter((card) => issueFilter === 'all' || ISSUE_FILTER[issueFilter](card)).sort(byRank);
     document.querySelectorAll('[data-issue-filter]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.issueFilter === issueFilter)));
     document.getElementById('issue-count').textContent = issues.length ? String(issues.length) : '';
-    document.getElementById('issues').innerHTML = issues.length
-      ? issueGroups(issues).map(([repo, cards]) => repoGroup(repo, cards, panes)).join('')
+    // 멈춘 일은 레포 묶음에서 빼 맨 아래 접힌 묶음으로(전체 · 진행 중 거르기에서만)
+    const stale = ['all', 'doing'].includes(issueFilter) ? staleCards(state.cards || []) : [];
+    const live = issues.filter((card) => !stale.includes(card));
+    document.getElementById('issues').innerHTML = live.length || stale.length
+      ? issueGroups(live).map(([repo, cards]) => repoGroup(repo, cards, panes)).join('') + staleGroup(stale)
       : `<div class="empty">${t(issueFilter === 'all' ? 'issues.empty' : 'issues.emptyFiltered')}</div>`;
+    // 멈춘 일 줄에서 C · R · K(같은 것을 다시 누르면 풀림) · Enter 는 계획서 열기
+    const pickStale = (id, choice) => { if (stalePicked[id] === choice) delete stalePicked[id]; else stalePicked[id] = choice; render(lastState); document.querySelector(`#issues .stale-group [data-key="${CSS.escape(id)}"]`)?.focus(); };
+    document.querySelectorAll('#issues .stale-group .issue-row[data-pick]').forEach((row) => {
+      row.onkeydown = (event) => {
+        if (event.target !== row || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.key === 'Enter') { event.preventDefault(); row.querySelector('.title')?.click(); return; }
+        const choice = { c: 'close', r: 'resume', k: 'keep' }[event.key.toLowerCase()];
+        if (!choice) return;
+        event.preventDefault();
+        pickStale(row.dataset.key, choice);
+      };
+    });
+    const toggle = document.querySelector('#issues [data-stale-toggle]');
+    if (toggle) {
+      const flip = () => { staleOpen = !staleOpen; render(lastState); };
+      toggle.onclick = flip;
+      toggle.onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); flip(); } };
+    }
+    document.querySelectorAll('#issues [data-stale]').forEach((button) => {
+      button.onclick = () => pickStale(button.dataset.stale, button.dataset.choice);
+    });
+    document.querySelectorAll('#issues [data-stale-apply]').forEach((button) => {
+      button.onclick = () => applyStale(stale);
+    });
 
     // 바뀐 줄만 잠깐 반짝인다
     const next = new Map(issues.map((card) => [card.id, JSON.stringify(card)]));

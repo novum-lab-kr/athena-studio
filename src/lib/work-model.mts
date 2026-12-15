@@ -78,9 +78,11 @@ function stateOf(plan: PlanCard, waitingPlans: ReadonlySet<unknown>): WorkState 
 }
 
 const WAITING_FOR: readonly string[] = ['answer', 'review', 'actions', 'agent', 'none']
-// 열린 요청은 앱이 받은 목록이 먼저(stateOf 의 'wait' 와 같은 기준) — 없으면 현황판이 본 값
+// 끝난 계획서는 아무것도 안 기다린다 · 열린 요청은 앱이 받은 목록이 먼저(stateOf 의 'wait' 와 같은 기준) · 막힘도 사람 몫(현황판 plan-progress.mjs 와 같은 규칙 —
+// 옛 현황판이어도 같게) — 그 밖은 현황판이 본 값(없으면 null)
 function waitingForOf(plan: PlanCard, waitingPlans: ReadonlySet<unknown>): WaitingFor | null {
-  if (plan.status !== 'done' && waitingPlans.has(plan.planId)) return 'answer'
+  if (plan.status === 'done' || plan.column === 'done') return 'none'
+  if (waitingPlans.has(plan.planId) || plan.status === 'blocked') return 'answer'
   return typeof plan.waitingFor === 'string' && WAITING_FOR.includes(plan.waitingFor) ? (plan.waitingFor as WaitingFor) : null
 }
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -104,13 +106,26 @@ function lineOf(plan: PlanCard): string {
   return [text, progress].filter(Boolean).join(' · ')
 }
 
-// cards(/api/state) + 열린 요청 → { doing, done, counts }. 서비스 · 정비 구분 없이 한 목록(정비는 표시만)
-export function workList(cards: unknown, requests: unknown = [], now: number = Date.now()): { doing: WorkItem[]; done: WorkItem[]; counts: { doing: number } } {
+// 진행 중으로 보는 계획서 상태 — pane 이 닫혀 있어도 목록에 든다(멈춘 일을 가려내려면 다 보여야 한다 · 3단계)
+const OPEN_STATUSES: readonly string[] = ['in_progress', 'ready_for_review', 'blocked']
+
+// cards(/api/state) + 열린 요청 → { doing, done, stale, counts }. 서비스 · 정비 구분 없이 한 목록(정비는 표시만)
+//   doing 맨 위는 내 답을 기다리는 것(waitingFor answer) · 나머지는 마지막 움직임 순 — 화면이 answer 줄만 따로 묶는다
+//   stale 멈춘 일 — 3일 넘게 안 움직인 진행 중 · 리뷰 대기 계획서(현황판 stale 칸). 내 답을 기다리는 것은 멈춘 일로 치지 않는다(맨 위에 남는다)
+//   맥 [작업] · 현황판 · 폰이 같은 규칙이라 멈춘 일 수가 같다
+export function workList(cards: unknown, requests: unknown = [], now: number = Date.now()): { doing: WorkItem[]; done: WorkItem[]; stale: WorkItem[]; counts: { doing: number } } {
   const requestList: WaitingRequest[] = Array.isArray(requests) ? requests : []
   const waitingPlans = new Set(requestList.filter((request) => request.plan).map((request) => request.plan))
   const cardList: (BoardCard | null | undefined)[] = Array.isArray(cards) ? cards : []
-  const plans = cardList.map(planOf).filter((plan): plan is PlanCard => Boolean(plan))
-  const items = plans.map((plan): WorkItem => ({
+  // 이슈 여럿이 한 계획서를 가리키면(linkedPlan 이 같다) 한 줄만 — 앞의 것(현황판 멈춘 일 묶음과 같은 규칙)
+  const seen = new Set<unknown>()
+  const plans: PlanCard[] = []
+  for (const plan of cardList.map(planOf)) {
+    if (!plan || seen.has(plan.planId)) continue
+    seen.add(plan.planId)
+    plans.push(plan)
+  }
+  const items = plans.map((plan): WorkItem & { open: boolean } => ({
     id: plan.planId,
     title: String(plan.title || plan.planId),
     line: lineOf(plan),
@@ -126,20 +141,27 @@ export function workList(cards: unknown, requests: unknown = [], now: number = D
     lastActivity: Number(plan.lastActivity) || 0,
     stage: stageOf(plan.stage),
     stale: plan.stale === true,
+    open: OPEN_STATUSES.includes(String(plan.status)),
   }))
-  // done 은 진행 중 묶음에 들지 않는다 — 칸을 채워 두는 것뿐
-  const rank: Record<WorkState, number> = { wait: 0, blocked: 1, work: 2, idle: 3, done: 4 }
-  // 진행 중 = 지금 도는 일 + 내 답을 기다리는 일 — 열린 요청 · 일하는 pane · 묶인 pane(쉬는 중이어도 열려 있으면)이 있는 계획서만
-  // (pane 이 닫힌 진행 중 · 리뷰 대기 계획서를 넣는 것은 3단계 화면과 함께 — 2026-12-14 결정 R1. 이번엔 stale 칸만 싣는다)
-  const doing = items.filter((item) => item.state === 'wait' || item.state === 'work' || (item.state !== 'done' && item.agents.length > 0)).sort((left, right) => rank[left.state] - rank[right.state] || right.mtime - left.mtime)
-  const done = items.filter((item) => item.state === 'done' && now - item.doneAt < RECENT_DONE_MS).sort((left, right) => right.doneAt - left.doneAt).slice(0, RECENT_DONE_MAX)
-  return { doing, done, counts: { doing: doing.length } }
+  // 진행 중 = 지금 도는 일 + 내 답을 기다리는 일 + 진행 중 · 리뷰 대기 · 막힘 계획서(pane 이 닫혀 있어도)
+  const live = items.filter((item) => item.state !== 'done' && (item.state === 'wait' || item.state === 'work' || item.agents.length > 0 || item.open))
+  const isStale = (item: WorkItem): boolean => item.stale && item.waitingFor !== 'answer'
+  // 움직임을 모르면(옛 현황판) 파일 고친 시각으로 줄 세운다
+  const movedAt = (item: WorkItem): number => item.lastActivity || item.mtime
+  const answerFirst = (item: WorkItem): number => (item.waitingFor === 'answer' ? 0 : 1)
+  const doing = live.filter((item) => !isStale(item)).sort((left, right) => answerFirst(left) - answerFirst(right) || movedAt(right) - movedAt(left)).map(withoutOpen)
+  const stale = live.filter(isStale).sort((left, right) => movedAt(left) - movedAt(right)).map(withoutOpen)
+  const done = items.filter((item) => item.state === 'done' && now - item.doneAt < RECENT_DONE_MS).sort((left, right) => right.doneAt - left.doneAt).slice(0, RECENT_DONE_MAX).map(withoutOpen)
+  return { doing, done, stale, counts: { doing: doing.length } }
 }
+// 거르는 데만 쓴 칸(open)을 뺀다
+const withoutOpen = ({ open: _open, ...item }: WorkItem & { open: boolean }): WorkItem => item
 
 // 폰(모바일 브리지 snapshot.work)에 싣는 작업 목록 — 맥 [작업] 팝업과 같은 workList 결과에서 폰에 필요 없는 칸(html 경로)만 뺀다.
 // agents 는 묶인 pane id(문자열)만. boardUp · boardError 는 createWorkPeek 가 붙인다(현황판을 못 띄웠으면 false + 이유 한 줄)
 export type MobileWorkItem = Omit<WorkItem, 'html' | 'agents'> & { agents: string[] }
-export type MobileWork = { boardUp: boolean; boardError: string | null; doing: MobileWorkItem[]; done: MobileWorkItem[] }
+// stale(멈춘 일)은 3단계에 더한 칸 — 옛 폰은 모르는 칸이라 버린다
+export type MobileWork = { boardUp: boolean; boardError: string | null; doing: MobileWorkItem[]; done: MobileWorkItem[]; stale: MobileWorkItem[] }
 // 폰 카드 둘째 줄 — 계획서 본문 한 줄 그대로면 길고 어수선해서 다듬는다: 앞의 "(누가 · 날짜 시각)" 머리 · 강조 표시(** · `)를 빼고
 // 공백을 한 칸으로, PHONE_LINE_MAX 자를 넘으면 자르고 … (맥 [작업] 은 그대로)
 export const PHONE_LINE_MAX = 80
@@ -167,12 +189,12 @@ const mobileItem = (item: WorkItem): MobileWorkItem => ({
   stage: item.stage,
   stale: item.stale,
 })
-export function mobileWork(cards: unknown, requests: unknown = [], now: number = Date.now()): Pick<MobileWork, 'doing' | 'done'> {
+export function mobileWork(cards: unknown, requests: unknown = [], now: number = Date.now()): Pick<MobileWork, 'doing' | 'done' | 'stale'> {
   const list = workList(cards, requests, now)
-  return { doing: list.doing.map(mobileItem), done: list.done.map(mobileItem) }
+  return { doing: list.doing.map(mobileItem), done: list.done.map(mobileItem), stale: list.stale.map(mobileItem) }
 }
 // 현황판이 없을 때(못 띄움 · 못 읽음 · 앞 창 없음) — 목록은 비우고 이유가 있으면 한 줄
-export const noMobileWork = (boardError: string | null = null): MobileWork => ({ boardUp: false, boardError, doing: [], done: [] })
+export const noMobileWork = (boardError: string | null = null): MobileWork => ({ boardUp: false, boardError, doing: [], done: [], stale: [] })
 
 // 띄운 것을 확인한 뒤 이만큼은 ensure(pack status · lsof)를 다시 돌리지 않고 읽기만 한다 — 그 사이 꺼졌으면(못 읽음) 바로 다시 띄운다
 export const WORK_PEEK_REUSE_MS = 30000
@@ -365,4 +387,24 @@ export function createWorkWatch(deps: WorkWatchDeps) {
     },
     watching: () => timer !== null,
   }
+}
+
+// ── 멈춘 일 고르기(3단계 · 사용자 답 2026-12-15) — 맥 [작업] · 폰 plan.stale 이 현황판 POST /api/stale 로 보내기 전에 모양만 본다 ──
+// close(Status done) · resume(아테나에 이어 가라는 한 줄) · keep(계획서에 표시 · 3일 다시 셈). 지금 멈춘 일인지는 현황판이 다시 본다
+export const STALE_CHOICES = ['close', 'resume', 'keep'] as const
+export type StaleChoice = { id: string; choice: (typeof STALE_CHOICES)[number] }
+export const STALE_MAX = 100
+// 맞지 않는 것이 하나라도 있으면 null — 일부만 보내지 않는다. id 는 plans/…md 만 · '..' 는 막는다(workDetail 과 같은 검사)
+export function staleChoices(value: unknown): StaleChoice[] | null {
+  if (!Array.isArray(value) || !value.length || value.length > STALE_MAX) return null
+  const picked: StaleChoice[] = []
+  for (const entry of value) {
+    const id = entry && typeof entry === 'object' ? (entry as { id?: unknown }).id : null
+    const choice = entry && typeof entry === 'object' ? (entry as { choice?: unknown }).choice : null
+    if (typeof id !== 'string' || !/^plans\/[^\0]+\.md$/.test(id) || id.split('/').includes('..')) return null
+    const known = STALE_CHOICES.find((name) => name === choice)
+    if (!known) return null
+    picked.push({ id, choice: known })
+  }
+  return picked
 }

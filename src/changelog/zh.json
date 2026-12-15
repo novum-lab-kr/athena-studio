@@ -1,4 +1,5 @@
 {
+  "Add progress at a glance in Work — what each plan waits for, last move, stage and stalled plans": "[工作] 新增进度一览 — 在等什么、最后动态、阶段和停滞的工作",
   "Add an in-app tutorial — speech bubbles point out the main screen parts on first entry": "新增应用内教程 — 首次进入时用气泡依次介绍界面各部分",
   "Add collapsible repo rows in Settings — folded by default with a short summary": "新增设置中仓库栏折叠 — 默认折叠 · 折叠行显示当前设置摘要",
   "Shorten the collapsed repo row summary in Settings \u2014 drop the repeated \"Auto\"": "改进设置中折叠仓库行的摘要 — 去掉重复的「自动」",

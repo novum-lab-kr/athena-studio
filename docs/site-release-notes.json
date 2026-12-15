@@ -1,4 +1,13 @@
 {
+  "0.94": [
+    {
+      "tag": "new",
+      "en": "Add progress at a glance in Work — what each plan waits for, last move, stage and stalled plans",
+      "ko": "[작업] 진행 상황 보기 추가 — 기다리는 것 · 마지막 움직임 · 단계 · 멈춘 일",
+      "ja": "[作業] に進み具合を追加 — 待っているもの・最後の動き・段階・止まった作業",
+      "zh": "[工作] 新增进度一览 — 在等什么、最后动态、阶段和停滞的工作"
+    }
+  ],
   "0.93": [
     {
       "tag": "new",

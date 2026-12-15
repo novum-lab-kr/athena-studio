@@ -12,6 +12,7 @@ import {
   stepTitle,
 } from "../../lib/plan-doc.mts";
 import { useState } from "react";
+import { ProgressHead } from "./progress.tsx";
 import type { ReactNode } from "react";
 import type { ListItem, PlanBlock } from "../../lib/plan-doc.mts";
 
@@ -24,6 +25,8 @@ export type PlanViewProps = {
   detail: WorkDetailReply | null;
   showConsole: boolean;
   showPane: boolean;
+  // [작업] 목록 줄 — 머리 아래 진행 칸(기다리는 것 · 마지막 움직임 · 리뷰 점)
+  item: WorkItemView;
 };
 
 // 요약 칸으로 따로 그리는 절 — 본문 절 목록에서는 뺀다(경량 계획서는 Commits 가 ## 절이다)
@@ -45,15 +48,18 @@ export function close(): void {
   unmount = null;
 }
 
-function PlanView({ id, state, detail, showConsole, showPane }: PlanViewProps) {
+function PlanView({ id, state, detail, showConsole, showPane, item }: PlanViewProps) {
   const say = useSay();
   const read = detail && detail.ok ? detail : null;
   return (
     <div className="plan-view">
       <div className="plan-head">
-        <span className="plan-chip" data-state={state}>
-          {say(`work.state.${state}`)}
-        </span>
+        {/* 상태는 머리 아래 기다리는 것 하나로 — 끝난 것만 완료 표시 */}
+        {state === "done" && (
+          <span className="plan-chip" data-state={state}>
+            {say(`work.state.${state}`)}
+          </span>
+        )}
         <span className="plan-path">{id}</span>
         <span className="plan-tools">
           <ToolButton value="plan" tip={say("work.detail.openPlan")}>
@@ -81,6 +87,7 @@ function PlanView({ id, state, detail, showConsole, showPane }: PlanViewProps) {
           )}
         </span>
       </div>
+      {state !== "done" && <ProgressHead item={item} />}
       {read ? (
         <PlanBody detail={read} />
       ) : (

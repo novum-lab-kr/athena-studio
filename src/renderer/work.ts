@@ -22,8 +22,14 @@ function renderWorkTab(): void {
   $('work-tab').dataset.tip = say('work.tip', { doing, waiting })
 }
 
-// 탭 줄 버튼 아래에 붙인다 — 오른쪽 끝을 버튼 오른쪽에 맞춘다
+// 탭 줄 버튼 아래에 붙인다 — 오른쪽 끝을 버튼 오른쪽에 맞춘다. 옆 칸(.side — [작업])은 탭 줄 바로 아래 · 창 오른쪽 끝에(높이는 CSS 가 바닥까지)
 function placeUnder(pop: HTMLElement, button: HTMLElement): void {
+  if (pop.classList.contains('side')) {
+    const bar = document.querySelector('.tabbar') ?? button
+    pop.style.top = `${Math.round(bar.getBoundingClientRect().bottom)}px`
+    pop.style.right = '0px'
+    return
+  }
   const rect = button.getBoundingClientRect()
   pop.style.top = `${Math.round(rect.bottom + 6)}px`
   pop.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`
@@ -64,9 +70,9 @@ function openPop(pop: string, button: string): void {
   syncPopBrowser()
 }
 
-// 몸통(work-pop-body)은 React(ui/work-pop.tsx) — 여기는 머리줄 팩 이름과 그릴 값 넘기기만
+// 몸통(work-pop-body)은 React(ui/work-pop.tsx) — 여기는 머리줄 팩 이름(「작업 globex ✕」)과 그릴 값 넘기기만
 function renderWorkPop(): void {
-  $('work-pop-title').textContent = say('work.popTitle', { pack: (packs.current && packLabel(packs.current)) || '' })
+  $('work-pop-title').textContent = (packs.current && packLabel(packs.current)) || ''
   StudioUi.work.setWork(workData, workData ? workData.requests : workRequests.requests, (workData ? workData.requestsError : workRequests.error) || null)
 }
 
@@ -75,7 +81,7 @@ async function toggleWorkPop(): Promise<void> {
   if (!state || !state.valid || welcomeShown()) return
   openPop('work-pop', 'work-tab')
   renderWorkPop()
-  StudioUi.work.open($('work-pop-body'), { openRequest, openWorkDetail })
+  StudioUi.work.open($('work-pop-body'), { openRequest, openWorkDetail, applyStale })
   const first = $('work-pop-body').querySelector('button')
   if (first) first.focus({ preventScroll: true })
   workData = await studio.workGet()
@@ -92,13 +98,37 @@ function toggleBoardMenu(): void {
   $('board-menu').querySelector('button')!.focus({ preventScroll: true })
 }
 
+// 멈춘 일 고르기 — 닫기(Status done) · 이어 하기(아테나에 한 줄) · 그대로(계획서에 표시 · 3일 다시 셈)를 현황판 /api/stale 로(현황판 · 폰과 같은 길).
+// 돌려주는 것 = 성공한 계획서 id(그 줄만 고른 것을 지운다) · 끝나면 [작업] 을 다시 읽는다
+// 한 번에 STALE_MAX(100)개까지 받으니 나눠 보낸다 — 한 묶음을 못 보내면 그 묶음과 남은 것은 모두 실패로 센다
+const STALE_BATCH = 100
+async function applyStale(choices: StaleChoiceView[]): Promise<string[]> {
+  const results: { id: string; ok: boolean; error?: string }[] = []
+  for (let start = 0; start < choices.length; start += STALE_BATCH) {
+    const reply = await studio.staleApply(choices.slice(start, start + STALE_BATCH))
+    if (!reply.results) {
+      results.push(...choices.slice(start).map((choice) => ({ id: choice.id, ok: false, error: reply.error || '' })))
+      break
+    }
+    results.push(...reply.results)
+  }
+  const done = results.filter((entry) => entry.ok).map((entry) => entry.id)
+  const failed = results.filter((entry) => !entry.ok)
+  if (failed.length) showToast(say('stale.failed', { count: failed.length, error: failed[0]?.error || '' }))
+  else showToast(say('stale.applied', { count: done.length }), 'info')
+  workData = await studio.workGet()
+  renderWorkTab()
+  renderWorkPop()
+  return done
+}
+
 // 작업 상세 — 계획서 화면 하나(몸통은 React ui/plan-view.tsx · 껍데기는 packDialog). md 원문 · 결정 콘솔 · pane 으로 가기는 그 안의 아이콘 버튼
 async function openWorkDetail(item: WorkItemView): Promise<void> {
   // 조회를 기다리는 동안 팝업을 둔다 — 브라우저를 뗀 채로 유지(팝업 · 대화상자 어느 쪽도 없는 틈이 생기면 크기 감시가 다시 붙인다)
   const detail = await studio.workDetail(item.id as string)
   const pane = item.agents.find(paneLive)
   const body = el('div', 'plan-view-root')
-  StudioUi.planView.open(body, { id: item.id as string, state: item.state, detail, showConsole: Boolean(item.html), showPane: Boolean(pane) })
+  StudioUi.planView.open(body, { id: item.id as string, state: item.state, detail, showConsole: Boolean(item.html), showPane: Boolean(pane), item })
   hidePops() // 대화상자를 여는 같은 동기 구간에서 팝업을 내린다 — 대화상자가 바로 브라우저를 뗀다(닫히면 syncModal 이 붙인다)
   const choice = await packDialog({ title: item.title, body: [body], close: true })
   StudioUi.planView.close()
@@ -149,6 +179,7 @@ export function initWork(): void {
     if (result && result.ok) return
     showToast(result && result.error === 'missing' ? say('board.diagramsMissing') : say('board.diagramsFailed', { message: (result && result.message) || '' }))
   })
+  $('work-pop-close').addEventListener('click', () => closePops())
   $('work-pop-pages').addEventListener('click', () => {
     closePops()
     openPop('board-menu', 'board-tab')
@@ -202,3 +233,4 @@ export function initWork(): void {
   })
   renderWorkTab()
 }
+
