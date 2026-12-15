@@ -1099,7 +1099,7 @@
   "tutorial.demo.monitorSay": "加上了找回密码链接，并跑了登录测试",
   "tutorial.demo.setupTalk": "> /setup\n\n⏺ 在这台电脑上找到 2 个仓库 — web, api\n  请选择要放进包的仓库。\n\n> 两个都要。名称是示例包\n\n⏺ 已为每个仓库建好负责的智能体 — web-fe, api-be\n  首次设置完成。请用平常的话写下要做的事。",
   "tutorial.demo.workTalk": "> 在登录界面加一个找回密码链接\n\n⏺ 这是 web 仓库的工作。已写好计划书并交给 web-fe。\n  plans/task/20261215-web-fe-forgot-password-link.md\n\n⏺ web-fe 正在 feat/login-link 分支上工作。\n  完成后会通知你。",
-  "tutorial.start.pack.title": "第一次使用？",
+  "tutorial.start.pack.title": "示例包",
   "tutorial.start.pack.body": "先用示例包带你看看工作界面。不会改动你的实际文件。",
   "tutorial.start.new.title": "新建包",
   "tutorial.start.new.body": "要新建一个包就点这个。点了会建好包的位置，Athena 在工作窗口里开始首次设置（/setup）。仓库由 Athena 在这台电脑上已经拉下来的文件夹里找。",

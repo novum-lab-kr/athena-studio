@@ -1099,7 +1099,7 @@
   "tutorial.demo.monitorSay": "パスワード再設定リンクを追加し、ログインのテストを実行しました",
   "tutorial.demo.setupTalk": "> /setup\n\n⏺ このコンピューターでレポを2つ見つけました — web, api\n  パックに入れるレポを選んでください。\n\n> 両方入れて。名前はサンプルパック\n\n⏺ レポごとに担当エージェントを作りました — web-fe, api-be\n  初期設定が終わりました。やりたいことを普段の言葉で書いてください。",
   "tutorial.demo.workTalk": "> ログイン画面にパスワード再設定のリンクを入れて\n\n⏺ web レポの作業です。計画書を書いて web-fe に任せました。\n  plans/task/20261215-web-fe-password-reset-link.md\n\n⏺ web-fe が feat/login-link ブランチで作業中です。\n  終わったらお知らせします。",
-  "tutorial.start.pack.title": "はじめてですか？",
+  "tutorial.start.pack.title": "サンプルパック",
   "tutorial.start.pack.body": "サンプルのパックで作業画面を先にお見せします。実際のファイルには触れません。",
   "tutorial.start.new.title": "新しいパックを作成",
   "tutorial.start.new.body": "新しく始めるパックならこのボタンです。押すとパックの枠ができ、作業ウィンドウでアテナが初期設定(/setup)を始めます。レポはこのコンピューターに取得済みのフォルダーからアテナが探します。",

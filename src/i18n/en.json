@@ -1099,7 +1099,7 @@
   "tutorial.demo.monitorSay": "Added the forgot-password link and ran the login tests",
   "tutorial.demo.setupTalk": "> /setup\n\n⏺ Found 2 repos on this computer — web, api\n  Pick the repos to put in the pack.\n\n> Both. The name is Example pack\n\n⏺ Created an agent for each repo — web-fe, api-be\n  First setup is done. Tell me what you need in plain words.",
   "tutorial.demo.workTalk": "> Add a forgot-password link to the login screen\n\n⏺ This is web repo work. Wrote a plan and handed it to web-fe.\n  plans/task/20261215-web-fe-forgot-password-link.md\n\n⏺ web-fe is working on the feat/login-link branch.\n  I'll let you know when it's done.",
-  "tutorial.start.pack.title": "First time here?",
+  "tutorial.start.pack.title": "Example pack",
   "tutorial.start.pack.body": "We'll show you the work screen with an example pack first. Your real files stay untouched.",
   "tutorial.start.new.title": "Create a new pack",
   "tutorial.start.new.body": "Use this to start a new pack. It makes a pack slot and Athena starts the first setup (/setup) in the work window. Athena looks for repos in the folders already cloned on this computer.",
