@@ -20,6 +20,8 @@ export type PackDialogOptions = {
   actions?: PackDialogAction[]
   input?: { value?: string; placeholder?: string; maxLength?: number; label?: string; code?: boolean; error?: string } | null
   close?: boolean
+  // small — [작업] 팝업 줄 · 버튼 크기에 맞춘 작은 확인 상자(Blocked 닫기)
+  small?: boolean
 }
 // input 이 있으면 { value, text }(입력 칸 글자) · 없으면 고른 value · 취소는 null
 export type PackTextAnswer = { value: string; text: string }
@@ -49,10 +51,11 @@ function syncModal(): void {
 // input: { value, placeholder, maxLength, label, code } — Enter 는 확인(primary) 버튼(한글 조합 중이면 무시)
 // 이미 열린 것이 있으면 null 로 닫고 연다(앞 흐름이 영영 기다리지 않게)
 let closeOpenDialog: ((value: string | null) => void) | null = null
-export function packDialog({ title, subtitle = '', body = [], actions = [], input = null, close = false }: PackDialogOptions): Promise<PackDialogAnswer> {
+export function packDialog({ title, subtitle = '', body = [], actions = [], input = null, close = false, small = false }: PackDialogOptions): Promise<PackDialogAnswer> {
   if (closeOpenDialog) closeOpenDialog(null)
   const dialog = $('pack-dialog')
   const before = document.activeElement
+  dialog.querySelector('.pack-box')?.classList.toggle('small', small)
   $('pack-dialog-title').textContent = title
   const sub = $('pack-dialog-subtitle')
   sub.textContent = subtitle

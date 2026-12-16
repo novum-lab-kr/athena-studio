@@ -866,6 +866,7 @@
   "stale.title": "停滞的工作",
   "stale.note": "超过 3 天无人推进的计划",
   "stale.close": "关闭",
+  "work.closeBlockedAsk": "关闭 {title}?",
   "stale.resume": "继续",
   "stale.applied": "已应用 {count} 个",
   "stale.failed": "{count} 个失败 — {error}",

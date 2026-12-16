@@ -425,6 +425,9 @@ test('Action required 이유: 열린 요청 Question · 막힘 Blocked(+ 막힌 
   const phone = new Map(work.mobileWork(cards, [{ plan: 'plans/task/asked.md' }], NOW).doing.map((item) => [item.id, item]))
   assert.deepEqual([phone.get('plans/task/blocked.md').actionReason, phone.get('plans/task/blocked.md').blockedReason], ['blocked', '스테이징 DB 권한이 없다'])
   assert.equal(phone.get('plans/task/asked.md').actionReason, 'question')
+  // 맥 [작업] Blocked ✕ 닫기는 현황판이 이유 칸을 실었을 때만 — 옛 현황판(칸 없음)이면 대신 정한 blocked 여도 false · 폰에는 싣지 않는다
+  assert.deepEqual(['blocked', 'old-blocked'].map((name) => byId.get(`plans/task/${name}.md`).reasonSent), [true, false])
+  assert.equal('reasonSent' in phone.get('plans/task/blocked.md'), false)
 })
 
 test('Action required 이유: 권한 창 알림 요청(permission)은 Question 이 아니라 Prompt · 질문이 같이 열렸으면 Question · 막힘이면 Blocked', () => {
