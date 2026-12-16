@@ -1345,20 +1345,48 @@ let snapshotHash = ''
 let updatedAt = 0
 const clients = new Set()
 
+// 새 상태를 내보낸다 — 지난번과 같으면 그대로
+const publish = (state) => {
+  const hash = createHash('sha1').update(JSON.stringify(state)).digest('hex')
+  if (hash === snapshotHash) return
+  snapshot = state
+  snapshotHash = hash
+  updatedAt = Date.now()
+  const payload = `data: ${JSON.stringify({ ...snapshot, updatedAt, boot: BOOT })}\n\n`
+  for (const client of clients) client.write(payload)
+}
+// 쓰기 요청(멈춘 일 · Blocked [닫기] · [그대로])이 바꾼 계획서 칸 — 다음 수집을 기다리지 않고 지금 상태에 바로 고쳐 내보낸다.
+// 수집 한 번이 실제 본체에서 9~53초라(2026-12-16 board.log) 닫은 줄이 폰 · 맥 목록에 그만큼 남았다.
+// 바꾸기 전에 시작한 수집은 옛 파일을 읽었으니 그 결과에도 같은 고침을 덧씌우고, 바꾼 뒤 시작한 수집이 끝나면(파일을 다시 읽었다) 버린다
+let writeSeq = 0
+const pendingPatches = new Map() // 계획서 id → { seq, fields }
+const patchPlanCards = (cards, id, fields) => {
+  for (const card of cards ?? []) {
+    if (card.kind === 'plan' && card.id === id) Object.assign(card, fields, fields.status === 'done' ? { column: 'done' } : {})
+    else if (card.kind === 'issue' && card.linkedPlan?.id === id) Object.assign(card.linkedPlan, fields)
+  }
+}
+const patchPlan = (id, fields) => {
+  writeSeq += 1
+  pendingPatches.set(id, { seq: writeSeq, fields: { ...pendingPatches.get(id)?.fields, ...fields } })
+  if (!snapshot) return
+  patchPlanCards(snapshot.cards, id, fields)
+  publish(snapshot)
+}
+
 const refreshOnce = async () => {
   const collectStarted = Date.now()
+  // collect 는 첫 await 전에 계획서 파일을 모두 읽는다 — 이 번호 뒤의 고침은 이 수집이 못 본 것
+  const seenSeq = writeSeq
   const state = await collect()
   const collectMs = Date.now() - collectStarted
   if (collectMs > 1500) console.log(`⚠️ 현황판 재계산 ${collectMs}ms`)
   checkLearnJev()
-  const hash = createHash('sha1').update(JSON.stringify(state)).digest('hex')
-  if (hash !== snapshotHash) {
-    snapshot = state
-    snapshotHash = hash
-    updatedAt = Date.now()
-    const payload = `data: ${JSON.stringify({ ...snapshot, updatedAt, boot: BOOT })}\n\n`
-    for (const client of clients) client.write(payload)
+  for (const [id, patch] of pendingPatches) {
+    if (patch.seq > seenSeq) patchPlanCards(state.cards, id, patch.fields)
+    else pendingPatches.delete(id)
   }
+  publish(state)
 }
 // 갱신은 한 번에 하나 — 수집이 3초보다 오래 걸려도 겹치지 않게(먼저 시작한 낡은 수집이 나중 것을 덮거나 자동 완료·학습 대기열을 두 번 돌리지 않게).
 // 도는 중에 요청이 오면(카드 이동 등) 끝난 뒤 한 번 더 돈다. 3초 주기는 도는 중이면 건너뛴다. 오류는 남기고 서버는 계속 돈다
@@ -1580,6 +1608,9 @@ const applyStale = async (choices, by) => {
     else if (choice === 'close') error = setPlanStatus(id, 'done')
     else if (choice === 'keep') error = keepStale(id, by)
     else error = await resumeStale(plan)
+    // 바꾼 것은 지금 상태에 바로(patchPlan) — 닫음은 완료 · [그대로] 는 멈춘 일에서 빠짐(파일을 고친 시각이 마지막 움직임). [이어 하기] 는 계획서를 바꾸지 않는다
+    if (!error && choice === 'close') patchPlan(id, { status: 'done', waitingFor: 'none', actionReason: null, stale: false, mtime: Date.now(), doneAt: Date.now() })
+    if (!error && choice === 'keep') patchPlan(id, { stale: false, lastActivity: Date.now() })
     results.push(error ? { id, ok: false, error } : { id, ok: true })
   }
   return results
@@ -2112,8 +2143,8 @@ const handleRequest = async (request, response) => {
       if (!Array.isArray(body.choices) || !body.choices.length || body.choices.length > STALE_MAX) return reply(400, { error: say('srv.err.badRequest') })
       const by = { mobile: '폰', app: '맥 앱' }[String(body.by ?? '')] ?? '현황판'
       const results = await applyStale(body.choices, by)
-      // 갱신은 기다리되 오래 걸리면(수집이 느릴 때) 먼저 답한다 — 화면은 SSE 로 새 상태를 받는다
-      await Promise.race([refresh(), new Promise((resolve) => setTimeout(resolve, 5000))])
+      // 바꾼 칸은 applyStale 이 지금 상태에 이미 고쳐 넣었다 — 수집(실제 본체에서 9~53초)을 기다리지 않고 바로 답한다. 파일 기준 새 상태는 뒤에서 모은다
+      void refresh()
       return reply(200, { ok: results.every((result) => result.ok), results })
     }
     if (url.pathname === '/api/delete' || url.pathname === '/api/archive') {

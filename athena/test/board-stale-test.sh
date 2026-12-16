@@ -3,6 +3,7 @@
 #   close  → Status done · keep → "- Stale keep:" 줄 + 다음 주기에 멈춘 일에서 빠짐(3일 다시 셈) · resume → 떠 있는 아테나 pane 에 한 줄
 #   지금 멈춘 일이 아닌 계획서(막 움직임 · 내 답 기다림 · 끝남 · 없는 경로)는 거절 — [닫기] 만 Blocked(막힘 · 열린 질문 없음)도 받는다 · 권한 창 알림 요청(perm:)은 Prompt — 폰에서 아무 계획서나 닫지 못하게
 #   토큰 없으면 403 · choices 없으면 400
+#   수집이 느려도(실제 본체 9~53초) 바로 답하고 닫은 · [그대로] 한 줄이 /api/state 에 바로 보임 · 닫기 전에 시작한 수집이 끝나도 되살아나지 않음
 # 임시 코어 사본 · 가짜 gh · 가짜 화면 CLI · 몇 초
 #
 # 사용: test/board-stale-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
@@ -23,7 +24,10 @@ mkdir -p "$TMP/bin" "$TMP/home"
 printf '#!/bin/sh\necho "[]"\n' > "$TMP/bin/gh"
 chmod +x "$TMP/bin/gh"
 for name in claude codex; do printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/$name"; chmod +x "$TMP/bin/$name"; done
-cp "$SRC/scripts/screen-check/fake-bin/athena-studio-cli" "$TMP/bin/"
+# 가짜 화면 CLI 앞에 감싸개 — $TMP/slow 가 있으면 그 초만큼 늦게 답한다(현황판 수집을 느리게 · 화면 호출 제한 5초 안)
+cp "$SRC/scripts/screen-check/fake-bin/athena-studio-cli" "$TMP/bin/athena-studio-cli-real"
+printf '#!/bin/sh\n[ -f "%s/slow" ] && sleep "$(cat "%s/slow")"\nexec "%s/bin/athena-studio-cli-real" "$@"\n' "$TMP" "$TMP" "$TMP" > "$TMP/bin/athena-studio-cli"
+chmod +x "$TMP/bin/athena-studio-cli"
 
 CORE="$TMP/core"
 mkdir -p "$CORE"
@@ -48,9 +52,12 @@ plan 20261201-asked blocked ''
 plan 20261201-perm in_progress ''
 plan 20261201-late blocked ''
 plan 20261201-race blocked ''
+plan 20261201-slow in_progress ''
+plan 20261201-slowkeep ready_for_review ''
+plan 20261201-slowblocked blocked ''
 # 막 움직인 fresh 만 두고 나머지는 5일 전으로(마지막 움직임 = 파일 고친 시각)
 OLD="$(node -e 'const d = new Date(Date.now() - 5 * 86400e3); const p = (n) => String(n).padStart(2, "0"); console.log(`${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}`)')"
-for name in close keep resume blocked done asked perm late race; do touch -t "$OLD" "$CORE/plans/task/20261201-$name.md"; done
+for name in close keep resume blocked done asked perm late race slow slowkeep slowblocked; do touch -t "$OLD" "$CORE/plans/task/20261201-$name.md"; done
 # 열린 요청 — asked 는 막힘 + 질문(이유 Question · [닫기] 안 됨) · perm 은 권한 창 알림(키 perm:<pane> — 이유 Prompt · [닫기] 안 됨)
 (cd "$CORE" && node --input-type=module -e '
 import { openRequest } from "./scripts/lib/requests.mjs"
@@ -70,7 +77,7 @@ SERVER_PID=$!
 athena_test_guard "$SERVER_PID"
 
 node - "$TMP" "$CORE" "$PORT" <<'EOF'
-const { chmodSync, readFileSync } = require('node:fs')
+const { chmodSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { spawn } = require('node:child_process')
 const { join } = require('node:path')
 const [tmp, core, port] = process.argv.slice(2)
@@ -178,6 +185,32 @@ withPlanLock(${JSON.stringify(planPath('race'))}, () => { console.log('held'); A
   check('[그대로] 한 계획서 → 다음 주기에 멈춘 일에서 빠짐(3일 다시 셈)', cardOf(after, 'keep')?.stale === false && cardOf(after, 'resume')?.stale === true, JSON.stringify([cardOf(after, 'keep')?.stale, cardOf(after, 'resume')?.stale]))
   const again = await post({ choices: [{ id: id('keep'), choice: 'keep' }] }, token)
   check('다시 [그대로] → 이제 멈춘 일이 아니라 거절', again.body?.results?.[0]?.ok === false, JSON.stringify(again.body))
+
+  // 실제 본체는 수집 한 번이 9~53초 — 옛 코드는 refresh() 를 5초까지 기다려 답했고(매번 5,0xxms), 닫은 줄은 다음 수집이 끝날 때까지 남았다
+  console.log('── 수집이 느려도 바로 답하고 바로 보임')
+  writeFileSync(join(tmp, 'slow'), '4')
+  // 3초 주기 수집 하나가 느린 화면 호출에 걸려 도는 중이게(닫기 전에 시작한 수집)
+  await new Promise((done) => setTimeout(done, 3500))
+  const started = Date.now()
+  const fast = await post({ choices: [{ id: id('slow'), choice: 'close' }, { id: id('slowkeep'), choice: 'keep' }, { id: id('slowblocked'), choice: 'close' }] }, token)
+  const tookMs = Date.now() - started
+  const shown = await state()
+  check(`수집이 도는 중에도 바로 답함(${tookMs}ms < 1500)`, fast.body?.ok === true && tookMs < 1500, JSON.stringify({ tookMs, body: fast.body }))
+  const closedNow = (found, name) => { const card = cardOf(found, name); return card?.status === 'done' && card.stale === false && card.actionReason === null && card.waitingFor === 'none' }
+  check('답 직후 /api/state — 닫은 멈춘 일 · 닫은 Blocked 는 done · [그대로] 는 멈춘 일 아님', closedNow(shown, 'slow') && closedNow(shown, 'slowblocked') && cardOf(shown, 'slowkeep')?.stale === false && cardOf(shown, 'slowkeep')?.status === 'ready_for_review', JSON.stringify(['slow', 'slowblocked', 'slowkeep'].map((name) => cardOf(shown, name))))
+  // 닫기 전에 시작한 수집(옛 파일을 읽음)과 그 뒤 수집이 끝날 때까지 — 한 번이라도 되살아나면 실패
+  let revived = ''
+  for (let round = 0; round < 50; round += 1) {
+    const current = await state()
+    for (const name of ['slow', 'slowblocked']) { const card = cardOf(current, name); if (card && card.status !== 'done') revived = `${name} ${card.status} @${round}` }
+    const kept = cardOf(current, 'slowkeep')
+    if (kept && kept.stale !== false) revived = `slowkeep stale @${round}`
+    await new Promise((done) => setTimeout(done, 200))
+  }
+  rmSync(join(tmp, 'slow'), { force: true })
+  check('닫기 전에 시작한 수집이 끝나도 닫은 줄이 되살아나지 않음(10초 지켜봄)', !revived, revived)
+  const settled = await waitUntil((found) => ['slow', 'slowblocked'].every((name) => !cardOf(found, name) || cardOf(found, name).status === 'done'))
+  check('파일 기준 다음 수집 — 그대로 done(또는 자동 보관)', /^- Status: done$/m.test(planText('slow')) && /^- Status: done$/m.test(planText('slowblocked')) && ['slow', 'slowblocked'].every((name) => !cardOf(settled, name) || cardOf(settled, name).status === 'done'))
 }
 
 main().then(() => process.exit(fail)).catch((error) => { console.error(error); process.exit(1) })
