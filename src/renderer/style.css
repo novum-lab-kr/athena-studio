@@ -2065,6 +2065,9 @@ body.tutorial-demo-on #servers-open[hidden] { display: grid; }
 .wl [data-tone="agent"] { --tone: var(--success); }
 .wl [data-tone="none"] { --tone: #7a766e; }
 .wl [data-tone="done"] { --tone: rgb(134 199 163 / 40%); }
+/* Action required 이유 — Question 은 answer 금 그대로 · Prompt 초록 · Blocked 빨강(폰 앱 REASON_COLOR 와 같은 값 · 사용자 2026-12-16) */
+.wl [data-reason="prompt"] { --tone: var(--success); }
+.wl [data-reason="blocked"] { --tone: var(--error); }
 .wl-sec { display: flex; flex-direction: column; gap: 2px; }
 .wl-sec-h { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; height: 32px; margin: 12px 0 0; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--bar); color: var(--text); font-size: 13px; font-weight: 600; }
 .wl-sec:first-child .wl-sec-h { margin-top: 0; }
