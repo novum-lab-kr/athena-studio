@@ -2103,6 +2103,8 @@ body.tutorial-demo-on #servers-open[hidden] { display: grid; }
 .wl-pick-row { cursor: default; }
 .wl-acts { display: none; flex: none; gap: 2px; }
 .wl-pick-row:hover .wl-acts, .wl-pick-row:focus-within .wl-acts { display: inline-flex; }
+/* Blocked ✕ 는 확인 팝업이 떠 있는 동안(취소선)도 보인다 — 포커스가 팝업으로 가도 숨지 않아야 [취소] · Esc 뒤 ✕ 로 포커스가 돌아온다 */
+.wl-pick-row[data-reason="blocked"][data-pick="close"] .wl-acts { display: inline-flex; }
 .wl-icon { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); cursor: pointer; }
 .wl-icon:hover, .wl-icon[aria-pressed="true"] { background: var(--surface-active); }
 .wl-icon:focus-visible { outline: 1px solid var(--focus-line); outline-offset: -1px; }
