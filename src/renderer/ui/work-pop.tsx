@@ -12,6 +12,8 @@ type WorkRequest = WorkRequestView
 type WorkState = 'wait' | 'work' | 'blocked' | 'idle' | 'done'
 type WorkItem = WorkItemView
 type Tone = WaitingFor | 'done'
+// Action required 줄의 이유 — 막대 · 짧은 글 색을 나눈다(Question 금 · Prompt 초록 · Blocked 빨강 · 폰 앱과 같은 뜻 · 사용자 2026-12-16)
+type Reason = 'question' | 'prompt' | 'blocked'
 type WorkData = { boardUp: boolean; requestsError?: string | null; doing: WorkItem[]; done: WorkItem[]; stale: WorkItem[] }
 
 // 줄을 누르면 — 바닐라가 넘긴다(요청 답하기 대화상자 detail.ts · 작업 상세 대화상자 work.ts)
@@ -61,18 +63,23 @@ function WorkBody({ actions }: { actions: WorkActions }) {
       {requests.length + blocked.length > 0 && (
         <Section title={say('progress.wait.answer')} count={waiting}>
           {[
-            ...requests.map((request) => (
-              <ListRow
-                key={request.id}
-                tone="answer"
-                title={request.permission && !request.codexApproval ? say(`work.permission.title.${request.permissionKind || 'permission'}`, { pane: String(request.pane || '') }) : request.title}
-                lead={requestLead(say, request, blockedPlanOf(data, request))}
-                meta={[blockedPlanOf(data, request)?.blockedReason, requestMeta(say, request)].filter(Boolean).join(' · ')}
-                onClick={() => actions.openRequest(request)}
-              />
-            )),
+            ...requests.map((request) => {
+              const blockedPlan = blockedPlanOf(data, request)
+              const reason = requestReason(request, blockedPlan)
+              return (
+                <ListRow
+                  key={request.id}
+                  tone="answer"
+                  reason={reason}
+                  title={request.permission && !request.codexApproval ? say(`work.permission.title.${request.permissionKind || 'permission'}`, { pane: String(request.pane || '') }) : request.title}
+                  lead={say(`progress.reason.${reason}`)}
+                  meta={[blockedPlan?.blockedReason, requestMeta(say, request)].filter(Boolean).join(' · ')}
+                  onClick={() => actions.openRequest(request)}
+                />
+              )
+            }),
             // 줄 앞 짧은 글은 왜 들었나(Prompt · Blocked) — Blocked 면 둘째 줄 맨 앞에 막힌 이유
-            ...blocked.map((item, index) => <ListRow key={item.id ?? index} tone="answer" title={item.title} lead={say(`progress.reason.${reasonOf(item)}`)} meta={actionMeta(say, item)} onClick={() => actions.openWorkDetail(item)} />),
+            ...blocked.map((item, index) => <ListRow key={item.id ?? index} tone="answer" reason={reasonOf(item)} title={item.title} lead={say(`progress.reason.${reasonOf(item)}`)} meta={actionMeta(say, item)} onClick={() => actions.openWorkDetail(item)} />),
           ]}
         </Section>
       )}
@@ -82,7 +89,7 @@ function WorkBody({ actions }: { actions: WorkActions }) {
 }
 
 // 계획서 줄의 이유 — 칸이 없는 값(옛 화면 상태)이면 막힘은 blocked, 그 밖은 prompt(요청 없이 사람을 기다림 · work-model.mts 와 같은 기준)
-function reasonOf(item: WorkItem): 'question' | 'prompt' | 'blocked' {
+function reasonOf(item: WorkItem): Reason {
   if (item.actionReason) return item.actionReason
   return item.state === 'blocked' ? 'blocked' : 'prompt'
 }
@@ -99,9 +106,9 @@ function blockedPlanOf(data: WorkData | null, request: WorkRequest): WorkItem | 
   return data.doing.find((item) => item.id === request.plan && item.actionReason === 'blocked')
 }
 
-function requestLead(say: Say, request: WorkRequest, blockedPlan: WorkItem | undefined): string {
-  if (blockedPlan) return say('progress.reason.blocked')
-  return say(request.permission ? 'progress.reason.prompt' : 'progress.reason.question')
+function requestReason(request: WorkRequest, blockedPlan: WorkItem | undefined): Reason {
+  if (blockedPlan) return 'blocked'
+  return request.permission ? 'prompt' : 'question'
 }
 
 function requestMeta(say: Say, request: WorkRequest): string {
@@ -133,9 +140,9 @@ function WorkLists({ data, say, actions }: { data: WorkData; say: Say; actions: 
 
 // 한 줄 — 왼쪽 3px 막대(색 = 기다리는 것) · 제목 · 둘째 줄 [짧은 글(막대와 같은 색)] · 메타.
 // 색만으로 뜻을 나르지 않게 짧은 글을 같이 둔다(사용자 결정 2026-12-15 · 시안 A 보완 1)
-function ListRow({ tone, title, lead = '', meta, onClick }: { tone: Tone; title: string; lead?: string; meta: string; onClick: () => void }) {
+function ListRow({ tone, reason, title, lead = '', meta, onClick }: { tone: Tone; reason?: Reason; title: string; lead?: string; meta: string; onClick: () => void }) {
   return (
-    <button className="wl-row" type="button" data-tone={tone} onClick={onClick}>
+    <button className="wl-row" type="button" data-tone={tone} data-reason={reason} onClick={onClick}>
       <span className="wl-main">
         <span className="wl-title">{title}</span>
         {(lead !== '' || meta !== '') && (

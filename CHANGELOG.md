@@ -50,6 +50,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### Improved
 - Improve the Work button in the top bar — icon only, name in the tooltip
 
+### Fixed
+- Fix Work Action required reasons sharing one color — Question gold, Prompt green, Blocked red
+
 ## 0.94 (v0.94.0 – · Dec 15, 2026)
 
 ### New

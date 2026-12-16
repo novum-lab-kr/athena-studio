@@ -1,4 +1,5 @@
 {
+  "Fix Work Action required reasons sharing one color — Question gold, Prompt green, Blocked red": "修复 [工作] 原因颜色区分 — Question 金色、Prompt 绿色、Blocked 红色",
   "Polish the tour — step order, Back button, wording and a first screen with only the help icon": "优化导览 — 步骤顺序、上一步按钮、提示文案，无包的首屏只显示帮助图标",
   "Fix the tutorial covering first setup — an example-pack tour on the start screen instead": "修复教程遮住首次设置的问题 — 改为在开始界面用示例包看一遍",
   "Add progress at a glance in Work — what each plan waits for, last move, stage and stalled plans": "[工作] 新增进度一览 — 在等什么、最后动态、阶段和停滞的工作",
