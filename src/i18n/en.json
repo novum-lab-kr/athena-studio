@@ -866,6 +866,7 @@
   "stale.title": "Stalled",
   "stale.note": "Plans nobody touched for over 3 days",
   "stale.close": "Close",
+  "work.closeBlockedAsk": "Close {title}?",
   "stale.resume": "Resume",
   "stale.applied": "Applied {count}",
   "stale.failed": "{count} failed — {error}",

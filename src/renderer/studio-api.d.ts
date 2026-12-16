@@ -195,6 +195,8 @@ declare global {
     // 진행 칸(work-model.mts — 옛 현황판이면 null · 0 · null · false)
     waitingFor: 'answer' | 'review' | 'actions' | 'agent' | 'none' | null
     actionReason: 'question' | 'prompt' | 'blocked' | null
+    // 현황판이 이유 칸을 실었나 — 옛 현황판은 false(Blocked ✕ 닫기 없음)
+    reasonSent: boolean
     blockedReason: string
     lastActivity: number
     stage: { steps: { checked: number; total: number } | null; review: { round: number; max: number } | null; fresh: number } | null

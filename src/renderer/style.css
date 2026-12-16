@@ -1093,6 +1093,17 @@ body.pack-welcome-on #pack-rail:not(:has(> .mobile-account)) { display: none; }
 .pack-close[hidden] { display: none; }
 .pack-close svg, .toast-close svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .pack-box:has(.pack-close:not([hidden])) h2 { padding-right: 52px; }
+/* 작은 확인 상자(packDialog small · Blocked 닫기) — [작업] 팝업과 같은 크기 · 톤: 줄 글자 13.5px · 버튼 28px · 모서리 10px.
+   [닫기] 는 Blocked 와 같은 --error 로 채우고 [취소] 는 테두리 없이 조용하게 */
+.pack-box.small { width: min(340px, 100%); border-radius: 10px; box-shadow: 0 16px 44px rgb(0 0 0 / 50%), inset 0 1px 0 rgb(255 255 255 / 3%); }
+.pack-box.small h2 { padding: 16px 16px 14px; color: var(--popup-text); font-size: 13.5px; font-weight: 500; line-height: 20px; }
+.pack-box.small .pack-body:empty { display: none; }
+.pack-box.small .pack-actions { gap: 6px; padding: 10px 12px; background: transparent; }
+.pack-box.small :is(.pack-button, .primary) { min-height: 28px; padding: 0 12px; border-radius: var(--radius); font-size: 13px; }
+.pack-box.small .pack-button[data-cancel] { border-color: transparent; background: transparent; color: var(--popup-muted); }
+.pack-box.small .pack-button[data-cancel]:hover { background: var(--popup-hover); color: var(--popup-text); }
+.pack-box.small .pack-button.danger { border-color: transparent; background: var(--error); color: #1b1812; font-weight: 600; }
+.pack-box.small .pack-button.danger:hover:not(:disabled) { border-color: transparent; background: #ec9ea9; }
 .pack-box button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pack-box [hidden] { display: none; }
 
@@ -2082,28 +2093,30 @@ body.tutorial-demo-on #servers-open[hidden] { display: grid; }
 /* 짧은 글 — 막대와 같은 색(글자라 4.5:1 이 필요한 회색 · 초록 바탕 칸은 muted 글 그대로) */
 .wl-lead { color: var(--tone); font-weight: 500; }
 .wl-row[data-tone="none"] .wl-lead, .wl-row[data-tone="agent"] .wl-lead { color: var(--muted); }
-/* 멈춘 일 — 접힌 묶음 · 줄에 올리거나 키보드로 들어가면 아이콘 셋 · 고르면 아래 적용 막대 */
+/* 멈춘 일 — 접힌 묶음 · 줄에 올리거나 키보드로 들어가면 아이콘 셋 · 고르면 아래 적용 막대(Action required 의 Blocked 줄 ✕ 도 같은 줄 모양 · wl-pick-row — 누르면 확인 팝업 · 묻는 동안 취소선) */
 .wl-fold { display: flex; align-items: center; gap: 6px; width: 100%; height: 44px; margin-top: 12px; padding: 0 16px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
 .wl-fold:hover { background: var(--hover); }
 .wl-fold:focus-visible { outline: 1px solid var(--focus-line); outline-offset: -1px; }
 .wl-fold-note { flex: 1; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 400; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .wl-chev { color: var(--muted); transition: transform var(--motion); }
 .wl-fold[aria-expanded="true"] > .wl-chev { transform: rotate(90deg); }
-.wl-stale-row { cursor: default; }
+.wl-pick-row { cursor: default; }
 .wl-acts { display: none; flex: none; gap: 2px; }
-.wl-stale-row:hover .wl-acts, .wl-stale-row:focus-within .wl-acts { display: inline-flex; }
+.wl-pick-row:hover .wl-acts, .wl-pick-row:focus-within .wl-acts { display: inline-flex; }
+/* Blocked ✕ 는 확인 팝업이 떠 있는 동안(취소선)도 보인다 — 포커스가 팝업으로 가도 숨지 않아야 [취소] · Esc 뒤 ✕ 로 포커스가 돌아온다 */
+.wl-pick-row[data-reason="blocked"][data-pick="close"] .wl-acts { display: inline-flex; }
 .wl-icon { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); cursor: pointer; }
 .wl-icon:hover, .wl-icon[aria-pressed="true"] { background: var(--surface-active); }
 .wl-icon:focus-visible { outline: 1px solid var(--focus-line); outline-offset: -1px; }
 .wl-icon[data-choice="close"] { color: var(--error); }
 .wl-icon[data-choice="resume"] { color: var(--accent); }
-.wl-stale-row[data-pick="close"] .wl-title { text-decoration: line-through; }
-.wl-stale-row[data-pick="close"] .wl-main { opacity: .45; }
-.wl-stale-row[data-pick="resume"] { border-left-color: var(--accent); }
+.wl-pick-row[data-pick="close"] .wl-title { text-decoration: line-through; }
+.wl-pick-row[data-pick="close"] .wl-main { opacity: .45; }
+.wl-pick-row[data-pick="resume"] { border-left-color: var(--accent); }
 .wl-picked { font-weight: 500; }
-.wl-stale-row[data-pick="close"] .wl-picked { color: var(--error); }
-.wl-stale-row[data-pick="resume"] .wl-picked { color: var(--accent); }
-.wl-stale-row[data-pick="keep"] .wl-picked { color: var(--muted); font-weight: 400; }
+.wl-pick-row[data-pick="close"] .wl-picked { color: var(--error); }
+.wl-pick-row[data-pick="resume"] .wl-picked { color: var(--accent); }
+.wl-pick-row[data-pick="keep"] .wl-picked { color: var(--muted); font-weight: 400; }
 .wl-applybar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface-active); font-size: 13px; }
 .wl-primary { height: 28px; padding: 0 14px; border: 0; border-radius: var(--radius); background: var(--accent); color: #1b1812; font: inherit; font-weight: 600; cursor: pointer; }
 .wl-primary:disabled { opacity: .4; cursor: default; }

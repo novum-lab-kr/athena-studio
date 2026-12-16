@@ -1,7 +1,7 @@
 // 탭 줄 팝업 껍데기 — [작업](요청 수 점 · 열기 · 닫기 · 작업 상세) · 현황판 페이지 메뉴 · ⚙ 설정 · 답 전달 알림 · 이벤트 묶기(initWork)
 // renderer.js 에서 옮김(R3d · 계획서 "R3 나누기") — 이름 · 동작 그대로, 타입만. 몸통은 React(ui/work-pop.tsx · ui/settings-pop.tsx)
 import { $, el, say, showToast, state } from './core.ts'
-import { packDialog, packLabel, packs } from './pack-dialogs.ts'
+import { modalOpen, packDialog, packLabel, packs } from './pack-dialogs.ts'
 import { welcomeShown } from './pack-switch.ts'
 import { backPaneDetail, closePaneDetail, detailPane, goToPane, openRequest, paneLive, setPaneBound, syncDetailButtons } from './detail.ts'
 import { browserOpen, hideBrowserView, placeBrowserView } from './browser.ts'
@@ -81,7 +81,7 @@ async function toggleWorkPop(): Promise<void> {
   if (!state || !state.valid || welcomeShown()) return
   openPop('work-pop', 'work-tab')
   renderWorkPop()
-  StudioUi.work.open($('work-pop-body'), { openRequest, openWorkDetail, applyStale })
+  StudioUi.work.open($('work-pop-body'), { openRequest, openWorkDetail, applyStale, closeBlocked })
   const first = $('work-pop-body').querySelector('button')
   if (first) first.focus({ preventScroll: true })
   workData = await studio.workGet()
@@ -120,6 +120,13 @@ async function applyStale(choices: StaleChoiceView[]): Promise<string[]> {
   renderWorkTab()
   renderWorkPop()
   return done
+}
+
+// Action required 의 Blocked 줄 ✕ — 앱 안 확인 팝업(packDialog)을 [작업] 팝업 위에 띄우고 [닫기] 면 멈춘 일 [닫기] 와 같은 길(applyStale close · 같은 결과 알림)
+async function closeBlocked(item: WorkItemView): Promise<void> {
+  if (!item.id) return
+  const answer = await packDialog({ title: say('work.closeBlockedAsk', { title: item.title }), small: true, actions: [{ label: say('common.cancel'), value: null }, { label: say('stale.close'), value: 'close', kind: 'danger' }] })
+  if (answer === 'close') await applyStale([{ id: item.id, choice: 'close' }])
 }
 
 // 작업 상세 — 계획서 화면 하나(몸통은 React ui/plan-view.tsx · 껍데기는 packDialog). md 원문 · 결정 콘솔 · pane 으로 가기는 그 안의 아이콘 버튼
@@ -184,12 +191,15 @@ export function initWork(): void {
     closePops()
     openPop('board-menu', 'board-tab')
   })
-  // 바깥을 누르거나 Esc — 닫는다(대화상자가 떠 있으면 대화상자가 Esc 를 먼저 받는다)
+  // 바깥을 누르거나 Esc — 닫는다(대화상자가 떠 있으면 대화상자가 Esc 를 먼저 받는다).
+  // 팝업 위에 띄운 대화상자(Blocked 닫기 확인)를 누르거나 Esc 로 닫을 때는 팝업을 그대로 둔다
   document.addEventListener('mousedown', (event) => {
+    if (modalOpen()) return
     if ((event.target as Element).closest('#work-pop, #board-menu, #settings-pop, #work-tab, #board-tab, #settings-tab')) return
     closePops()
   })
   document.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || modalOpen()) return
     if (event.key === 'Escape' && (!$('work-pop').hidden || !$('board-menu').hidden || !$('settings-pop').hidden)) {
       event.preventDefault()
       closePops()

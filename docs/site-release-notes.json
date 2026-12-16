@@ -1,4 +1,13 @@
 {
+  "0.96": [
+    {
+      "tag": "new",
+      "en": "Add closing Blocked work from the Work popup — hover ✕ and confirm",
+      "ko": "[작업] 팝업에서 Blocked 일 닫기 추가 — 호버 ✕ · 확인 창",
+      "ja": "[作業] ポップアップで Blocked の作業を閉じる機能を追加 — ホバー ✕・確認ダイアログ",
+      "zh": "新增在 [工作] 弹窗中关闭 Blocked 工作 — 悬停 ✕、确认弹窗"
+    }
+  ],
   "0.95": [{"tag": "fixed", "en": "Fix Work Action required reasons sharing one color — Question gold, Prompt green, Blocked red", "ko": "[작업] 이유 색 구분 수정 — Question 금 · Prompt 초록 · Blocked 빨강", "ja": "[作業] 理由の色分けを修正 — Question 金・Prompt 緑・Blocked 赤", "zh": "修复 [工作] 原因颜色区分 — Question 金色、Prompt 绿色、Blocked 红色"}, {"tag": "new", "en": "Add reasons in Work Action required — Question, Prompt or Blocked with why it is blocked", "ko": "[작업] Action required 이유 추가 — Question · Prompt · Blocked", "ja": "[作業] Action required に理由を追加 — Question・Prompt・Blocked", "zh": "[工作] Action required 新增原因 — Question、Prompt、Blocked"}],
   "0.94": [
     {

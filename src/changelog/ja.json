@@ -1,4 +1,5 @@
 {
+  "Add closing Blocked work from the Work popup — hover ✕ and confirm": "[作業] ポップアップで Blocked の作業を閉じる機能を追加 — ホバー ✕・確認ダイアログ",
   "Fix Work Action required reasons sharing one color — Question gold, Prompt green, Blocked red": "[作業] 理由の色分けを修正 — Question 金・Prompt 緑・Blocked 赤",
   "Polish the tour — step order, Back button, wording and a first screen with only the help icon": "ツアーを改善 — 順序・戻るボタン・案内文・パックがない最初の画面はヘルプアイコンのみ",
   "Fix the tutorial covering first setup — an example-pack tour on the start screen instead": "チュートリアルが初期設定を隠す問題を修正 — スタート画面でサンプルのパックを見て回る形に",

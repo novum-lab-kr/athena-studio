@@ -866,6 +866,7 @@
   "stale.title": "止まった作業",
   "stale.note": "3日以上誰も動かしていない計画書",
   "stale.close": "閉じる",
+  "work.closeBlockedAsk": "{title} を閉じますか?",
   "stale.resume": "続ける",
   "stale.applied": "{count}件を適用しました",
   "stale.failed": "{count}件失敗 — {error}",

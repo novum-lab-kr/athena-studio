@@ -60,6 +60,8 @@ export type WorkItem = {
   waitingFor: WaitingFor | null
   // Action required 이유 · 막힌 이유(Checkpoint Blocked 첫 줄 — actionReason 이 blocked 일 때만, 아니면 빈 글)
   actionReason: ActionReason | null
+  // 현황판이 이유 칸(actionReason)을 실었나 — 옛 현황판은 false(이유는 앱이 상태로 정한다 · 막힘 닫기도 못 받는다 · 맥 [작업] Blocked ✕ 는 true 일 때만)
+  reasonSent: boolean
   blockedReason: string
   lastActivity: number
   stage: WorkStage | null
@@ -158,6 +160,7 @@ export function workList(cards: unknown, requests: unknown = [], now: number = D
       doneAt: Number(plan.doneAt) || Number(plan.mtime) || 0,
       waitingFor,
       actionReason,
+      reasonSent: typeof plan.actionReason === 'string' && ACTION_REASONS.includes(plan.actionReason),
       blockedReason: actionReason === 'blocked' ? String(plan.blocked || '') : '',
       lastActivity: Number(plan.lastActivity) || 0,
       stage: stageOf(plan.stage),
@@ -181,7 +184,7 @@ const withoutOpen = ({ open: _open, ...item }: WorkItem & { open: boolean }): Wo
 
 // 폰(모바일 브리지 snapshot.work)에 싣는 작업 목록 — 맥 [작업] 팝업과 같은 workList 결과에서 폰에 필요 없는 칸(html 경로)만 뺀다.
 // agents 는 묶인 pane id(문자열)만. boardUp · boardError 는 createWorkPeek 가 붙인다(현황판을 못 띄웠으면 false + 이유 한 줄)
-export type MobileWorkItem = Omit<WorkItem, 'html' | 'agents'> & { agents: string[] }
+export type MobileWorkItem = Omit<WorkItem, 'html' | 'agents' | 'reasonSent'> & { agents: string[] }
 // stale(멈춘 일)은 3단계에 더한 칸 — 옛 폰은 모르는 칸이라 버린다
 export type MobileWork = { boardUp: boolean; boardError: string | null; doing: MobileWorkItem[]; done: MobileWorkItem[]; stale: MobileWorkItem[] }
 // 폰 카드 둘째 줄 — 계획서 본문 한 줄 그대로면 길고 어수선해서 다듬는다: 앞의 "(누가 · 날짜 시각)" 머리 · 강조 표시(** · `)를 빼고

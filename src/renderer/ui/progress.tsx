@@ -100,7 +100,18 @@ const STALE_ICON: Record<StaleChoice, ReactNode> = {
 const STALE_KEY: Record<StaleChoice, string> = { close: 'C', resume: 'R', keep: 'K' }
 const KEY_CHOICE: Record<string, StaleChoice> = { c: 'close', r: 'resume', k: 'keep' }
 // 고른 것을 부르는 말 — 그대로는 「3일 뒤 다시」(계획서에 표시하고 3일을 다시 센다)
-const pickWord = (say: Say, choice: StaleChoice): string => say(choice === 'keep' ? 'stale.keepLater' : `stale.${choice}`)
+export const pickWord = (say: Say, choice: StaleChoice): string => say(choice === 'keep' ? 'stale.keepLater' : `stale.${choice}`)
+
+// 줄 오른쪽 아이콘 하나(줄에 올리거나 키보드로 들어가면 보인다) — 멈춘 일 · Action required 의 Blocked 닫기가 같이 쓴다
+export function PickIcon({ choice, label, pressed, onPick }: { choice: StaleChoice; label: string; pressed: boolean; onPick: () => void }) {
+  return (
+    <button type="button" className="wl-icon" data-choice={choice} aria-pressed={pressed} title={label} aria-label={label} onClick={onPick}>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {STALE_ICON[choice]}
+      </svg>
+    </button>
+  )
+}
 
 // 멈춘 일 — 접힌 묶음(누르면 펼침) · 줄에 마우스를 올리거나 키보드로 들어가면(focus-within) 아이콘 셋([닫기][이어 하기][3일 뒤 다시]) ·
 // 줄에서 C · R · K 로도 고른다 · 같은 것을 다시 고르면 풀린다 · 고른 것이 있으면 아래 적용 막대.
@@ -146,7 +157,7 @@ export function StaleSection({ items, open, onApply }: { items: WorkItem[]; open
         items.map((item, index) => {
           const choice = item.id ? picked[item.id] : undefined
           return (
-            <div key={item.id ?? index} className="wl-row wl-stale-row" data-tone="none" data-pick={choice || ''} tabIndex={0} aria-label={item.title} aria-keyshortcuts="C R K" onKeyDown={onKey(item)}>
+            <div key={item.id ?? index} className="wl-row wl-pick-row" data-tone="none" data-pick={choice || ''} tabIndex={0} aria-label={item.title} aria-keyshortcuts="C R K" onKeyDown={onKey(item)}>
               <button className="wl-main" type="button" tabIndex={-1} onClick={() => open(item)}>
                 <span className="wl-title">{item.title}</span>
                 <span className="wl-meta">
@@ -155,16 +166,9 @@ export function StaleSection({ items, open, onApply }: { items: WorkItem[]; open
                 </span>
               </button>
               <span className="wl-acts" role="group" aria-label={item.title}>
-                {STALE_CHOICES.map((option) => {
-                  const label = `${pickWord(say, option)} (${STALE_KEY[option]})`
-                  return (
-                    <button key={option} type="button" className="wl-icon" data-choice={option} aria-pressed={choice === option} title={label} aria-label={label} onClick={() => item.id && pick(item.id, option)}>
-                      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        {STALE_ICON[option]}
-                      </svg>
-                    </button>
-                  )
-                })}
+                {STALE_CHOICES.map((option) => (
+                  <PickIcon key={option} choice={option} label={`${pickWord(say, option)} (${STALE_KEY[option]})`} pressed={choice === option} onPick={() => item.id && pick(item.id, option)} />
+                ))}
               </span>
             </div>
           )
