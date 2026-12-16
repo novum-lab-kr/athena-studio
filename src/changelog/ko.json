@@ -1,4 +1,5 @@
 {
+  "Fix closed work lingering in the Work list": "닫은 일이 [작업] 목록에 한참 남던 문제 수정",
   "Add closing Blocked work from the Work popup — hover ✕ and confirm": "[작업] 팝업에서 Blocked 일 닫기 추가 — 호버 ✕ · 확인 창",
   "Fix Work Action required reasons sharing one color — Question gold, Prompt green, Blocked red": "[작업] 이유 색 구분 수정 — Question 금 · Prompt 초록 · Blocked 빨강",
   "Polish the tour — step order, Back button, wording and a first screen with only the help icon": "둘러보기 다듬기 — 순서 · 이전 버튼 · 안내 문구 · 팩 없는 첫 화면은 ? 아이콘만",

@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add closing Blocked work from the Work popup — hover ✕ and confirm
 
+### Fixed
+- Fix closed work lingering in the Work list
+
 ## 0.95 (v0.95.0 – · Dec 16, 2026)
 
 ### New
