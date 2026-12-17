@@ -104,3 +104,34 @@ p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'lesson-ap
 ["@studio", "pane", "list"]
 ["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
 ["@studio", "pane", "rename", "p7", "🤖 pm · 역할 검사"]
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --item naru
+--- exit 0
+--- stdout
+   시작 확인: idle
+올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
+p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'lesson-app' · cwd: <ATHENA>)
+--- stderr
+--- screen
+["@studio", "pane", "get", "p1"]
+["@studio", "workspace", "list"]
+["@studio", "workspace", "create", "--label", "lesson-app", "--cwd", "<ATHENA>/repos/lesson-app", "--no-focus"]
+["@studio", "tab", "rename", "t3", "lesson-app"]
+["@studio", "pane", "list"]
+["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
+["@studio", "pane", "rename", "p7", "🤖 pm · 역할 검사"]
+- Item: naru (pm)
+$ ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock ATHENA_STUDIO_CLI=<WORK>/bin/athena-studio-cli scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --resume 11111111-2222-3333-4444-555555555555
+--- exit 0
+--- stdout
+   시작 확인: idle
+올리는 방식: 사용자가 'PR 올려줘' 라고 할 때만 draft PR
+p7  (pm — 계획서 plans/task/20261005-pm-test.md · 새 workspace 'lesson-app' · cwd: <ATHENA>)
+--- stderr
+--- screen
+["@studio", "pane", "get", "p1"]
+["@studio", "workspace", "list"]
+["@studio", "workspace", "create", "--label", "lesson-app", "--cwd", "<ATHENA>/repos/lesson-app", "--no-focus"]
+["@studio", "tab", "rename", "t3", "lesson-app"]
+["@studio", "pane", "list"]
+["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
+["@studio", "pane", "rename", "p7", "🤖 pm · 역할 검사"]

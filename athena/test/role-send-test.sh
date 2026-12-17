@@ -6,6 +6,7 @@
 #   없으면: 받는 역할 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 그대로) + delegate.sh <역할> --item <아이템>(임시 칸이면 --beside 보낸 pane)
 #   양쪽 계획서 Progress 줄 · 사건 기록 role-send · 원문은 send/sent/ 로 · 띄우기 실패는 보낸 쪽 Progress 에 ⚠️
 #   같은 칸에 받는 역할 pane 이 여럿: 답장은 원래 요청을 보낸 pane · 아니면 진행 중 계획서 pane · 그래도 여럿이면 앞 pane — 보낸 쪽 Progress 에 이유
+#   아이템에 이어진 레포 칸(팩 repos[].items): 이름이 달라도 그 레포 칸의 받는 역할에 넣음 · 설정 전에 뜬 아이템 칸에 있으면 그 pane 에
 #   보안: 옛 기록만 legal 인 셸 pane · 이름표가 다른 pane 에는 넣지 않는다 · 목록 뒤 셸로 돌아간 pane 은 보내기 직전에 걸러 새로 띄운다 · 입력칸에 초안이 있으면 넣지 않고 ⚠️
 #
 # 사용: test/role-send-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
@@ -114,6 +115,36 @@ has "받는 쪽 Progress 줄" <(progress plans/task/20261208-legal-tea.md) "- [ 
 check "Progress 다음 절(Next)은 그대로" "$(grep -c '^### Next' "$BODY/$PM_PLAN")" 1
 has "사건 기록 role-send sent" "$EVENTS" '"result":"sent"'
 check "delegate 는 부르지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+
+echo "▶ 아이템에 이어진 레포 칸 — 팩 repos[].items (아이템 tea-box → 레포 svc)"
+cp "$BODY/pack/pack.json" "$WORK/pack.bak"
+python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["repos"][0]["items"]=["tea-box"]; json.dump(cfg, open(path,"w"))' "$BODY/pack/pack.json"
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w1","label":"svc"},{"id":"w2","label":"other"}]' > "$WORK/workspaces"
+write legal '레포 칸 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "레포 칸(svc)의 legal 에 넣음" "$WORK/log" "pane run p2 [pm → legal] 레포 칸 시험"
+check "같은 역할을 하나 더 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 설정을 넣기 전에 뜬 아이템 칸(w3)에 받는 역할이 남아 있으면 그 pane 에 — 레포 칸에 하나 더 띄우지 않는다
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w1","label":"svc"},{"id":"w3","label":"tea-box"}]' > "$WORK/workspaces"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p2","workspace_id":"w3","agent":"claude","label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes"
+write legal '옛 칸 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "옛 아이템 칸의 legal 에 넣음" "$WORK/log" "pane run p2 [pm → legal] 옛 칸 시험"
+check "옛 칸에 있으면 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 같은 레포 칸에 다른 아이템의 legal 만 있으면(계획서 Item 줄) 거기 넣지 않고 새로 띄운다
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w1","label":"svc"}]' > "$WORK/workspaces"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p8","workspace_id":"w1","agent":"claude","label":"🤖 legal · cake-box"}]' > "$WORK/panes"
+printf -- '# cake-box · 법\n\n## Checkpoint\n- Status: in_progress\n- Item: cake-box (legal)\n- Work ref: x\n' > "$BODY/plans/task/20261208-legal-cake.md"
+session p8 legal "plans/task/20261208-legal-cake.md"
+write legal '다른 아이템 시험'
+hook pm "$SEND/legal.md" > /dev/null
+hasnt "같은 칸이라도 다른 아이템의 legal 에 안 넣음" "$WORK/log" "pane run p8"
+has "그 아이템의 legal 을 새로 띄움" "$WORK/delegate" "legal"
+rm -f "$BODY/plans/task/20261208-legal-cake.md" "$FAKE_SESSIONS/p8.json" "$BODY/plans/task/"*-legal-다른*
+cp "$WORK/pack.bak" "$BODY/pack/pack.json"
 
 echo "▶ 보안 — 셸 pane · 다른 이름표 · 그사이 셸로 돌아간 pane 에는 넣지 않는다 · 입력칸 초안"
 printf '[{"id":"w1","label":"tea-box"}]' > "$WORK/workspaces"

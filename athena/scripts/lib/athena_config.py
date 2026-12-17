@@ -162,6 +162,18 @@ def repo_entry(cfg, repo_name):
     return next((entry for entry in cfg.get('repos', []) if entry.get('name') == repo_name), {})
 
 
+def item_space(cfg, item):
+    """아이템의 역할 pane 이 뜰 작업 공간 이름 — 그 아이템을 "items" 에 적은 레포(pack.json repos[].items · docs/pack.md)가 있으면 레포 이름, 없으면 아이템 이름.
+    아이템과 이름이 같은 레포가 있으면 그 레포가 먼저다(그 이름의 칸이 이미 그 레포 칸). delegate.sh · hooks/role-send.py · hooks/item-workspace.py 가 같이 쓴다"""
+    if repo_entry(cfg, item):
+        return item
+    for repo in cfg.get('repos', []):
+        items = repo.get('items')
+        if isinstance(items, list) and item in items:
+            return repo.get('name') or item
+    return item
+
+
 def is_direct(cfg, repo_name):
     """main 직접 레포인가 — 팩 pack.json 의 레포에 "direct": true. 워크트리·작업 브랜치·PR 없이 메인 체크아웃의 기준 브랜치에서 바로
     작업하고 commit.sh 로 커밋, ship.sh 가 PR 대신 origin/<prBase> 에 빨리 감기로 push 한다(docs/pack.md)."""

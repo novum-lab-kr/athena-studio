@@ -170,6 +170,12 @@ sc_studio_delegate_role() {
   # 아이템 이름 = 레포 이름이면 그 레포 칸 하나로 — 칸이 아직 없으면 폴더를 레포로 만든다(사용자 결정 2026-12-08 "합쳐줘")
   mkdir -p "$COPY/repos/lesson-app"
   step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --item lesson-app; cleanup_runner
+  # 팩 레포의 "items" 에 든 아이템(이름이 레포와 다르다 — naru → lesson-app)도 그 레포 칸 · 본체 루트에서 · 계획서에 Item 줄
+  python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["repos"].append({"name": "lesson-app", "items": ["naru"]}); json.dump(cfg, open(path,"w"))' "$COPY/athena.config.json"
+  step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --item naru; cleanup_runner
+  grep '^- Item:' "$COPY/plans/task/20261005-pm-test.md" >> "$RESULT"
+  # 다시 열기(lib/restore.mjs · pr-auto.mjs — --item 없이 --resume)도 그 줄을 읽어 같은 칸으로(맥락 문서가 하나뿐인 tea-club 으로 가지 않는다)
+  step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --resume 11111111-2222-3333-4444-555555555555; cleanup_runner
 }
 # 역할이 아이템 맥락 문서를 쓰면 자기 임시 칸 new-item-<무작위>(w1)를 아이템 이름으로 — 작업 공간 · 같은 이름 탭 바꾸기(item-workspace.py)
 # 맥락 문서가 아닌 파일 · 같은 이름 칸(w2 lesson-app — 레포 칸)이 이미 있음 · 옛 데몬(workspace rename 을 모름)은 바꾸지 않거나 실패를 삼키고 exit 0
@@ -188,6 +194,11 @@ sc_studio_item_workspace() {
   printf '# 찻집 구독 첫 사용자 찾기\n' > "$COPY/plans/task/20261208-pm-role.md"
   printf '{"tool_name": "Edit", "tool_input": {"file_path": "%s/plans/task/20261208-pm-role.md"}}' "$COPY" > "$WORK/plan.json"
   STEP_STDIN="$WORK/plan.json" step studio-itemws,studio "${IN_STUDIO[@]}" ATHENA_AGENT=pm ATHENA_PLAN=plans/task/20261208-pm-role.md -- python3 scripts/hooks/item-workspace.py
+  # 팩 레포의 "items" 에 든 아이템이면 임시 칸을 그 레포 이름(fe-web)으로 · 계획서에 Item 줄
+  python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["repos"].append({"name": "fe-web", "items": ["tea-club"]}); json.dump(cfg, open(path,"w"))' "$COPY/athena.config.json"
+  printf '# 찻집\n\n## Checkpoint\n- Work ref: x\n' > "$COPY/plans/task/20261208-pm-role.md"
+  STEP_STDIN="$WORK/item.json" step studio-itemws,studio "${IN_STUDIO[@]}" ATHENA_AGENT=pm ATHENA_PLAN=plans/task/20261208-pm-role.md -- python3 scripts/hooks/item-workspace.py
+  grep '^- Item:' "$COPY/plans/task/20261208-pm-role.md" >> "$RESULT"
 }
 sc_studio_workspace_up() {
   printf '#!/usr/bin/env bash\nfake-log athena-up "FIRST_RUN=${ATHENA_FIRST_RUN:-}"\n' > "$COPY/scripts/athena-up.sh"

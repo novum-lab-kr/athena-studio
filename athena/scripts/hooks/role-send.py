@@ -6,6 +6,7 @@
 무엇을: 역할이 `docs/knowledge/items/<아이템>/send/<받는 역할>.md` 를 쓰면(Write) 그 글을 받는 역할에게 넘긴다.
   - 받는 이름은 같은 팩 roles 의 다른 역할만 — 레포 담당 · reviewer · 아테나 · 팩 밖 이름은 거부하고 이유를 보낸 역할에게 돌려준다
   - 글만 넘긴다(명령 · 경로를 실행하지 않는다) — 머리 `[<보낸 역할> → <받는 역할>]` · 길면 앞부분과 원문 경로
+  - 아이템 칸 = 이름이 아이템인 칸 · 팩 레포 "items" 에 그 아이템이 있으면 그 레포 칸(athena_config.item_space — delegate.sh 배치와 같은 규칙)
   - 같은 아이템 칸(보낸 pane 의 작업 공간)에 받는 역할 pane 이 있으면 그 pane 에(send-text --wait-start) — 지금 목록에서 claude · codex 이고 이름표가 그 역할인 pane 만 ·
     보내기 직전 다시 확인(셸로 돌아간 pane 에 글 + Enter 를 넣지 않는다) · 입력칸에 사용자 초안이 있으면 기다렸다 그래도 있으면 넣지 않고 ⚠️ 로 남긴다,
     같은 칸에 그 역할 pane 이 여럿이면 답장은 원래 요청을 보낸 pane(send/sent/.reply-<보낸>-<받는>-<받은 pane>.json · 답장이 들어가면 지운다 · 그 pane 에 물은 pane 이 둘 이상이면 답장으로 보지 않는다) · 아니면 진행 중 계획서가 묶인 pane · 그래도 여럿이면 앞 pane(Progress 에 이유),
@@ -50,6 +51,15 @@ def load_roles() -> list:
         return [str(role) for role in (load(str(ATHENA_DIR)).get('roles') or [])]
     except (Exception, SystemExit):  # 팩이 없으면 load 가 SystemExit
         return []
+
+
+def space_names(item: str) -> list:
+    """아이템 칸으로 볼 이름 — 이어진 레포 칸이 먼저, 그다음 아이템 이름(설정 전에 뜬 칸). 잇지 않았으면 아이템 이름 하나"""
+    try:
+        from athena_config import item_space as space_of, load
+        return list(dict.fromkeys([space_of(load(str(ATHENA_DIR)), item), item]))
+    except (Exception, SystemExit):
+        return [item]
 
 
 def pack_state():
@@ -203,10 +213,18 @@ def remember_reply(job: dict, pane: str, waited: bool) -> None:
         pass
 
 
-def receiver_pane(backend, workspace: str, receiver: str, answer_to: str = '') -> tuple:
-    """같은 작업 공간에 떠 있는 받는 역할 pane — (pane, 고른 이유 · 여럿일 때만). 같은 칸에 그 역할이 여럿이면(끝난 계획서의 옛 pane 이 남았다 · 2026-12-08)
+def other_item(pane: str, receiver: str, item: str) -> bool:
+    """다른 아이템을 맡은 pane 인가 — 계획서 "- Item: <아이템> (<역할>)" 줄이 다른 아이템일 때만(줄이 없으면 모르니 거르지 않는다).
+    한 레포 칸에 아이템이 여럿 이어질 수 있다(팩 repos[].items)"""
+    from plan_update import plan_item
+    found = plan_item(plan_text(pane_plan(pane)), receiver)
+    return bool(found) and found != item
+
+
+def receiver_pane(backend, workspace: str, receiver: str, item: str, answer_to: str = '') -> tuple:
+    """같은 작업 공간에 떠 있는 받는 역할 pane(다른 아이템을 맡은 pane 은 빼고) — (pane, 고른 이유 · 여럿일 때만). 같은 칸에 그 역할이 여럿이면(끝난 계획서의 옛 pane 이 남았다 · 2026-12-08)
     ① 답장이면 원래 요청을 보낸 pane(answer_to) ② 진행 중 계획서가 묶인 pane ③ 그래도 여럿이면 목록 앞 pane — 여럿이었으면 이유를 돌려 계획서에 남긴다"""
-    found = [str(pane['id']) for pane in backend.list_panes() if role_pane(pane, workspace, receiver)]
+    found = [str(pane['id']) for pane in backend.list_panes() if role_pane(pane, workspace, receiver) and not other_item(str(pane['id']), receiver, item)]
     if len(found) < 2:
         return (found[0] if found else ''), ''
     if answer_to in found:
@@ -302,17 +320,17 @@ def new_plan(job: dict) -> str:
     return plan
 
 
-def item_space(backend, job: dict) -> tuple:
-    """아이템 칸 — (받는 역할을 찾을 작업 공간, 띄울 때 옆에 붙일 pane). 이름이 아이템인 칸이 있으면 그 칸(보낸 pane 이 임시 칸에 남았어도 — 같은 역할을 하나 더 띄우지 않게),
+def item_spaces(backend, job: dict) -> tuple:
+    """아이템 칸 — (받는 역할을 차례로 찾을 작업 공간들, 띄울 때 옆에 붙일 pane). 아이템 칸(space_names)이 있으면 그 칸(보낸 pane 이 임시 칸에 남았어도 — 같은 역할을 하나 더 띄우지 않게),
     없으면 보낸 칸이 아직 임시(new-item-…)일 때만 보낸 칸 · 보낸 pane 옆. 보낸 칸이 아이템과 상관없는 칸이면 찾지 않고 delegate.sh --item 이 아이템 칸을 만든다"""
     spaces = backend.list_workspaces()
-    named = next((str(space.get('id')) for space in spaces if str(space.get('label') or '') == job['item']), '')
+    named = [str(space.get('id')) for name in space_names(job['item']) for space in spaces if str(space.get('label') or '') == name]
     if named:
         return named, ''
     own = next((str(space.get('label') or '') for space in spaces if space.get('id') == job['workspace']), '')
     if job['workspace'] and TEMP_LABEL.match(own):
-        return job['workspace'], job['pane']
-    return '', ''
+        return [job['workspace']], job['pane']
+    return [], ''
 
 
 def launch(job: dict, beside: str) -> tuple:
@@ -368,10 +386,14 @@ def deliver(job: dict) -> None:
 def place(job: dict, head: str) -> tuple:
     """잠금 안 — 받는 pane 을 (다시) 찾아 넣거나 띄운다. (pane, 받는 계획서, 한 일)"""
     backend = screen.get_backend()
-    space, beside = item_space(backend, job)
+    spaces, beside = item_spaces(backend, job)
     waiting = reply_waiting(job)
     answer_to = reply_pane(waiting)
-    pane, why = receiver_pane(backend, space, job['to'], answer_to) if space else ('', '')
+    space, pane, why = '', '', ''
+    for space in spaces:
+        pane, why = receiver_pane(backend, space, job['to'], job['item'], answer_to)
+        if pane:
+            break
     state = ready_pane(backend, pane, space, job['to']) if pane else 'gone'
     if state == 'draft':
         raise RuntimeError(f'pane {pane} 입력칸에 보내지 않은 글이 있어(또는 입력칸을 읽지 못해) 넣지 않았다 — 원문 {job["sent"]}')

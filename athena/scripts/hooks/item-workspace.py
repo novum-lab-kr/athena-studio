@@ -4,12 +4,14 @@
 왜: delegate.sh 는 아이템 이름을 모를 때 역할 pane 을 띄울 때마다 따로인 임시 작업 공간 new-item-<무작위 6자> 에 띄운다. 아이템 이름은 역할이 맥락 문서
   docs/knowledge/items/<아이템>/context.md 를 쓸 때 정해진다(role-common.md) — 그때 왼쪽 칸 이름도 그 이름으로 바꾼다(2026-12-08 사용자 요청).
 무엇을: 쓴 파일이 그 맥락 문서이고, 부른 pane 의 작업 공간이 임시 칸일 때만 그 작업 공간 · 같은 이름 탭을 아이템 이름으로.
+  - 팩 레포 "items" 에 그 아이템이 있으면 아이템 이름 대신 그 레포 이름으로(athena_config.item_space — delegate.sh 가 그 아이템을 띄우는 칸과 같게)
   - 이미 그 이름의 칸이 있으면(같은 아이템 칸 · 같은 이름 레포 칸) 바꾸지 않는다 — 데몬은 pane 을 다른 작업 공간으로 옮기지 못해 같은 이름 칸이 둘 생긴다
   - 옛 데몬(DAEMON_CODE 20 전)은 workspace rename 을 몰라 실패한다 — 칸 이름만 그대로 두고 넘어간다(흔적은 events.jsonl item-workspace-skipped)
 pane 이름표도: 사이드바는 '🤖 <에이전트> · <브랜치>' 를 [왼쪽 브랜치 · 오른쪽 역할] 로 나눈다(앱 src/lib/space-names.mts).
   역할 pane 은 브랜치가 없어 왼쪽에 논의 주제를 둔다 — '🤖 <역할> · <주제>'(주제 = 계획서 제목 · /call 의 빈 제목이면 아이템 이름 · 2026-12-08 사용자 요청).
   delegate.sh 가 띄울 때 `--title` 로 만들고, 계획서 제목이 채워지거나 칸 이름이 바뀌면(이 훅) 다시 만든다.
 계획서 제목도: 맥락 문서를 쓸 때 계획서 제목이 /call 의 빈 제목이면 '# <아이템>' 으로 채운다(fill_title — 주제는 역할이 붙인다).
+계획서 Item 줄도: 맥락 문서를 쓸 때 "- Item: <아이템> (<역할>)" 을 적는다 — 다시 열 때(delegate.sh --resume) 같은 칸으로 간다.
 항상 exit 0 · 아무것도 출력하지 않는다(에이전트 일을 막지 않는다).
 """
 import json
@@ -90,8 +92,26 @@ def is_plan(event: dict) -> bool:
         return False
 
 
+def space_name(item: str) -> str:
+    """아이템 칸 이름 — 아이템에 이어진 레포 칸이면 레포 이름. 설정을 못 읽으면 아이템 이름"""
+    try:
+        from athena_config import item_space, load
+        return item_space(load(str(ATHENA_DIR)), item)
+    except (Exception, SystemExit):  # 팩이 없으면 load 가 SystemExit
+        return item
+
+
+def record_item(item: str) -> None:
+    """계획서에 이 역할이 맡은 아이템 줄 — 임시 칸으로 떠 delegate.sh 가 적지 못한 것"""
+    plan, agent = plan_path(), os.environ.get('ATHENA_AGENT') or ''
+    if not item or not agent or not plan or not pathlib.Path(plan).is_file():
+        return
+    from plan_update import update_plan, with_plan_item
+    update_plan(plan, lambda text: with_plan_item(text, agent, item))
+
+
 def rename(item: str) -> str:
-    """자기 칸이 임시 칸(new-item-…)이면 아이템 이름으로 — 지금 칸 이름을 돌려준다(이름표의 아이템 자리). 다른 임시 칸은 건드리지 않는다"""
+    """자기 칸이 임시 칸(new-item-…)이면 아이템 칸 이름(space_name)으로 — 이름표의 아이템 자리를 돌려준다. 다른 임시 칸은 건드리지 않는다"""
     backend = screen.get_backend()
     workspace_id = str(backend.self_info().get('workspace_id') or '')
     if not workspace_id:
@@ -101,13 +121,14 @@ def rename(item: str) -> str:
     label = str((mine or {}).get('label') or '')
     if not item or not TEMP_LABEL.match(label):
         return label  # 이미 이름이 있는 칸(아이템 · 레포)은 그대로
-    if any(space.get('label') == item for space in workspaces):
-        note(f'같은 이름 칸이 이미 있다: {item}')
+    name = space_name(item)
+    if any(space.get('label') == name for space in workspaces):
+        note(f'같은 이름 칸이 이미 있다: {name}')
         return label
-    backend.rename_workspace(workspace_id, item)
+    backend.rename_workspace(workspace_id, name)
     for tab in backend.list_tabs(workspace_id):
         if tab.get('label') == label:
-            backend.rename_tab(tab['id'], item)
+            backend.rename_tab(tab['id'], name)
     return item
 
 
@@ -149,6 +170,10 @@ def main() -> None:
         fill_title(item)
     except Exception as error:
         note(f'계획서 제목을 못 채웠다: {error}')
+    try:
+        record_item(item)
+    except Exception as error:
+        note(f'계획서 Item 줄을 못 적었다: {error}')
     try:
         retitle(rename(item))
     except Exception as error:  # 옛 데몬(모르는 동작) · 화면 없음 — 칸 · 이름표만 그대로

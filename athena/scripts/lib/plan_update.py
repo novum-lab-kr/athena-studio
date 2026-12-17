@@ -107,6 +107,22 @@ def sync_html(path, text):
     write_atomic(html, PLAN_MD_BLOCK.sub(lambda match: match.group(1) + '\n' + body + match.group(3), page, count=1))
 
 
+def plan_item(text, agent):
+    """계획서 Checkpoint "- Item: <아이템> (<역할>)" — 그 역할 pane 이 맡은 아이템. 없으면 '' """
+    found = re.search(rf'^- Item: ([a-z0-9][a-z0-9-]*) \({re.escape(agent)}\)$', text, re.M)
+    return found.group(1) if found else ''
+
+
+def with_plan_item(text, agent, item):
+    """그 역할의 Item 줄을 적는다(있으면 바꾼다 · 없으면 첫 Work ref 앞) — delegate.sh --resume 이 같은 칸에 다시 띄울 때 읽는다.
+    역할마다 한 줄 — 같은 계획서라도 역할마다 다른 아이템을 논의할 수 있다"""
+    line = f'- Item: {item} ({agent})'
+    same = re.compile(rf'^- Item: .* \({re.escape(agent)}\)$', re.M)
+    if same.search(text):
+        return same.sub(lambda match: line, text, count=1)
+    return re.sub(r'^(- Work ref:.*)$', lambda match: line + '\n' + match.group(1), text, count=1, flags=re.M)
+
+
 def update_plan(path, change):
     """잠금 안에서 지금 내용을 읽어 change(text) 로 바꾼다. 바꿀 게 없으면(None·같음) False. 바꾼 뒤 html 사본도 맞춘다"""
     path = pathlib.Path(path)
