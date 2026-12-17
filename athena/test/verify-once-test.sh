@@ -196,6 +196,14 @@ forwarder; gen_reuse >/dev/null; expect_runs 4 "레포 스크립트를 되돌리
 # 팩 prBase(dev)의 기준만 옮긴다 — 레포 이름으로 기준을 찾지 못하면(_generic) origin/main 을 봐 바뀐 것을 모른다
 GG update-ref refs/remotes/origin/dev HEAD; gen_reuse >/dev/null; expect_runs 5 "레포 이름으로 찾은 기준 커밋이 바뀌면 다시 돈다"
 
+# 설치가 안 돼 건너뛴 실행은 트리가 같아도 설치 뒤의 통과가 아니다(node_modules 는 트리 지문에 없다)
+fresh; mv "$GEN/node_modules" "$TMP/nm-away"
+out="$(ATHENA_VERIFY_DIR="$GEN" "$GEN_SCRIPT" 2>&1)"; rc=$?
+[ $rc = 0 ] && printf '%s' "$out" | grep -q 'node_modules 없음' && ok "설치 전 일반 모드 — 건너뛰고 끝난다(시험 조건)" || bad "설치 전 실행이 조건과 다름(rc=$rc): $out"
+mv "$TMP/nm-away" "$GEN/node_modules"; ATHENA_VERIFY_DIR="$GEN" "$ATH/scripts/verify/reuse.sh" gen >/dev/null 2>&1
+expect_runs 1 "설치 전에 건너뛴 기록은 설치 뒤 재사용하지 않는다(일반 모드)"
+ATHENA_VERIFY_DIR="$GEN" "$ATH/scripts/verify/reuse.sh" gen >/dev/null 2>&1; expect_runs 1 "설치 뒤 통과한 기록은 재사용"
+
 # 다른 단계를 더 하는 레포 스크립트 — 안에서 부른 공용 검증의 통과가 그 스크립트 전체의 통과로 남으면 안 된다
 cat > "$GEN_SCRIPT" <<'SCRIPT'
 #!/usr/bin/env bash

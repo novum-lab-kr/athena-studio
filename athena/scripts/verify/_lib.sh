@@ -33,6 +33,7 @@ set -uo pipefail
 VERIFY_LOG_DIR="${VERIFY_LOG_DIR:-$(mktemp -d /tmp/hermes-verify.XXXXXX)}"
 declare -a STEP_NAMES=() STEP_RESULTS=() STEP_SECS=() STEP_LOGS=()
 VERIFY_FAILED=0
+VERIFY_GENERIC_KEY=0; VERIFY_MISSING=0   # 공용 검증의 열쇠를 레포 스크립트로 맞췄나 · 설치가 안 돼 건너뛴 단계가 있나(verify_record_pass)
 VERIFY_SKIPPED=""   # 규칙이 아닌 건너뜀 단계 이름(| 구분) — 통과 기록에 남겨 엄격 모드 재사용을 판단한다
 # 통과 기록용 — 이 파일을 source 한 검증 스크립트와 그 인자(source 는 인자를 그대로 물려받는다)
 VERIFY_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -89,6 +90,7 @@ verify_use_repo_script() { # verify_use_repo_script <레포> [<인자…>] — r
   [ "$body" = 'exec "$(cd "$(dirname "$0")" && pwd)/_generic.sh" '"$repo"' "$@"' ] || return 0
   VERIFY_SCRIPT="$script"
   VERIFY_SCRIPT_ARGS="$*"
+  VERIFY_GENERIC_KEY=1
 }
 
 resolve_repo_dir() { # resolve_repo_dir <메인 체크아웃> — 검증할 트리 경로를 출력한다
@@ -125,6 +127,10 @@ verify_mark_start() {
 # 통과했으면 기록한다 — 시작 열쇠가 없거나(resolve_repo_dir 를 안 거친 스크립트) 끝 열쇠와 다르면(검증 중 트리가 바뀜) 기록하지 않는다
 verify_record_pass() { # verify_record_pass <레포명> <트리> <브랜치> <sha>
   [ "$VERIFY_RECORD" = 1 ] && [ "$VERIFY_FAILED" = 0 ] || return 0
+  # 공용 검증 — 설치 여부는 열쇠에 없다. 설치 전에 건너뛴 기록을 설치 뒤에 통과로 쓰지 않게 남기지 않는다
+  if [ "$VERIFY_GENERIC_KEY" = 1 ] && [ "$VERIFY_MISSING" = 1 ]; then
+    echo "(통과 기록 안 함 — 설치가 안 돼 건너뛴 단계가 있다)"; return 0
+  fi
   local start key dir file i
   start="$(cat "$VERIFY_LOG_DIR/.start-key" 2>/dev/null)"
   [ -n "$start" ] || return 0
@@ -210,6 +216,7 @@ verify_parallel_jobs() {
   echo "$jobs"
 }
 
+skip_step_missing() { VERIFY_MISSING=1; skip_step "$@"; }   # 설치가 안 돼(의존성 · 도구) 건너뜀 — 표와 엄격 모드 판정은 skip_step 과 같다
 skip_step() {
   STEP_NAMES+=("$1"); STEP_SECS+=("0"); STEP_LOGS+=("")
   VERIFY_SKIPPED="${VERIFY_SKIPPED:+$VERIFY_SKIPPED|}$1"
@@ -404,7 +411,7 @@ typecheck_step() {
   if [ "$kind" = tsc ]; then
     name="tsc --noEmit ($config)"
     for candidate in "$PWD/node_modules/.bin/tsc" "$top/node_modules/.bin/tsc"; do [ -x "$candidate" ] && { bin="$candidate"; break; }; done
-    [ -n "$bin" ] || { skip_step "$name" "typescript 가 설치되지 않음(node_modules/.bin/tsc 없음)"; return 0; }
+    [ -n "$bin" ] || { skip_step_missing "$name" "typescript 가 설치되지 않음(node_modules/.bin/tsc 없음)"; return 0; }
     if [ "$mode" = auto ]; then
       mode=--all
       [ "$config" = jsconfig.json ] && mode=--changed
@@ -416,8 +423,8 @@ typecheck_step() {
     name="pyright"
     if command -v uv >/dev/null 2>&1 && [ -f "$top/uv.lock" ] && uv run --frozen pyright --version >/dev/null 2>&1; then bin="uv run --frozen pyright"
     elif command -v pyright >/dev/null 2>&1; then bin=pyright
-    else skip_step "$name" "pyright 가 설치되지 않음 — uv add --dev pyright 또는 npm i -g pyright"; return 0; fi
-    command -v python3 >/dev/null 2>&1 || { skip_step "$name" "python3 없음 — pyright 결과를 읽지 못함"; return 0; }
+    else skip_step_missing "$name" "pyright 가 설치되지 않음 — uv add --dev pyright 또는 npm i -g pyright"; return 0; fi
+    command -v python3 >/dev/null 2>&1 || { skip_step_missing "$name" "python3 없음 — pyright 결과를 읽지 못함"; return 0; }
     [ "$mode" = auto ] && mode=--changed
   fi
 

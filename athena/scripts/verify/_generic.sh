@@ -22,7 +22,7 @@ if [ -f package.json ]; then
   PM=npm; [ -f "$REPO_DIR/pnpm-lock.yaml" ] && PM=pnpm; [ -f "$REPO_DIR/yarn.lock" ] && PM=yarn
   has_script() { node -e 'process.exit(require("./package.json").scripts?.[process.argv[1]] ? 0 : 1)' "$1"; }
   if [ ! -d node_modules ] && [ ! -d "$REPO_DIR/node_modules" ]; then
-    skip_step "$PM install 확인" "node_modules 없음 — $PM install 먼저"
+    skip_step_missing "$PM install 확인" "node_modules 없음 — $PM install 먼저"
   else
     if has_script lint; then run_step "$PM run lint" "$PM" run lint; else skip_step "lint" "package.json 에 lint 스크립트 없음"; fi
     if has_script typecheck; then run_step "$PM run typecheck" "$PM" run typecheck
@@ -33,10 +33,10 @@ if [ -f package.json ]; then
   fi
 elif [ -f pyproject.toml ]; then
   RUN=(); command -v uv >/dev/null 2>&1 && [ -f "$REPO_DIR/uv.lock" ] && RUN=(uv run --frozen)
-  if ${RUN[@]+"${RUN[@]}"} ruff --version >/dev/null 2>&1; then run_step "ruff check" ${RUN[@]+"${RUN[@]}"} ruff check .; else skip_step "ruff check" "ruff 없음"; fi
+  if ${RUN[@]+"${RUN[@]}"} ruff --version >/dev/null 2>&1; then run_step "ruff check" ${RUN[@]+"${RUN[@]}"} ruff check .; else skip_step_missing "ruff check" "ruff 없음"; fi
   # 설정(pyrightconfig.json · [tool.pyright])이 없으면 줄을 넣지 않는다 — 지금까지 통과하던 레포는 그대로
   typecheck_step "$REPO" || true
-  if ${RUN[@]+"${RUN[@]}"} pytest --version >/dev/null 2>&1; then run_step "pytest" ${RUN[@]+"${RUN[@]}"} pytest -q; else skip_step "pytest" "pytest 없음"; fi
+  if ${RUN[@]+"${RUN[@]}"} pytest --version >/dev/null 2>&1; then run_step "pytest" ${RUN[@]+"${RUN[@]}"} pytest -q; else skip_step_missing "pytest" "pytest 없음"; fi
 else
   skip_step "검증" "package.json·pyproject.toml 이 없다 — scripts/verify/$REPO.sh 를 레포에 맞게 쓴다"
 fi
