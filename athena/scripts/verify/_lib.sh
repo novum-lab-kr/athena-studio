@@ -79,6 +79,18 @@ verify_key() { # verify_key <검증 스크립트> <트리> <인자> — 통과 �
     "$(verify_merge_base_after_commit "$(basename "$script" .sh)" "$tree" || echo none)" "${ATHENA_VERIFY_FULL:-}" | shasum | cut -c1-24
 }
 
+# 공용 검증(_generic.sh)의 열쇠를 부른 레포 스크립트(scripts/verify/<레포>.sh) · 그 인자로 맞춘다 — reuse.sh 가 찾는 열쇠와 같게.
+#   exec · heavy.sh 를 거치면 $0 은 _generic.sh, 인자 맨 앞은 레포 이름이라 그대로 두면 기록을 영영 못 찾는다.
+#   _generic.sh 로 넘기기만 하는 스크립트(팩 틀 docs/templates/pack/verify.sh 의 exec 한 줄)일 때만 — 고유 단계가 더 있으면 공용 검증 통과가 그 스크립트 전체의 통과가 아니다
+verify_use_repo_script() { # verify_use_repo_script <레포> [<인자…>] — resolve_repo_dir(시작 열쇠)보다 먼저 부른다
+  local repo="$1" script="$VERIFY_LIB_DIR/$1.sh" body; shift
+  [ -f "$script" ] || return 0
+  body="$(grep -vE '^[[:space:]]*(#|$)' "$script")"
+  [ "$body" = 'exec "$(cd "$(dirname "$0")" && pwd)/_generic.sh" '"$repo"' "$@"' ] || return 0
+  VERIFY_SCRIPT="$script"
+  VERIFY_SCRIPT_ARGS="$*"
+}
+
 resolve_repo_dir() { # resolve_repo_dir <메인 체크아웃> — 검증할 트리 경로를 출력한다
   # ATHENA_VERIFY_DIR(워크트리)가 **같은 레포**의 워크트리일 때만 그쪽을 쓴다.
   # 다른 레포 워크트리를 가리키면 엉뚱한 트리를 검증하게 되므로 무시하고 메인 체크아웃을 쓴다.

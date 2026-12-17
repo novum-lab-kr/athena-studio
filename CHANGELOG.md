@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add linking an item to a repo — its role agents open in that repo's workspace
 
+### Fixed
+- Fix checks re-running at review and merge for repos on the shared check script
+
 ## 0.98 (v0.98.0 – · Dec 17, 2026)
 
 ### New

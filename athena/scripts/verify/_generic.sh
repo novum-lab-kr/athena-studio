@@ -9,6 +9,7 @@
 ATHENA_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ATHENA_DIR/scripts/verify/_lib.sh"
 REPO="${1:?사용: _generic.sh <레포> [<앱>]}"; APP="${2:-}"
+verify_use_repo_script "$@"   # 통과 기록의 열쇠를 scripts/verify/<레포>.sh 기준으로 — reuse.sh 가 찾을 수 있게
 REPO_DIR="$(resolve_repo_dir "$ATHENA_DIR/repos/$REPO")"
 [ -d "$REPO_DIR" ] || { echo "repos/$REPO 링크가 없습니다. scripts/setup.sh 를 실행하세요."; exit 2; }
 WORK_DIR="$REPO_DIR"; [ -n "$APP" ] && WORK_DIR="$REPO_DIR/apps/$APP"
