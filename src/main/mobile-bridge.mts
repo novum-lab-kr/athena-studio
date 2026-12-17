@@ -763,38 +763,44 @@ function planStatus(mdText: string): string {
 // 폰 결정 목록에서 빼는 Status — 보류(blocked)는 사용자가 결정을 미뤄 둔 것 · done 은 끝난 것
 const CLOSED_PLAN_STATUS = new Set(['blocked', 'done'])
 
-// 남은 결정이 있는 계획서 — plans/<폴더>/<이름>.html 중 같은 이름 .md 가 있는 것(artifacts 같은 그림 폴더는 md 가 없어 빠진다) · md Status 가 blocked · done 이면 뺀다
-export function openDecisionPlans(athenaDir: string): { plan: string; data: PlanData }[] {
-  const root = path.join(athenaDir, 'plans')
+// 열린 결정 콘솔 요청이면 그 계획서(아니면 null) — 맥 [작업] 이 콘솔을 여는 기준(kind decision + html)과 같고, html 은 그 계획서의 것이어야 한다.
+// 답했지만 전달 전(answered)은 맥처럼 세지 않는다 — 폰은 요청 줄의 "아직 전달 안 됨" 으로 보인다
+function consolePlanOf(request: unknown): string | null {
+  if (!request || typeof request !== 'object') return null
+  const { kind, state, plan, html } = request as { kind?: unknown; state?: unknown; plan?: unknown; html?: unknown }
+  if (kind !== 'decision' || state !== 'open' || typeof plan !== 'string' || !PLAN_ID.test(plan) || plan.split('/').includes('..')) return null
+  return html === plan.replace(/\.md$/, '.html') ? plan : null
+}
+
+// 폰 결정 줄 — 맥 [작업] 과 같은 요청 목록에서 결정 콘솔 요청이 열려 있고 남은 결정이 있는 계획서(오래 기다린 것 먼저 — 목록 차례).
+// 요청이 취소 · 만료되면 html 의 결정이 비어 있어도 나오지 않는다 · md 가 없거나 Status 가 blocked · done 이면 뺀다
+export function openDecisionPlans(athenaDir: string, requests: unknown[]): { plan: string; data: PlanData }[] {
   const found: { plan: string; data: PlanData }[] = []
-  let folders: string[] = []
-  try {
-    folders = fs.readdirSync(root).sort()
-  } catch {
-    return found
-  }
-  for (const folder of folders) {
-    let files: string[] = []
+  for (const plan of new Set(requests.map(consolePlanOf))) {
+    if (plan === null) continue
+    let mdText = ''
     try {
-      files = fs.readdirSync(path.join(root, folder)).sort()
+      mdText = fs.readFileSync(path.join(athenaDir, plan), 'utf8')
     } catch {
       continue
     }
-    for (const file of files) {
-      if (!file.endsWith('.html')) continue
-      const plan = `plans/${folder}/${file.replace(/\.html$/, '.md')}`
-      let mdText = ''
-      try {
-        mdText = fs.readFileSync(path.join(athenaDir, plan), 'utf8')
-      } catch {
-        continue
-      }
-      if (CLOSED_PLAN_STATUS.has(planStatus(mdText))) continue
-      const data = readPlanData(athenaDir, plan)
-      if (data && hasOpenDecisions(data)) found.push({ plan, data })
-    }
+    if (CLOSED_PLAN_STATUS.has(planStatus(mdText))) continue
+    const data = readPlanData(athenaDir, plan)
+    if (data && hasOpenDecisions(data)) found.push({ plan, data })
   }
   return found
+}
+
+// snapshot 의 요청 · 작업 줄 — 결정 줄(decision.list)로 나가는 계획서는 뺀다. 폰은 결정 줄 · 요청 줄 · 요청 줄이 없는 '내 답 기다림' 계획서 줄을 따로 그려
+// 하나라도 남으면 같은 결정이 두 줄이 된다. 결정 줄로 못 나가는 결정은 그대로 남는다.
+// 폰은 요청 목록으로 [패인] 탭 확인 요청 표시 · 팩 시트 숫자도 만들어 거기서도 빠진다(나누려면 폰 앱이 결정 요청을 알아봐야 한다)
+function withoutDecisionRows(athenaDir: string | null, requests: unknown[], work: MobileWork): { requests: unknown[]; work: MobileWork } {
+  const plans = new Set(athenaDir ? openDecisionPlans(athenaDir, requests).map(({ plan }) => plan) : [])
+  if (plans.size === 0) return { requests, work }
+  return {
+    requests: requests.filter((request) => !plans.has(consolePlanOf(request) ?? '')),
+    work: { ...work, doing: work.doing.filter((item) => !(item.waitingFor === 'answer' && plans.has(item.id ?? ''))) },
+  }
 }
 
 // 고른 값({D1: "B"} · 복수면 배열) → 결정 콘솔 [이대로 진행] 과 같은 글(plan-template.html buildPrompt — 콘솔도 언어와 상관없이 이 한국어 글)
@@ -1490,8 +1496,7 @@ export function createMobileBridge(deps: BridgeDeps) {
     const feed = mergeFeed(merges, details, now(), deps.gitMerges ? deps.gitMerges.bases() : {})
     const [spaces, icons] = await Promise.all([spacesOf(state, look), packIconTokens(look)])
     return {
-      requests,
-      work,
+      ...withoutDecisionRows(typeof deps.athenaDir === 'function' ? deps.athenaDir() : null, requests, work),
       usage,
       panes,
       spaces,
@@ -1721,10 +1726,11 @@ export function createMobileBridge(deps: BridgeDeps) {
     return { ok: true }
   }
 
-  // 결정 시트 — 남은 결정이 있는 계획서마다 결정(제목 · 설명 · 택1/복수 · 필수 · 선택지 · 확정값)
-  function decisionList() {
+  // 결정 시트 — 결정 요청이 열려 있고 남은 결정이 있는 계획서마다 결정(제목 · 설명 · 택1/복수 · 필수 · 선택지 · 확정값)
+  async function decisionList() {
+    const requests = await deps.requests()
     const dir = deps.athenaDir()
-    const plans = dir ? openDecisionPlans(dir) : []
+    const plans = dir ? openDecisionPlans(dir, requests) : []
     return {
       plans: plans.map(({ plan, data }) => ({
         plan,

@@ -9,6 +9,8 @@ const path = require('path')
 const protocol = require('../src/lib/protocol')
 const bridgeModule = require('../src/main/mobile-bridge.mts')
 
+const { normalizeRequests } = require('../src/lib/requests.mts')
+const { mobileWork } = require('../src/lib/work-model.mts')
 const { createMobileBridge, createMemoryTransport, macSpaces, spaceWorkspaceId, weekMerges, livePanes, paneSizes, readLeadPane, boardActionPoster, mobileInputAllowed, readPlanData, openDecisionPlans, decisionPrompt, repoOfCwd, paneWhere, otherPackCounts, mergeKey, parsePrView, parseShortstat, parsePrFull, parsePrFiles, PR_FILES_JQ, parseNumstat, mergeFlow, reviewersOf, createMergeDetails, mergeFeed, parseFirstParentLog, createGitMerges, GIT_LOG_FORMAT, GIT_LOG_MS, GIT_FETCH_MS, createPaneControl, isTerminalReply, isPointerHover, cellSize, imageType, decodeImage, imageFileName, saveImage, IMAGE_MAX_BYTES, IMAGE_KEEP_MS } = bridgeModule
 const { packView, bodyPacks, serverSummary, lookSource, mergeBases, createMobileServers } = require('../src/main/mobile-dev.mts')
 const { createServerPeek } = require('../src/lib/server-status.mts')
@@ -91,6 +93,8 @@ function writePlanHtml(dir, rel, plan) {
   fs.writeFileSync(file.replace(/\.md$/, '.html'), `<!-- 머리 -->\n<script id="plan-data">\nconst PLAN = ${JSON.stringify(plan)}\n</script>\n`)
   fs.writeFileSync(file, '# 계획서\n')
 }
+// 그 계획서 결정 콘솔의 요청 — 앱 요청 목록(src/lib/requests.mts normalizeRequests)이 내는 칸
+const consoleRequest = (plan, over = {}) => ({ id: `r-${plan}`, kind: 'decision', title: plan, plan, html: plan.replace(/\.md$/, '.html'), pane: 'p1', state: 'open', rev: 1, ...over })
 const SAMPLE_PLAN = {
   title: '모바일 앱',
   mdFile: 'plans/feature/a.md',
@@ -1150,8 +1154,9 @@ test('readPlanData · openDecisionPlans — 결정 콘솔 PLAN 블록에서, 남
     assert.deepEqual(data.decisions[0], { id: 'D1', title: '로그인', desc: '방식', type: 'single', required: true, options: [{ label: 'A 웹', desc: '브라우저', recommended: true, custom: false }, { label: 'B 앱', desc: '', recommended: false, custom: false }], decided: null })
     assert.deepEqual(data.decisions[2].decided, ['키체인'])
     assert.equal(readPlanData(dir, 'plans/../feature/a.md'), null)
-    assert.deepEqual(openDecisionPlans(dir).map((entry) => entry.plan), ['plans/feature/a.md'])
-    assert.deepEqual(openDecisionPlans(path.join(dir, '없음')), [])
+    const requests = ['plans/feature/a.md', 'plans/task/done.md', 'plans/task/empty.md', 'plans/task/bad.md', 'plans/artifacts/x.md', 'plans/../feature/a.md'].map((plan) => consoleRequest(plan))
+    assert.deepEqual(openDecisionPlans(dir, requests).map((entry) => entry.plan), ['plans/feature/a.md'])
+    assert.deepEqual(openDecisionPlans(path.join(dir, '없음'), requests), [])
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
@@ -1172,8 +1177,71 @@ test('openDecisionPlans — md Status 가 blocked · done 인 계획서는 남�
     // 본문에 같은 글이 있어도 Status 줄이 아니면 보지 않는다
     writePlanHtml(dir, 'plans/feature/mention.md', SAMPLE_PLAN)
     statusOf('plans/feature/mention.md', '- Status: planned\n- 메모: Status: blocked 로 두지 않는다')
-    assert.deepEqual(openDecisionPlans(dir).map((entry) => entry.plan), ['plans/feature/doing.md', 'plans/feature/mention.md', 'plans/feature/none.md'])
+    const requests = ['blocked', 'doing', 'done', 'mention', 'none'].map((name) => consoleRequest(`plans/feature/${name}.md`))
+    assert.deepEqual(openDecisionPlans(dir, requests).map((entry) => entry.plan), ['plans/feature/doing.md', 'plans/feature/mention.md', 'plans/feature/none.md'])
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('decision.list — 결정 요청이 열려 있는 계획서만 · 취소 · 만료(목록에 없음) · 답함(전달 전) · 콘솔 아닌 요청이면 결정이 비어 있어도 뺀다', async () => {
+  const dir = workDir()
+  for (const name of ['open', 'cancelled', 'expired', 'answered', 'question', 'no-console']) writePlanHtml(dir, `plans/task/${name}.md`, SAMPLE_PLAN)
+  // 닫힌 요청은 맥 [작업] 목록을 만드는 normalizeRequests 가 뺀다 — 코어 모양에서 시작해 같은 길로
+  const raw = (name, state, over = {}) => ({ id: `r-${name}`, kind: 'decision', title: name, state, rev: 1, createdAt: '2026-12-17T00:00:00.000Z', links: { plan: `plans/task/${name}.md`, html: `plans/task/${name}.html` }, ...over })
+  const listed = normalizeRequests({
+    ok: true,
+    requests: [raw('open', 'open'), raw('cancelled', 'cancelled'), raw('expired', 'expired'), raw('answered', 'answered'), raw('question', 'open', { kind: 'question' }), raw('no-console', 'open', { links: { plan: 'plans/task/no-console.md', html: null } })],
+  }).requests
+  const env = await setup({ athenaDir: () => dir, requests: () => listed })
+  try {
+    assert.deepEqual((await env.ask('decision.list')).result.plans.map((entry) => entry.plan), ['plans/task/open.md'])
+    // 결정 줄로 나간 요청만 snapshot 요청 줄에서 빠진다 — 두 번 보이지도, 양쪽에서 사라지지도 않는다
+    assert.deepEqual((await env.ask('snapshot')).result.requests.map((request) => request.id), ['r-answered', 'r-question', 'r-no-console'])
+  } finally {
+    await env.cleanup()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('snapshot.work — 결정 줄로 나가는 계획서는 작업 줄에서도 뺀다(폰 Action required 에 결정마다 한 줄) · 질문 · 취소된 결정 · 답 기다림이 아닌 줄은 그대로', async () => {
+  const dir = workDir()
+  const plans = Object.fromEntries(['open', 'question', 'cancelled', 'busy'].map((name) => [name, `plans/task/${name}.md`]))
+  for (const plan of Object.values(plans)) writePlanHtml(dir, plan, SAMPLE_PLAN)
+  const requests = [consoleRequest(plans.open), consoleRequest(plans.question, { kind: 'question', html: null })]
+  const card = (id) => ({ id, title: id, status: 'in_progress', column: 'doing', kind: 'plan', agents: [], waitingFor: 'agent' })
+  const work = { boardUp: true, boardError: null, ...mobileWork(Object.values(plans).map(card), requests) }
+  assert.equal(work.doing.length, 4)
+  const env = await setup({ athenaDir: () => dir, requests: () => requests, work: () => work })
+  try {
+    const snapshot = (await env.ask('snapshot')).result
+    const decisions = (await env.ask('decision.list')).result.plans.map((entry) => entry.plan)
+    assert.deepEqual(decisions, [plans.open])
+    assert.deepEqual(snapshot.work.doing.map((item) => item.id).sort(), [plans.busy, plans.cancelled, plans.question])
+    // 폰(athena-app progress.ts planRowsOf)처럼 — 결정 줄 + 요청 줄 + 요청이 가리키지 않는 답 기다림 계획서 줄
+    const asked = snapshot.requests.map((request) => request.plan)
+    const answerRows = snapshot.work.doing.filter((item) => item.waitingFor === 'answer' && !asked.includes(item.id)).map((item) => item.id)
+    assert.deepEqual([...decisions, ...asked, ...answerRows], [plans.open, plans.question])
+  } finally {
+    await env.cleanup()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('snapshot — 결정 줄로 못 나가는 열린 결정 요청(계획서 blocked · 콘솔을 못 읽음 · 본체 없음)은 요청 줄에 남는다', async () => {
+  const dir = workDir()
+  writePlanHtml(dir, 'plans/task/blocked.md', SAMPLE_PLAN)
+  fs.writeFileSync(path.join(dir, 'plans/task/blocked.md'), '# 계획서\n\n## Checkpoint\n- Status: blocked\n')
+  const requests = [consoleRequest('plans/task/blocked.md'), consoleRequest('plans/task/none.md')]
+  const env = await setup({ athenaDir: () => dir, requests: () => requests })
+  const bare = await setup({ requests: () => requests })
+  try {
+    assert.deepEqual((await env.ask('decision.list')).result.plans, [])
+    assert.deepEqual((await env.ask('snapshot')).result.requests, requests)
+    assert.deepEqual((await bare.ask('snapshot')).result.requests, requests)
+  } finally {
+    await env.cleanup()
+    await bare.cleanup()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
@@ -1204,7 +1272,7 @@ test('decisionPrompt — 결정 콘솔 [이대로 진행] 과 같은 글 · 확�
 test('decision.list · decision.answer picks — 남은 결정 목록(hasPane) · 고른 값만 보내면 맥이 콘솔 글을 만들어 by mobile 로 · 결정이 바뀌었으면 stale', async () => {
   const dir = workDir()
   writePlanHtml(dir, 'plans/feature/a.md', SAMPLE_PLAN)
-  const env = await setup({ athenaDir: () => dir })
+  const env = await setup({ athenaDir: () => dir, requests: () => [consoleRequest('plans/feature/a.md')] })
   try {
     const list = await env.ask('decision.list')
     assert.equal(list.ok, true)
