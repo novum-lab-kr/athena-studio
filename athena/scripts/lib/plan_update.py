@@ -107,6 +107,59 @@ def sync_html(path, text):
     write_atomic(html, PLAN_MD_BLOCK.sub(lambda match: match.group(1) + '\n' + body + match.group(3), page, count=1))
 
 
+FENCE = re.compile(r'^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$')  # ```코드``` 처럼 한 줄에서 닫은 것은 울타리가 아니다
+
+
+def _checkpoint_span(text):
+    """계획서 "## Checkpoint" 아래 첫 메타데이터 목록 자리(글자 시작 · 끝) — 없으면 (0, 0). 요청 원문 · 지시에 인용한 같은 모양 줄을 읽거나 고치지 않게
+    Markdown 코드 블록(``` · ~~~) 안의 제목 · 줄은 세지 않는다 · '## Checkpoint 운영 규칙' 같은 다른 제목도 아니다(PR #447 자동 리뷰)"""
+    position, start, fence, inside = 0, None, '', False
+    for line in text.split('\n'):
+        begin, position = position, position + len(line) + 1
+        if start is not None:   # 목록 안 — 이어지는 줄이 아니면 거기서 끝
+            if re.match(r'- |[ \t]+\S', line):
+                continue
+            return start, begin
+        mark = FENCE.match(line)
+        if fence:   # 코드 블록 안 — 같은 글자 · 같거나 긴 울타리만 닫는다
+            if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence) and not mark.group(2).strip():
+                fence = ''
+        elif mark:
+            fence = mark.group(1)
+        elif re.match(r'#{1,6} ', line):
+            if inside:
+                break
+            inside = line.rstrip() == '## Checkpoint'
+        elif inside and line.startswith('- '):
+            start = begin
+    return (start, len(text)) if start is not None else (0, 0)
+
+
+def plan_item(text, agent, session):
+    """계획서 Checkpoint "- Item: <아이템> (<역할> · <대화 id>)" — 그 대화의 역할이 맡은 아이템. 없으면 '' """
+    if not session:
+        return ''
+    start, end = _checkpoint_span(text)
+    found = re.search(rf'^- Item: ([a-z0-9][a-z0-9-]*) \({re.escape(agent)} · {re.escape(session)}\)$', text[start:end], re.M)
+    return found.group(1) if found else ''
+
+
+def with_plan_item(text, agent, item, session):
+    """그 대화의 Item 줄을 적는다(있으면 바꾼다 · 없으면 Checkpoint 의 Work ref 앞) — delegate.sh --resume 이 같은 칸에 다시 띄울 때 읽는다.
+    대화마다 한 줄 — 같은 계획서로 같은 역할을 둘 띄워 서로 다른 아이템을 논의할 수 있다(PR #447 자동 리뷰)"""
+    if not session:
+        return text
+    start, end = _checkpoint_span(text)
+    block = text[start:end]
+    line = f'- Item: {item} ({agent} · {session})'
+    same = re.compile(rf'^- Item: .* \({re.escape(agent)} · {re.escape(session)}\)$', re.M)
+    if same.search(block):
+        block = same.sub(lambda match: line, block, count=1)
+    else:
+        block = re.sub(r'^(- Work ref:.*)$', lambda match: line + '\n' + match.group(1), block, count=1, flags=re.M)
+    return text[:start] + block + text[end:]
+
+
 def update_plan(path, change):
     """잠금 안에서 지금 내용을 읽어 change(text) 로 바꾼다. 바꿀 게 없으면(None·같음) False. 바꾼 뒤 html 사본도 맞춘다"""
     path = pathlib.Path(path)

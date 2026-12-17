@@ -396,6 +396,7 @@ agent_fresh >/dev/null 2>&1
 sleep 1
 printf '{"session":"s-agent","agent":"athena-studio-fe","at":"t-a2"}\n' > "$SESSIONS/p4.json"   # 답이 pane 에 들어왔다
 finished
+wait_until "[ \"\$(count '$WORK/sent' '^SENT p1 📦')\" -ge 1 ]"   # 사건 기록 뒤에 보내는 📦 줄까지 — 다음 사례에 섞이지 않게
 check "기다리는 동안 답이 들어오면 지우지 않는다" "$(count "$WORK/sent" '^SENT p4 ')" 0
 check "사건 기록 result=new-input" "$(count "$EVENTS" '"result":"new-input"')" 1
 # 쉬는지 확인한 뒤 요청을 조회하는 사이(node — 0.2초~30초)에 바뀐 것 — /clear 직전에 다시 본다
@@ -405,7 +406,7 @@ during() {   # <이름> <조회 사이 일어난 일> <되돌리기>
   agent_fresh >/dev/null 2>&1
   wait_until "[ -f '$WORK/during-request.done' ]"
   sleep 1.5
-  check "요청을 조회하는 사이 $1 — 넣지 않는다" "$(count "$WORK/sent")" 0
+  check "요청을 조회하는 사이 $1 — 넣지 않는다" "$(count "$WORK/sent" '^SENT p4 ')" 0
   eval "$3"
   finished
   check "그 뒤 다시 쉬면 넣는다($1)" "$(count "$WORK/sent" '^SENT p4 /clear$')" 1

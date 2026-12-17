@@ -1,11 +1,20 @@
 {
-  "0.99": [
+  "0.100": [
     {
       "tag": "new",
       "en": "Add fresh chat restart for agents before a second compaction — work continues from the plan",
       "ko": "에이전트 대화가 두 번째로 압축되기 전에 새 대화로 이어 가기 추가 — 계획서 기준",
       "ja": "エージェントの会話が2回目に圧縮される前に新しい会話へ引き継ぐ機能を追加 — 計画書が基準",
       "zh": "新增 Agent 对话在第二次压缩前转入新对话的功能 — 按计划书继续"
+    }
+  ],
+  "0.99": [
+    {
+      "tag": "new",
+      "en": "Add linking an item to a repo — its role agents open in that repo's workspace",
+      "ko": "아이템을 레포에 잇는 설정 추가 — 역할 창이 그 레포 칸에서 열림",
+      "ja": "アイテムをリポジトリに紐づける設定を追加 — 役割エージェントがそのワークスペースで開く",
+      "zh": "新增将项目关联到仓库的设置 — 角色智能体在该仓库的工作区打开"
     }
   ],
   "0.98": [
