@@ -208,7 +208,7 @@ bin/athena pack check 코어 파일에 팩 names(회사 이름)가 있는지 —
   | 역할 | 어디에 붙나 | 이상한 값이면 |
   |---|---|---|
   | `agent` | 담당 에이전트 pane(`scripts/delegate.sh`) — 정식 계획서(`plans/{feature,bugfix,refactor}/…`) 작업 | 띄우지 않는다 |
-  | `agentLight` | 담당 에이전트 pane — 경량 계획서(`plans/task/…`)로 띄울 때. 없으면 `agent` 값 · 그것도 없으면 코어 기본값 `claude-opus-5-5`(새 팩은 `athena init` 이 같은 값을 적는다). 진짜 단순한 수정은 아테나가 `delegate.sh --model sonnet` 으로 그 한 번만 낮춘다(`docs/dispatch.md`) | 띄우지 않는다 |
+  | `agentLight` | 담당 에이전트 pane — 경량 계획서(`plans/task/…`)로 띄울 때. 없으면 `agent` 값 · 그것도 없으면 코어 기본값 `claude-opus-5-5`(새 팩은 `athena init` 이 같은 값을 적는다). 진짜 단순한 수정은 아테나가 `delegate.sh --size small` 으로 그 한 번만 낮춘다(`docs/dispatch.md`) | 띄우지 않는다 |
   | `reviewer` | reviewer pane(`scripts/delegate.sh`) | 띄우지 않는다 |
   | `reviewerEscalated` | reviewer pane — 그 계획서 Checkpoint 의 같은 레포 · 브랜치 `- Review result:` 마지막 줄이 `수정 필요` 일 때(고친 뒤 다시 리뷰). 레포 · 브랜치는 띄울 작업 트리(`--cwd`)로 `scripts/review-result.sh` 와 같은 방법으로 고른다. 없으면 `reviewer` 값 | 띄우지 않는다 |
   | `prReview` | PR 자동 리뷰 리뷰어가 Claude 일 때(`scripts/pr-auto.mjs`) · `prReview.codex` 는 리뷰어가 Codex 일 때(없으면 `~/.codex/config.toml` 맨 위 `model`). 없으면 기본 모델 | Claude 리뷰어 실패 → 리뷰어 부족(`docs/pr-auto.md`) |

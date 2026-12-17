@@ -5760,7 +5760,7 @@ window.addEventListener('keydown', (event) => {
           <li>&bull; ① 请求 — 对话 · /call · 待办问题 [작업 시작](开始工作)。同名界面在多个仓库(运营后台 · 用户网页等)时先问是哪一个</li>
           <li>&bull; ② triage — Athena 用一行告知: 📋 按轻量进行 — 理由 · 路径 / 📋 按正式进行 — 理由 · N 个决策 · 路径</li>
           <li>&bull; ③ 计划书(这里分路) — 轻量: plans/task/…md 自动创建,不展示 · 不需批准 / 正式: md + 同名 html 决策控制台(plans/{feature,bugfix,refactor}/… · scripts/plan-html.mjs) → [이대로 진행](按此进行)确定。确定前不派发</li>
-          <li>&bull; ④ 分支 · pane(这里汇合) — 计划书顶部的请求原文(用户原话 · 转述范围)为空时不从 Athena pane 打开,有则原样放在指令开头(范围与原文不同时作业者先问)。从 prBase 切出分支 · 工作树(new-branch.sh · /call 打开前先问分支),在该工作树用 delegate.sh --plan 打开 pane。正式按共享包 → 使用方仓库顺序,独立服务并行</li>
+          <li>&bull; ④ 分支 · pane(这里汇合) — 计划书顶部的请求原文(用户原话 · 转述范围)为空时不从 Athena pane 打开,有则原样放在指令开头(范围与原文不同时作业者先问)。从 prBase 切出分支 · 工作树(new-branch.sh · /call 打开前先问分支),在该工作树用 delegate.sh --plan --size 打开 pane。正式按共享包 → 使用方仓库顺序,独立服务并行</li>
           <li>&bull; ⑤ 工作 — 请求 → 修改 → 确认 diff · 报告,反复多次(full verify 在结束时一次 — ⑦ 提交)。不清楚的事实(外部契约 · 产品策略 · 默认行为)不猜,只停下那部分写进 Blocked,汇总成一个请求提问(bin/athena request open — [工作]&quot;等你处理&quot; · 选择题用 AskUserQuestion)。用户纠正或同一错误出现 3 次时当场提 📚 learn 问题</li>
           <li>&bull; ⑥ 评审(仅大范围修改) — 完成并报告大范围修改(新功能 · 结构变更 · 跨文件逻辑 · 安全 · 数据 · 外部契约)时,不分轻量 · 正式,不问就开评审(自动评审 · 是否大范围在结束时按 pr-auto.mjs --wide 的判定 — 敏感路径 · 代码文件 5 个以上 · 代码 150 行以上 · 计划书 Wide change: yes) — 小修改或反映评审意见后不开。用户说&quot;评审一下&quot;随时在旁边开 reviewer pane。reviewer 不重跑同一棵树已通过的验证(♻️ 复用)。需要决策(选项分叉)的加到同一计划书的决策控制台(plan-html.mjs --add · [이대로 진행] 发到该代理 pane)。需修复的不问就修,每项一行报告</li>
           <li>&bull; ⑦ 提交 — &quot;提交一下&quot;或 push 时用 commit.sh 提交(仅指定文件 · strict verify · 计划书 ## Commits)。可以多次</li>
@@ -5798,7 +5798,7 @@ window.addEventListener('keydown', (event) => {
           <li>&bull; 说&quot;按正式&quot;就走正式;正式规模的工作说&quot;直接改&quot;也按轻量(在报告中注明)。从轻量开始扩大到多仓库 · API 时停下转为正式</li>
           <li>&bull; 轻量也必读包 ROUTING.md · rules 的必读节 · gotchas。knowledge 只读需要的节</li>
           <li>&bull; 同一仓库再来工作且该仓库 pane 空闲、用户没在看时,发到那个 pane 而不是开新的(delegate.sh --reuse-pane) — 正在工作或开着提问框则在旁边开新 pane,用新分支(不复用进行中的分支)</li>
-          <li>&bull; 默认用轻量模型打开,只有真正简单的修改(局部文案 · 样式程度 · 不碰逻辑 · 数据 · 权限 · 外部契约且无需查原因 · 不确定就不用 · 不能与 --reuse-pane 同用)才加 --model sonnet(仅 Claude 引擎)</li>
+          <li>&bull; 交办时必须选择任务大小 — 真正简单的修改用 --size small(Sonnet),其余用 --size normal(沿用当前模型)。不选就不打开(局部文案 · 样式程度 · 不碰逻辑 · 数据 · 权限 · 外部契约且无需查原因 · 不确定就用 normal · 已打开的 pane 模型不变,续发时只提示)</li>
           <li>&bull; 问题 [작업 시작](开始工作)由 Athena 接手按此流程处理。选&quot;直接交给负责代理(仅调查)&quot;则只在生产基准工作树中调查 · 报告,不改代码</li>
           <li>&bull; 委派代理只用 Claude Code 启动(Codex 只作为 PR 自动评审的评审者)。在负责仓库的工作区另开 pane,拿到计划书 · 规则</li>
         </ul>
