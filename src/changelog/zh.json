@@ -1,4 +1,5 @@
 {
+  "Add linking an item to a repo — its role agents open in that repo's workspace": "新增将项目关联到仓库的设置 — 角色智能体在该仓库的工作区打开",
   "Add trimming of long command output in agent chats — full text kept in a file": "新增 Agent 对话中长命令输出的精简 — 全文保存在文件中",
   "Add task size when Athena hands off work — small fixes run on Sonnet": "新增 Athena 交办任务时选择任务大小 — 小修改使用 Sonnet",
   "Fix closed decisions lingering in the phone app's Work tab": "修复手机应用工作标签页中已关闭的决定仍然残留的问题",

@@ -1,4 +1,13 @@
 {
+  "0.99": [
+    {
+      "tag": "new",
+      "en": "Add linking an item to a repo — its role agents open in that repo's workspace",
+      "ko": "아이템을 레포에 잇는 설정 추가 — 역할 창이 그 레포 칸에서 열림",
+      "ja": "アイテムをリポジトリに紐づける設定を追加 — 役割エージェントがそのワークスペースで開く",
+      "zh": "新增将项目关联到仓库的设置 — 角色智能体在该仓库的工作区打开"
+    }
+  ],
   "0.98": [
     {
       "tag": "new",

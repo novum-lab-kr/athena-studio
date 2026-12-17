@@ -6,6 +6,7 @@
 #   없으면: 받는 역할 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 그대로) + delegate.sh <역할> --item <아이템>(임시 칸이면 --beside 보낸 pane)
 #   양쪽 계획서 Progress 줄 · 사건 기록 role-send · 원문은 send/sent/ 로 · 띄우기 실패는 보낸 쪽 Progress 에 ⚠️
 #   같은 칸에 받는 역할 pane 이 여럿: 답장은 원래 요청을 보낸 pane · 아니면 진행 중 계획서 pane · 그래도 여럿이면 앞 pane — 보낸 쪽 Progress 에 이유
+#   아이템에 이어진 레포 칸(팩 repos[].items): 이름이 달라도 그 레포 칸의 받는 역할에 넣음 · 설정 전에 뜬 아이템 칸에 있으면 그 pane 에
 #   보안: 옛 기록만 legal 인 셸 pane · 이름표가 다른 pane 에는 넣지 않는다 · 목록 뒤 셸로 돌아간 pane 은 보내기 직전에 걸러 새로 띄운다 · 입력칸에 초안이 있으면 넣지 않고 ⚠️
 #
 # 사용: test/role-send-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
@@ -18,7 +19,7 @@ FAIL=0
 
 BODY="$WORK/body"; DATA="$WORK/data"
 mkdir -p "$BODY/scripts/lib" "$BODY/scripts/hooks" "$BODY/plans/task" "$BODY/docs/knowledge/items/tea-box" "$BODY/pack" "$DATA/state/pane-sessions"
-cp "$SRC/scripts/hooks/role-send.py" "$BODY/scripts/hooks/"
+cp "$SRC/scripts/hooks/role-send.py" "$SRC/scripts/hooks/item-workspace.py" "$SRC/scripts/hooks/pane-session.py" "$BODY/scripts/hooks/"
 cp "$SRC/scripts/screen" "$SRC/scripts/new-plan.mjs" "$BODY/scripts/"
 cp "$SRC"/scripts/lib/*.py "$SRC"/scripts/lib/*.mjs "$SRC"/scripts/lib/*.json "$BODY/scripts/lib/"
 mkdir -p "$BODY/docs" && cp "$SRC/docs/plan-template-light.md" "$BODY/docs/"
@@ -31,7 +32,8 @@ SEND="$BODY/docs/knowledge/items/tea-box/send"
 # 보낸 쪽(pm · pane p1 · 작업 공간 w1) 계획서
 PM_PLAN="plans/task/20261208-pm-tea.md"
 printf -- '# tea-box · 첫 판\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: p0\n- Lead session: s-lead\n- Work ref: x\n\n### Progress\n- [x] 초안\n\n### Next\n1. 법 확인\n' > "$BODY/$PM_PLAN"
-session() { printf '{"pane":"%s","agent":"%s","plan":"%s"}' "$1" "$2" "${3:-}" > "$DATA/state/pane-sessions/$1.json"; }
+sid() { printf '00000000-0000-4000-8000-%012d' "${1#p}"; }   # pane 의 대화 id — p8 → 00000000-0000-4000-8000-000000000008
+session() { printf '{"pane":"%s","agent":"%s","plan":"%s","session":"%s"}' "$1" "$2" "${3:-}" "$(sid "$1")" > "$DATA/state/pane-sessions/$1.json"; }
 session p1 pm "$PM_PLAN"
 
 # 가짜 화면 CLI — 인자를 로그에 · panes / workspaces 파일이 목록
@@ -41,7 +43,13 @@ cat > "$WORK/cli/athena-studio-cli" <<'CLIEOF'
 printf '%s\n' "$*" >> "$FAKE_DIR/log"
 case "$1 $2" in
   'pane list') printf '{"panes":%s}\n' "$(cat "$FAKE_DIR/panes" 2>/dev/null || echo '[]')" ;;
-  'workspace list') printf '{"workspaces":%s}\n' "$(cat "$FAKE_DIR/workspaces" 2>/dev/null || echo '[]')" ;;
+  'workspace list')
+    # barrier 면 훅 둘이 다 여기까지 온 뒤에(둘 다 기록 전 확인을 지난 뒤) 같이 간다 — 겹친 맥락 문서 훅 시험(못 만나면 5초 뒤 그냥)
+    if [ -d "$FAKE_DIR/barrier" ]; then
+      : > "$FAKE_DIR/barrier/$PPID"
+      for _ in $(seq 50); do [ "$(ls "$FAKE_DIR/barrier" | wc -l)" -ge 2 ] && break; sleep 0.1; done
+    fi
+    printf '{"workspaces":%s}\n' "$(cat "$FAKE_DIR/workspaces" 2>/dev/null || echo '[]')" ;;
   'pane get') python3 -c 'import json,sys;src=sys.argv[1];panes=json.load(open(src)) if src else [];print(json.dumps({"pane":next((p for p in panes if p["id"]==sys.argv[2]),{})}))' \
       "$([ -f "$FAKE_DIR/panes-get" ] && echo "$FAKE_DIR/panes-get" || echo "$FAKE_DIR/panes")" "$3" ;;   # panes-get 이 있으면 다시 확인 때 그 목록(그사이 바뀐 pane)
   'pane read') if [ -f "$FAKE_DIR/screen-$3" ]; then cat "$FAKE_DIR/screen-$3"; else printf '❯ \n────────\n'; fi ;;   # 기본은 빈 Claude 입력칸
@@ -114,6 +122,190 @@ has "받는 쪽 Progress 줄" <(progress plans/task/20261208-legal-tea.md) "- [ 
 check "Progress 다음 절(Next)은 그대로" "$(grep -c '^### Next' "$BODY/$PM_PLAN")" 1
 has "사건 기록 role-send sent" "$EVENTS" '"result":"sent"'
 check "delegate 는 부르지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+
+echo "▶ 아이템에 이어진 레포 칸 — 팩 repos[].items (아이템 tea-box → 레포 svc)"
+cp "$BODY/pack/pack.json" "$WORK/pack.bak"
+python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["repos"][0]["items"]=["tea-box"]; json.dump(cfg, open(path,"w"))' "$BODY/pack/pack.json"
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w1","label":"svc"},{"id":"w2","label":"other"}]' > "$WORK/workspaces"
+write legal '레포 칸 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "레포 칸(svc)의 legal 에 넣음" "$WORK/log" "pane run p2 [pm → legal] 레포 칸 시험"
+check "같은 역할을 하나 더 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 설정을 넣기 전에 뜬 아이템 칸(w3)에 받는 역할이 남아 있으면 그 pane 에 — 레포 칸에 하나 더 띄우지 않는다
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w1","label":"svc"},{"id":"w3","label":"tea-box"}]' > "$WORK/workspaces"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p2","workspace_id":"w3","agent":"claude","label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes"
+write legal '옛 칸 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "옛 아이템 칸의 legal 에 넣음" "$WORK/log" "pane run p2 [pm → legal] 옛 칸 시험"
+check "옛 칸에 있으면 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 같은 레포 칸에 다른 아이템의 legal 만 있으면(계획서 Item 줄) 거기 넣지 않고 새로 띄운다
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w1","label":"svc"}]' > "$WORK/workspaces"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p8","workspace_id":"w1","agent":"claude","label":"🤖 legal · cake-box"}]' > "$WORK/panes"
+printf -- '# cake-box · 법\n\n## Checkpoint\n- Status: in_progress\n- Item: cake-box (legal · %s)\n- Work ref: x\n' "$(sid p8)" > "$BODY/plans/task/20261208-legal-cake.md"
+session p8 legal "plans/task/20261208-legal-cake.md"
+write legal '다른 아이템 시험'
+hook pm "$SEND/legal.md" > /dev/null
+hasnt "같은 칸이라도 다른 아이템의 legal 에 안 넣음" "$WORK/log" "pane run p8"
+has "그 아이템의 legal 을 새로 띄움" "$WORK/delegate" "legal"
+# 레포 칸이 이미 있으면 임시 칸 이름이 안 바뀐다 — 보낸 pm 과 받는 legal 이 같은 임시 칸에 남아 있으면 그 legal 에
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w5","label":"svc"},{"id":"w1","label":"new-item-aaaaaa"}]' > "$WORK/workspaces"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p2","workspace_id":"w1","agent":"claude","label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes"
+write legal '같은 임시 칸 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "같은 임시 칸의 legal 에 넣음" "$WORK/log" "pane run p2 [pm → legal] 같은 임시 칸 시험"
+check "같은 임시 칸에 있으면 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 레포 칸에서 다른 임시 칸으로 — 계획서 Item 줄이 이 아이템인 pane 만(줄이 없거나 다른 아이템이면 넣지 않고 새로 띄운다)
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w1","label":"svc"},{"id":"w6","label":"new-item-bbbbbb"}]' > "$WORK/workspaces"
+printf '[{"id":"p9","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p8","workspace_id":"w6","agent":"claude","label":"🤖 legal · x"}]' > "$WORK/panes"
+for item_case in 'cake-box:n:다른 아이템' 'tea-box:y:이 아이템'; do
+  : > "$WORK/log"; rm -f "$WORK/delegate"
+  printf -- '# x\n\n## Checkpoint\n- Status: in_progress\n- Item: %s (legal · %s)\n- Work ref: x\n' "${item_case%%:*}" "$(sid p8)" > "$BODY/plans/task/20261208-legal-cake.md"
+  write legal '다른 임시 칸 시험'
+  FROM_PANE=p9 hook pm "$SEND/legal.md" > /dev/null
+  expect="${item_case#*:}"
+  check "다른 임시 칸 · ${expect#*:} 의 legal 에 넣는가" "$(grep -q 'pane run p8' "$WORK/log" && echo y || echo n)" "${expect%%:*}"
+  check "다른 임시 칸 · ${expect#*:} — 새로 안 띄우는가" "$([ -f "$WORK/delegate" ] && echo n || echo y)" "${expect%%:*}"
+done
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf -- '# x\n\n## Checkpoint\n- Status: in_progress\n- Work ref: x\n' > "$BODY/plans/task/20261208-legal-cake.md"
+write legal '아이템 모르는 임시 칸 시험'
+FROM_PANE=p12 hook pm "$SEND/legal.md" > /dev/null
+hasnt "다른 임시 칸 · 아이템을 모르는 legal 에 안 넣음" "$WORK/log" "pane run p8"
+# 답장 — 임시 칸의 legal(p8 · Item 줄 없음)이 레포 칸의 tech 에 묻고 tech 가 답하면, 레포 칸에 다른 legal(p2)이 있어도 물은 p8 에
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '[{"id":"p2","workspace_id":"w1","agent":"claude","label":"🤖 legal · tea-box · 법"},{"id":"p10","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"},{"id":"p8","workspace_id":"w6","agent":"claude","label":"🤖 legal · x"}]' > "$WORK/panes"
+session p10 tech ""
+write tech '임시 칸에서 묻기'
+FROM_PANE=p8 hook legal "$SEND/tech.md" > /dev/null
+has "임시 칸에서 레포 칸의 tech 에 넣음" "$WORK/log" "pane run p10 [legal → tech] 임시 칸에서 묻기"
+write legal '임시 칸으로 답하기'
+FROM_PANE=p10 hook tech "$SEND/legal.md" > /dev/null
+has "답장은 임시 칸의 물은 pane 에" "$WORK/log" "pane run p8 [tech → legal] 임시 칸으로 답하기"
+hasnt "답장을 레포 칸의 다른 legal 에 안 넣음" "$WORK/log" "pane run p2"
+check "묻기 · 답장에 새로 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 레포 하나에 아이템이 둘 이어져 있으면 칸 이름만으로는 어느 아이템인지 모른다 — Item 줄 없는 legal 에 넣지 않고 새로 띄운다(PR #447 자동 리뷰 1)
+python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["repos"][0]["items"]=["tea-box","cake-box"]; json.dump(cfg, open(path,"w"))' "$BODY/pack/pack.json"
+printf '[{"id":"w1","label":"svc"}]' > "$WORK/workspaces"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · x"},{"id":"p8","workspace_id":"w1","agent":"claude","label":"🤖 legal · x"}]' > "$WORK/panes"
+session p8 legal "plans/task/20261208-legal-cake.md"
+for item_case in ':n:Item 줄 없음' 'cake-box:n:다른 아이템' 'tea-box:y:이 아이템'; do
+  : > "$WORK/log"; rm -f "$WORK/delegate"
+  name="${item_case%%:*}"; expect="${item_case#*:}"
+  printf -- '# x\n\n## Checkpoint\n- Status: in_progress\n%s- Work ref: x\n' "${name:+- Item: $name (legal · $(sid p8))
+}" > "$BODY/plans/task/20261208-legal-cake.md"
+  write legal '아이템 둘인 레포 칸 시험'
+  hook pm "$SEND/legal.md" > /dev/null
+  check "아이템 둘인 레포 칸 · ${expect#*:} 의 legal 에 넣는가" "$(grep -q 'pane run p8' "$WORK/log" && echo y || echo n)" "${expect%%:*}"
+  check "아이템 둘인 레포 칸 · ${expect#*:} — 새로 안 띄우는가" "$([ -f "$WORK/delegate" ] && echo n || echo y)" "${expect%%:*}"
+done
+# 레포와 이름이 같은 아이템 폴더가 있어도 아이템 둘이 같이 쓰는 칸이다
+python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["repos"][0]["items"]=["tea-box"]; json.dump(cfg, open(path,"w"))' "$BODY/pack/pack.json"
+mkdir -p "$BODY/docs/knowledge/items/svc"
+printf -- '# x\n\n## Checkpoint\n- Status: in_progress\n- Work ref: x\n' > "$BODY/plans/task/20261208-legal-cake.md"
+: > "$WORK/log"; rm -f "$WORK/delegate"
+write legal '이름 같은 아이템 시험'
+hook pm "$SEND/legal.md" > /dev/null
+hasnt "이름 같은 아이템이 있는 레포 칸 · Item 줄 없는 legal 에 안 넣음" "$WORK/log" "pane run p8"
+rmdir "$BODY/docs/knowledge/items/svc"
+# 답장을 기다리는 동안 물은 pane 의 아이템이 바뀌었으면 답장이라도 넣지 않는다(자동 리뷰 3)
+printf '[{"id":"p8","workspace_id":"w1","agent":"claude","label":"🤖 legal · x"},{"id":"p10","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+printf -- '# x\n\n## Checkpoint\n- Status: in_progress\n- Item: tea-box (legal · %s)\n- Work ref: x\n' "$(sid p8)" > "$BODY/plans/task/20261208-legal-cake.md"
+: > "$WORK/log"; rm -f "$WORK/delegate"
+write tech '아이템 바뀌기 전 묻기'
+FROM_PANE=p8 hook legal "$SEND/tech.md" > /dev/null
+has "아이템이 바뀌기 전 물음이 들어감" "$WORK/log" "pane run p10 [legal → tech] 아이템 바뀌기 전 묻기"
+printf -- '# x\n\n## Checkpoint\n- Status: in_progress\n- Item: cake-box (legal · %s)\n- Work ref: x\n' "$(sid p8)" > "$BODY/plans/task/20261208-legal-cake.md"
+write legal '아이템 바뀐 뒤 답하기'
+FROM_PANE=p10 hook tech "$SEND/legal.md" > /dev/null
+hasnt "아이템이 바뀐 pane 에는 답장도 안 넣음" "$WORK/log" "pane run p8"
+has "바뀐 뒤 답장은 새로 띄운 legal 로" "$WORK/delegate" "legal"
+
+echo "▶ 계획서 Item 줄 — 대화(세션)마다 한 줄"
+# 맥락 문서 훅은 임시 칸에서 아직 아이템이 없는 역할만 한 번 적는다(자동 리뷰 2)
+ITEM_PLAN="$BODY/plans/task/20261208-pm-item.md"
+context() {   # context <대화> <아이템>
+  printf '{"session_id":"%s","tool_name":"Write","tool_input":{"file_path":"%s/docs/knowledge/items/%s/context.md"}}' "$1" "$BODY" "$2" | env ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 \
+    ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" ATHENA_AGENT=pm ATHENA_PLAN="plans/task/20261208-pm-item.md" python3 "$BODY/scripts/hooks/item-workspace.py"
+}
+items() { grep '^- Item:' "$ITEM_PLAN" | tr '\n' '|'; }
+blank() { printf -- '# 요청\n\n## 요청 원문\n- Item: tea-box (pm · %s)\n- Work ref: 예시\n\n## Checkpoint\n- Status: in_progress\n%s- Work ref: x\n\n### Progress\n' "$1" "${2:-}" > "$ITEM_PLAN"; }
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · x"}]' > "$WORK/panes"
+EXAMPLE="- Item: tea-box (pm · $(sid p1))|"
+blank "$(sid p1)" "- Item: naru (pm · $(sid p1))
+"
+printf '[{"id":"w1","label":"naru"}]' > "$WORK/workspaces"
+context "$(sid p1)" cake-box
+check "이름 있는 칸 · 아이템 있음 — 다른 맥락 문서를 고쳐도 그대로" "$(items)" "${EXAMPLE}- Item: naru (pm · $(sid p1))|"
+printf '[{"id":"w1","label":"new-item-aaaaaa"}]' > "$WORK/workspaces"
+: > "$WORK/log"
+context "$(sid p1)" cake-box
+check "임시 칸 · 아이템 있음 — 그대로" "$(items)" "${EXAMPLE}- Item: naru (pm · $(sid p1))|"
+hasnt "임시 칸 · 다른 아이템 — 칸 이름도 그대로" "$WORK/log" "workspace rename"
+blank "$(sid p1)"
+printf '[{"id":"w1","label":"svc"}]' > "$WORK/workspaces"
+context "$(sid p1)" cake-box
+check "이름 있는 칸 · 아이템 없음 — 안 적음" "$(items)" "$EXAMPLE"
+printf '[{"id":"w1","label":"new-item-aaaaaa"}]' > "$WORK/workspaces"
+context "$(sid p1)" cake-box
+check "임시 칸 · 아이템 없음 — 요청 원문 예시가 아니라 Checkpoint 에 적음(자동 리뷰 5)" "$(sed -n '/^## Checkpoint/,$p' "$ITEM_PLAN" | grep '^- Item:')" "- Item: cake-box (pm · $(sid p1))"
+check "요청 원문은 그대로" "$(sed -n '/^## 요청 원문/,/^## Checkpoint/p' "$ITEM_PLAN" | grep -c '^- ')" 2
+# 같은 계획서로 연 pm 둘 — 둘째가 첫째 줄을 바꾸지 않는다(자동 리뷰 4)
+context "$(sid p2)" tea-box
+check "대화마다 따로 적음" "$(sed -n '/^## Checkpoint/,$p' "$ITEM_PLAN" | grep '^- Item:' | tr '\n' '|')" "- Item: cake-box (pm · $(sid p1))|- Item: tea-box (pm · $(sid p2))|"
+# 대화를 지우면(/clear) 새 대화 id 로 이어 적는다
+session p1 pm "plans/task/20261208-pm-item.md"
+fire() { printf '{"session_id":"%s","cwd":"/tmp","source":"%s"}' "$2" "$1" | env ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/x \
+  ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" ATHENA_AGENT=pm ATHENA_PLAN="plans/task/20261208-pm-item.md" env -u CLAUDE_CODE_ENTRYPOINT python3 "$BODY/scripts/hooks/pane-session.py"; }
+fire clear "$(sid p31)"
+has "대화를 지우면 새 대화에 같은 아이템" "$ITEM_PLAN" "- Item: cake-box (pm · $(sid p31))"
+has "지우기 전 대화 줄도 남음" "$ITEM_PLAN" "- Item: cake-box (pm · $(sid p1))"
+fire startup "$(sid p32)"
+hasnt "새로 켠 대화에는 안 이어 적음" "$ITEM_PLAN" "$(sid p32)"
+# 요청 원문이 다른 계획서의 Checkpoint 를 코드 블록으로 통째로 인용해도 진짜 Checkpoint 첫 목록에만 적고 읽는다(자동 리뷰 2라운드 1)
+quoted() {   # quoted <울타리> <진짜 목록에 더할 줄>
+  printf -- '# 요청\n\n## 요청 원문\n%smd\n## Checkpoint\n- Item: tea-box (pm · %s)\n- Work ref: 예시\n%s\n\n## Checkpoint 운영 규칙\n- Work ref: 설명\n\n## Checkpoint\n- Status: in_progress\n%s- Work ref: x\n\n메모\n- Item: tea-box (pm · %s)\n\n### Progress\n' \
+    "$1" "$(sid p1)" "$1" "${2:-}" "$(sid p1)" > "$ITEM_PLAN"
+}
+plan_update() {   # plan_update <python 식> — text 가 계획서 글
+  python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from plan_update import plan_item, with_plan_item; text = open(sys.argv[2], encoding="utf-8").read(); sys.stdout.write(eval(sys.argv[3], {"plan_item": plan_item, "with_plan_item": with_plan_item, "text": text, "session": sys.argv[4]}))' \
+    "$BODY/scripts/lib" "$ITEM_PLAN" "$1" "$(sid p1)"
+}
+for fence in '```' '~~~~'; do
+  quoted "$fence"
+  check "인용한 Checkpoint($fence) — 예시 줄은 읽지 않음" "$(plan_update 'plan_item(text, "pm", session)')" ""
+  plan_update 'with_plan_item(text, "pm", "naru", session)' > "$WORK/written"
+  quoted "$fence" "- Item: naru (pm · $(sid p1))
+"
+  check "인용한 Checkpoint($fence) — 진짜 첫 목록에만 적음" "$(diff "$WORK/written" "$ITEM_PLAN" && echo same)" same
+  check "인용한 Checkpoint($fence) — 진짜 줄을 읽음" "$(plan_update 'plan_item(text, "pm", session)')" naru
+done
+printf -- '# 요청\n\n```한 줄 코드``` 설명\n\n## Checkpoint\n- Item: naru (pm · %s)\n- Work ref: x\n' "$(sid p1)" > "$ITEM_PLAN"
+check "한 줄에서 닫은 코드는 울타리가 아님 — 아래 Checkpoint 를 읽음" "$(plan_update 'plan_item(text, "pm", session)')" naru
+# 같은 대화의 첫 맥락 문서 훅 둘이 겹쳐도 먼저 적은 아이템 하나로 — Item 줄 · 제목 · 칸 이름이 같다(자동 리뷰 2라운드 2)
+for round in 1 2 3; do
+  printf -- '# pm 작업 (pane 에서 지시)\n\n## Checkpoint\n- Status: in_progress\n- Work ref: x\n\n### Progress\n' > "$ITEM_PLAN"
+  printf '[{"id":"w1","label":"new-item-aaaaaa"}]' > "$WORK/workspaces"
+  : > "$WORK/log"; rm -rf "$WORK/barrier"; mkdir "$WORK/barrier"
+  context "$(sid p1)" apple-box & context "$(sid p1)" berry-box & wait
+  check "겹친 훅 $round — 둘 다 기록 전 확인을 지남" "$(ls "$WORK/barrier" | wc -l | tr -d ' ' | sed 's/^[2-9]$/y/')" y
+  settled="$(sed -n 's/^- Item: \([a-z-]*\) (pm · .*/\1/p' "$ITEM_PLAN")"
+  check "겹친 훅 $round — Item 줄 하나" "$(printf '%s\n' "$settled" | grep -c -- '-box$')" 1
+  check "겹친 훅 $round — 제목도 그 아이템" "$(head -1 "$ITEM_PLAN")" "# $settled"
+  check "겹친 훅 $round — 칸 이름도 그 아이템만" "$(sed -n 's/^workspace rename w1 //p' "$WORK/log" | sort -u)" "$settled"
+done
+rm -rf "$WORK/barrier"
+session p1 pm "$PM_PLAN"
+# 칸 이름으로 쓸 수 없는 레포 이름이면 아이템 이름 그대로
+check "이상한 레포 이름은 안 씀" "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from athena_config import item_space
+names = ["svc", "a\x27b", "../x", "..", 3]
+print(" ".join(item_space({"repos": [{"name": name, "items": ["tea-box"]}]}, "tea-box") for name in names))' "$SRC/scripts/lib")" "svc tea-box tea-box tea-box tea-box"
+rm -f "$BODY/plans/task/20261208-legal-cake.md" "$FAKE_SESSIONS/p8.json" "$FAKE_SESSIONS/p10.json" "$BODY/plans/task/"*-legal-다른* "$BODY/plans/task/"*-legal-아이템*
+cp "$WORK/pack.bak" "$BODY/pack/pack.json"
 
 echo "▶ 보안 — 셸 pane · 다른 이름표 · 그사이 셸로 돌아간 pane 에는 넣지 않는다 · 입력칸 초안"
 printf '[{"id":"w1","label":"tea-box"}]' > "$WORK/workspaces"

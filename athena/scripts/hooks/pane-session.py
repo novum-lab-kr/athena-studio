@@ -10,6 +10,7 @@ pane 마다 파일 하나라 동시에 여러 세션이 시작돼도 서로 덮�
 아테나 pane 에서 대화를 지워 새로 시작하면(SessionStart source=clear — Claude /clear · Codex /new) 옛 대화를 가리키던 진행 중 계획서
 "- Lead session:" · 모아 둔 lead-send 글을 새 대화로 옮긴다(lib/lead_rebind.py — 사용자가 손으로 지우면 아무도 안 옮겨 에이전트 보고가
 "담당 대화가 바뀌었다" 로 막혔다 · 2026-11-11 p1m). lead-fresh.py 가 지운 때도 같은 일을 해서 두 번 돌아도 결과가 같다.
+역할 에이전트 pane 에서 대화를 지우면 계획서 "- Item: <아이템> (<역할> · <대화 id>)" 줄을 새 대화에도 이어 적는다(옛 줄은 남긴다 — 그 대화를 다시 열 수 있다).
 """
 import datetime
 import json
@@ -104,6 +105,11 @@ def main() -> None:
     try:
         previous = record(pane, event)
         session = str(event.get('session_id') or '')
+        if event.get('source') == 'clear' and os.environ.get('ATHENA_AGENT') and previous and previous != session:
+            try:
+                carry_item(previous, session)
+            except Exception:
+                pass
         if event.get('source') == 'clear' and not os.environ.get('ATHENA_AGENT') and previous and previous != session:
             try:
                 # 여기서 늦게 부른다 — lead_rebind(→ pane_request → prompt-menu.json)를 못 불러도 pane 기록은 그대로 남게
@@ -114,6 +120,17 @@ def main() -> None:
     finally:
         if notice:
             print(json.dumps({'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': notice}}, ensure_ascii=False))
+
+
+def carry_item(previous: str, session: str) -> None:
+    """대화를 지운 역할 pane — 옛 대화가 맡던 아이템을 새 대화 줄로도(lib/plan_update.py plan_item)"""
+    from plan_update import plan_item, update_plan, with_plan_item
+    plan, agent = os.environ.get('ATHENA_PLAN') or '', os.environ['ATHENA_AGENT']
+    if not plan or not (ATHENA_DIR / plan).is_file():
+        return
+    item = plan_item((ATHENA_DIR / plan).read_text(encoding='utf-8'), agent, previous)
+    if item:
+        update_plan(str(ATHENA_DIR / plan), lambda text: with_plan_item(text, agent, item, session))
 
 
 def record(pane: str, event: dict) -> str:

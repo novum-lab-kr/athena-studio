@@ -1,4 +1,5 @@
 {
+  "Add linking an item to a repo — its role agents open in that repo's workspace": "아이템을 레포에 잇는 설정 추가 — 역할 창이 그 레포 칸에서 열림",
   "Add trimming of long command output in agent chats — full text kept in a file": "에이전트 대화에서 긴 명령 출력 줄이기 추가 — 전문은 파일로 보관",
   "Add task size when Athena hands off work — small fixes run on Sonnet": "아테나가 일을 맡길 때 작업 크기 고르기 추가 — 작은 수정은 Sonnet",
   "Fix closed decisions lingering in the phone app's Work tab": "폰 앱 작업 탭에 닫힌 결정이 남던 문제 수정",

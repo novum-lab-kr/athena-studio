@@ -322,28 +322,35 @@ PYEOF
 # 서버 에이전트(pack.json servers[].agents) · 역할 에이전트(pack.json roles — pm · strategy · growth · legal · tech · design)는 담당 레포가 없다 — 폴더는 본체 루트.
 # 작업 공간은 서버 에이전트면 에이전트 이름, 역할 에이전트면 **아이템 이름**(같은 아이템의 역할들이 한 칸에 — 왼쪽 칸은 아테나 · 레포 · 서버 · 아이템만):
 # --item → 맥락 문서가 있는 아이템 폴더(docs/knowledge/items/<아이템>/context.md)가 하나뿐이면 그것(역할도 그 아이템으로 일한다 — role-common.md 1번) → 임시 이름 new-item-<무작위 6자>(띄울 때마다 따로)
-# 임시 칸 new-item-… 은 역할이 아이템 맥락 문서를 처음 쓸 때 훅이 아이템 이름으로 바꾼다(scripts/hooks/item-workspace.py) · 아이템 이름 = 레포 이름이면 그 레포 칸(아래 배치)
+# 임시 칸 new-item-… 은 역할이 아이템 맥락 문서를 처음 쓸 때 훅이 아이템 이름으로 바꾼다(scripts/hooks/item-workspace.py) · 아이템 이름 = 레포 이름이거나
+# 팩 레포의 "items" 에 그 아이템이 있으면 그 레포 칸(SPACE_NAME · athena_config.item_space · 아래 배치)
+# 다시 열기(--resume · lib/restore.mjs · pr-auto.mjs)는 --item 을 모른다 — 띄울 때 계획서에 적어 둔 그 대화의 "- Item: <아이템> (<역할> · <대화 id>)" 줄을 읽어 같은 칸으로
+# (그래서 역할 에이전트는 새 대화 id 를 여기서 정해 claude --session-id 로 넘긴다 — 같은 계획서로 같은 역할을 둘 띄워도 서로의 줄을 바꾸지 않게)
 # (서버 에이전트는 본체의 scripts/ssh-run.sh 로 일한다 · 앱 사이드바가 이 이름의 작업 공간을 그 서버 줄 밑에 보인다)
-SERVER_AGENT=""
+SERVER_AGENT=""; SPACE_NAME=""; ROLE_SESSION=""   # ROLE_SESSION 은 역할 에이전트일 때만 — 그 대화 id
 if [ -z "$REPO_DIR" ]; then
-  SERVER_AGENT="$(python3 - "$ATHENA_DIR" "$AGENT" "$ITEM" <<'PYEOF'
-import os, re, secrets, sys
-sys.path.insert(0, sys.argv[1] + '/scripts/lib'); from athena_config import load
-cfg = load(sys.argv[1]); agent = sys.argv[2]; item = sys.argv[3]
+  SERVER_SPACE="$(python3 - "$ATHENA_DIR" "$AGENT" "$ITEM" "$ATHENA_DIR/$PLAN" "${RESUME:-}" <<'PYEOF'
+import os, re, secrets, sys, uuid
+sys.path.insert(0, sys.argv[1] + '/scripts/lib'); from athena_config import item_space, load; from plan_update import plan_item
+cfg = load(sys.argv[1]); agent, item, plan, resume = sys.argv[2:6]
 for server in cfg.get('servers') or []:
     if isinstance(server, dict) and agent in (server.get('agents') or []):
-        print(agent); break
+        print(f'{agent}\t{agent}\t'); break
 else:
     if agent in (cfg.get('roles') or []):
+        if not item and resume:
+            with open(plan, encoding='utf-8') as handle:
+                item = plan_item(handle.read(), agent, resume)
         if not item:
             root = os.path.join(sys.argv[1], 'docs', 'knowledge', 'items')
             names = sorted(name for name in (os.listdir(root) if os.path.isdir(root) else [])
                            if re.fullmatch(r'[a-z0-9][a-z0-9-]*', name) and os.path.isfile(os.path.join(root, name, 'context.md')))
             # 임시 칸은 띄울 때마다 따로(new-item-<무작위 6자>) — 같은 계획서라도 다른 아이템을 논의할 역할들이 한 칸에 섞여 한쪽 맥락 문서가 칸 이름을 바꾸지 않게(PR #416 자동 리뷰 1 · 2라운드)
             item = names[0] if len(names) == 1 else 'new-item-' + secrets.token_hex(3)
-        print(item)
+        print(f'{item}\t{item_space(cfg, item)}\t{resume or uuid.uuid4()}')
 PYEOF
 )"
+  IFS=$'\t' read -r SERVER_AGENT SPACE_NAME ROLE_SESSION <<< "$SERVER_SPACE"
 fi
 
 # reviewer 는 담당 레포가 없다 — 계획서를 보고 **어느 에이전트·레포 작업인지** 정해 그 레포 workspace 에 띄운다.
@@ -425,18 +432,18 @@ if [ -z "$REUSE_PANE" ]; then   # ── 새 pane 을 띄우는 길 (끝은 아�
 PLACEMENT=""
 PANE=""
 if [ "$HERE" = 0 ] && { [ -n "$REPO_DIR" ] || [ -n "$SERVER_AGENT" ]; }; then
-  if [ -n "$REPO_DIR" ]; then REPO_NAME="$(basename "$REPO_DIR")"; WS_HOME="$REPO_DIR"; else REPO_NAME="$SERVER_AGENT"; WS_HOME="$ATHENA_DIR"; fi
-  # 역할 에이전트의 아이템 이름이 팩 레포 이름과 같으면(예: lesson-app) 그 레포 칸 하나로 합친다(사용자 결정 2026-12-08 "합쳐줘") —
+  if [ -n "$REPO_DIR" ]; then REPO_NAME="$(basename "$REPO_DIR")"; WS_HOME="$REPO_DIR"; else REPO_NAME="$SPACE_NAME"; WS_HOME="$ATHENA_DIR"; fi
+  # 역할 에이전트의 아이템 이름이 팩 레포 이름과 같거나(예: lesson-app) 레포 "items" 에 있으면(예: naru → naru-app) 그 레포 칸 하나로 합친다(사용자 결정 2026-12-08 "합쳐줘") —
   # 레포 칸 이름은 레포 이름이라 위 이름 찾기가 그 칸을 잡고, 아직 없으면 칸 폴더를 레포로 만들어 뒤에 뜨는 레포 에이전트도 같은 칸을 쓴다
-  if [ -z "$REPO_DIR" ] && [ "$SERVER_AGENT" != "$AGENT" ] && [ -d "$ATHENA_DIR/repos/$SERVER_AGENT" ]; then WS_HOME="$ATHENA_DIR/repos/$SERVER_AGENT"; fi
+  if [ -n "$ROLE_SESSION" ] && [ -d "$ATHENA_DIR/repos/$SPACE_NAME" ]; then WS_HOME="$ATHENA_DIR/repos/$SPACE_NAME"; fi
 
   WS="$("$SCREEN" workspace list 2>/dev/null | python3 -c "
 import sys, json
 try: rows = json.load(sys.stdin)['workspaces']
 except Exception: sys.exit()
 for w in rows:
-    if w.get('label') == '$REPO_NAME': print(w['id']); break
-")"
+    if w.get('label') == sys.argv[1]: print(w['id']); break
+" "$REPO_NAME")"
 
   if [ -z "$WS" ]; then
     # 새로 만들면 기본 탭이 하나 딸려 온다. 그 탭을 그대로 쓴다 (빈 탭을 남기지 않는다)
@@ -555,7 +562,8 @@ fi
 # 창마다 도구 목록 · 서버 안내문이 매 답에 붙는 토큰을 줄인다. 아테나 본체 세션은 이 스크립트를 거치지 않아 그대로.
 # reviewer 는 Jira · Confluence(Atlassian 커넥터)를 읽을 수 있어야 해서 제외한다(.claude/agents/reviewer.md tools)
 [ "$ROLE" != reviewer ] && CLAUDE_ARGS="$CLAUDE_ARGS --strict-mcp-config"
-[ -n "${RESUME:-}" ] && CLAUDE_ARGS="$CLAUDE_ARGS --resume $(shq "$RESUME")"
+if [ -n "${RESUME:-}" ]; then CLAUDE_ARGS="$CLAUDE_ARGS --resume $(shq "$RESUME")"
+elif [ -n "$ROLE_SESSION" ]; then CLAUDE_ARGS="$CLAUDE_ARGS --session-id $(shq "$ROLE_SESSION")"; fi   # 계획서 Item 줄에 적는 대화 id
 # 처음 쓰는 레포의 새 워크트리면 Claude 가 "이 폴더를 믿을까요?" 창으로 멈춘다 — 띄우기 전에 ~/.claude.json 에 그 워크트리 믿음을 적어 둔다.
 # 지금 팩 worktrees 자리 안의 워크트리만 · 파일이 없거나 깨졌으면 건드리지 않는다(창이 뜬다) · 실패해도 띄우기는 그대로(scripts/lib/claude_trust.py)
 python3 "$ATHENA_DIR/scripts/lib/claude_trust.py" "$ATHENA_DIR" "$WORKDIR" >/dev/null 2>&1 || true
@@ -687,7 +695,7 @@ PANE_TITLE="🤖 $AGENT"
 [ "$AGENT" = security-reviewer ] && PANE_TITLE="🤖 security-reviewer"
 [ -n "$BRANCH_NAME" ] && [ "$BRANCH_NAME" != "HEAD" ] && PANE_TITLE="$PANE_TITLE · $BRANCH_NAME"
 # 역할 에이전트(아이템 칸에 뜬다 — 위 SERVER_AGENT 가 아이템 이름)는 브랜치 대신 논의 주제(계획서 제목 · 없으면 아이템 이름) — 사이드바 왼쪽 글 · 오른쪽은 역할
-if [ -z "$REPO_DIR" ] && [ -n "$SERVER_AGENT" ] && [ "$SERVER_AGENT" != "$AGENT" ]; then
+if [ -n "$ROLE_SESSION" ]; then
   PANE_TITLE="$(python3 "$ATHENA_DIR/scripts/hooks/item-workspace.py" --title "$AGENT" "$ATHENA_DIR/$PLAN" "$SERVER_AGENT" 2>/dev/null || echo "$PANE_TITLE")"
 fi
 "$SCREEN" pane rename "$PANE" "$PANE_TITLE" >/dev/null 2>&1 || true
@@ -702,12 +710,17 @@ if [ "$AGENT" = security-reviewer ]; then
   SEC_REPO="$(basename "${SEC_MAIN:-$BRANCH_FROM}")"
   for link in "$ATHENA_DIR"/repos/*; do [ -n "$SEC_MAIN" ] && [ "$(cd "$link" 2>/dev/null && pwd -P)" = "$SEC_MAIN" ] && SEC_REPO="$(basename "$link")"; done
 fi
-ATHENA_DIR="$ATHENA_DIR" SEC_REPO="$SEC_REPO" python3 - "$ATHENA_DIR/$PLAN" "$WORKDIR" "${BRANCH_NAME:-?}" "$PANE" "$AGENT" "$LEAD_PANE" "$ROLE" "$LEAD_SESSION" <<'PYEOF'
+# 역할 에이전트면 아이템도 적는다(임시 이름은 빼고 — 그건 맥락 문서를 쓸 때 item-workspace.py 가)
+ROLE_ITEM=""
+if [ -n "$ROLE_SESSION" ] && [[ ! "$SERVER_AGENT" =~ ^new-item(-[0-9a-f]{6})?$ ]]; then ROLE_ITEM="$SERVER_AGENT"; fi
+ATHENA_DIR="$ATHENA_DIR" SEC_REPO="$SEC_REPO" ROLE_ITEM="$ROLE_ITEM" ROLE_SESSION="$ROLE_SESSION" python3 - "$ATHENA_DIR/$PLAN" "$WORKDIR" "${BRANCH_NAME:-?}" "$PANE" "$AGENT" "$LEAD_PANE" "$ROLE" "$LEAD_SESSION" <<'PYEOF'
 import os, sys, re
-sys.path.insert(0, os.environ['ATHENA_DIR'] + '/scripts/lib'); from plan_update import update_plan
+sys.path.insert(0, os.environ['ATHENA_DIR'] + '/scripts/lib'); from plan_update import update_plan, with_plan_item
 plan, cwd, branch, pane, agent, lead, role, lead_session = sys.argv[1:9]
 def record(text):
     text = record_ref(text)
+    if os.environ.get('ROLE_ITEM'):
+        text = with_plan_item(text, agent, os.environ['ROLE_ITEM'], os.environ['ROLE_SESSION'])
     if lead and role != 'reviewer':
         if not re.search(r'^- Lead pane:', text, re.M):
             text = re.sub(r'^(- Work ref:.*)$', lambda match: f'- Lead pane: {lead}\n' + match.group(1), text, count=1, flags=re.M)
