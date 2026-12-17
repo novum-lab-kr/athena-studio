@@ -107,20 +107,38 @@ def sync_html(path, text):
     write_atomic(html, PLAN_MD_BLOCK.sub(lambda match: match.group(1) + '\n' + body + match.group(3), page, count=1))
 
 
-def plan_item(text, agent):
-    """계획서 Checkpoint "- Item: <아이템> (<역할>)" — 그 역할 pane 이 맡은 아이템. 없으면 '' """
-    found = re.search(rf'^- Item: ([a-z0-9][a-z0-9-]*) \({re.escape(agent)}\)$', text, re.M)
+def _checkpoint_span(text):
+    """계획서 "## Checkpoint" 메타데이터 줄 자리(다음 제목 앞까지) — 요청 원문 · 지시에 인용한 같은 모양 줄을 읽거나 고치지 않게"""
+    head = re.search(r'^## Checkpoint[^\n]*\n', text, re.M)
+    if not head:
+        return 0, 0
+    after = re.search(r'^#{2,6} ', text[head.end():], re.M)
+    return head.end(), head.end() + after.start() if after else len(text)
+
+
+def plan_item(text, agent, session):
+    """계획서 Checkpoint "- Item: <아이템> (<역할> · <대화 id>)" — 그 대화의 역할이 맡은 아이템. 없으면 '' """
+    if not session:
+        return ''
+    start, end = _checkpoint_span(text)
+    found = re.search(rf'^- Item: ([a-z0-9][a-z0-9-]*) \({re.escape(agent)} · {re.escape(session)}\)$', text[start:end], re.M)
     return found.group(1) if found else ''
 
 
-def with_plan_item(text, agent, item):
-    """그 역할의 Item 줄을 적는다(있으면 바꾼다 · 없으면 첫 Work ref 앞) — delegate.sh --resume 이 같은 칸에 다시 띄울 때 읽는다.
-    역할마다 한 줄 — 같은 계획서라도 역할마다 다른 아이템을 논의할 수 있다"""
-    line = f'- Item: {item} ({agent})'
-    same = re.compile(rf'^- Item: .* \({re.escape(agent)}\)$', re.M)
-    if same.search(text):
-        return same.sub(lambda match: line, text, count=1)
-    return re.sub(r'^(- Work ref:.*)$', lambda match: line + '\n' + match.group(1), text, count=1, flags=re.M)
+def with_plan_item(text, agent, item, session):
+    """그 대화의 Item 줄을 적는다(있으면 바꾼다 · 없으면 Checkpoint 의 Work ref 앞) — delegate.sh --resume 이 같은 칸에 다시 띄울 때 읽는다.
+    대화마다 한 줄 — 같은 계획서로 같은 역할을 둘 띄워 서로 다른 아이템을 논의할 수 있다(PR #447 자동 리뷰)"""
+    if not session:
+        return text
+    start, end = _checkpoint_span(text)
+    block = text[start:end]
+    line = f'- Item: {item} ({agent} · {session})'
+    same = re.compile(rf'^- Item: .* \({re.escape(agent)} · {re.escape(session)}\)$', re.M)
+    if same.search(block):
+        block = same.sub(lambda match: line, block, count=1)
+    else:
+        block = re.sub(r'^(- Work ref:.*)$', lambda match: line + '\n' + match.group(1), block, count=1, flags=re.M)
+    return text[:start] + block + text[end:]
 
 
 def update_plan(path, change):

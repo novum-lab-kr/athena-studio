@@ -177,6 +177,16 @@ def item_space(cfg, item):
     return item
 
 
+def space_shared(cfg, root, space, item):
+    """작업 공간 이름 space 를 item 말고 다른 아이템도 쓰는가 — 팩 "items" 로 그 레포에 이은 아이템 · 레포와 이름이 같은 아이템 폴더(root/docs/knowledge/items).
+    그러면 칸 이름만으로는 거기 뜬 역할 pane 이 어느 아이템인지 모른다(hooks/role-send.py)"""
+    linked = repo_entry(cfg, space).get('items')
+    using = {other for other in (linked if isinstance(linked, list) else []) if isinstance(other, str) and item_space(cfg, other) == space}
+    if os.path.isdir(os.path.join(root, 'docs', 'knowledge', 'items', space)):
+        using.add(space)
+    return bool(using - {item})
+
+
 def is_direct(cfg, repo_name):
     """main 직접 레포인가 — 팩 pack.json 의 레포에 "direct": true. 워크트리·작업 브랜치·PR 없이 메인 체크아웃의 기준 브랜치에서 바로
     작업하고 commit.sh 로 커밋, ship.sh 가 PR 대신 origin/<prBase> 에 빨리 감기로 push 한다(docs/pack.md)."""

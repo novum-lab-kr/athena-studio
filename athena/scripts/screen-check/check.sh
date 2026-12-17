@@ -95,6 +95,14 @@ for line in open(sys.argv[1], encoding="utf-8"):
   [ -f "$runner" ] && bash -c "$(sed -n 's/^cleanup() { \(rm -f .*\); }$/\1/p' "$runner")"
 }
 
+# 마지막 실행기 경로(pane run 인자는 셸 따옴표째 기록된다)
+last_runner() {
+  python3 -c 'import json,sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    argv = json.loads(line)
+    if argv[:3] == ["@studio", "pane", "run"] and "hermes-runner." in argv[-1]: print(argv[-1].strip(chr(39)))' "$LOG" | tail -1
+}
+
 # 마지막 실행기의 지시문 첫머리('먼저 읽고' 앞까지)를 결과에 남긴다 — 요청 원문 줄이 첫 문장 바로 뒤에 실리는지(결정 D4). 실행기의 cleanup 줄 첫 파일이 지시문
 prompt_head() {
   local runner prompt

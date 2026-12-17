@@ -11,7 +11,8 @@ pane 이름표도: 사이드바는 '🤖 <에이전트> · <브랜치>' 를 [왼
   역할 pane 은 브랜치가 없어 왼쪽에 논의 주제를 둔다 — '🤖 <역할> · <주제>'(주제 = 계획서 제목 · /call 의 빈 제목이면 아이템 이름 · 2026-12-08 사용자 요청).
   delegate.sh 가 띄울 때 `--title` 로 만들고, 계획서 제목이 채워지거나 칸 이름이 바뀌면(이 훅) 다시 만든다.
 계획서 제목도: 맥락 문서를 쓸 때 계획서 제목이 /call 의 빈 제목이면 '# <아이템>' 으로 채운다(fill_title — 주제는 역할이 붙인다).
-계획서 Item 줄도: 맥락 문서를 쓸 때 "- Item: <아이템> (<역할>)" 을 적는다 — 다시 열 때(delegate.sh --resume) 같은 칸으로 간다.
+계획서 Item 줄도: 임시 칸에서 아직 아이템이 없는 대화가 맥락 문서를 처음 쓸 때 한 번 "- Item: <아이템> (<역할> · <대화 id>)" 을 적는다 — 다시 열 때(delegate.sh --resume) 같은 칸으로 간다.
+  이미 아이템이 정해진 대화가 다른 아이템의 맥락 문서를 고치면(참고 · 정리) Item 줄 · 칸 · 제목 모두 그대로 둔다.
 항상 exit 0 · 아무것도 출력하지 않는다(에이전트 일을 막지 않는다).
 """
 import json
@@ -101,24 +102,39 @@ def space_name(item: str) -> str:
         return item
 
 
-def record_item(item: str) -> None:
-    """계획서에 이 역할이 맡은 아이템 줄 — 임시 칸으로 떠 delegate.sh 가 적지 못한 것"""
+def recorded_item(session: str) -> str:
+    """이 대화가 맡은 아이템(계획서 Item 줄) — 없으면 빈 글"""
+    from plan_update import plan_item
+    plan = plan_path()
+    try:
+        return plan_item(pathlib.Path(plan).read_text(encoding='utf-8') if plan else '', os.environ.get('ATHENA_AGENT') or '', session)
+    except OSError:
+        return ''
+
+
+def own_space(backend) -> tuple:
+    """자기 작업 공간 (id, 이름, 모든 작업 공간) — 못 찾으면 빈 글"""
+    workspace_id = str(backend.self_info().get('workspace_id') or '')
+    workspaces = backend.list_workspaces() if workspace_id else []
+    mine = next((space for space in workspaces if space.get('id') == workspace_id), None)
+    return workspace_id, str((mine or {}).get('label') or ''), workspaces
+
+
+def record_item(item: str, session: str) -> None:
+    """계획서에 이 대화가 맡은 아이템 줄 — 임시 칸으로 떠 delegate.sh 가 적지 못한 것만 한 번(이름 있는 칸이면 맥락 문서를 고쳤다고 그 아이템을 맡은 것이 아니다)"""
     plan, agent = plan_path(), os.environ.get('ATHENA_AGENT') or ''
-    if not item or not agent or not plan or not pathlib.Path(plan).is_file():
+    if not item or not plan or not pathlib.Path(plan).is_file() or recorded_item(session):
+        return
+    if not TEMP_LABEL.match(own_space(screen.get_backend())[1]):
         return
     from plan_update import update_plan, with_plan_item
-    update_plan(plan, lambda text: with_plan_item(text, agent, item))
+    update_plan(plan, lambda text: with_plan_item(text, agent, item, session))
 
 
 def rename(item: str) -> str:
     """자기 칸이 임시 칸(new-item-…)이면 아이템 칸 이름(space_name)으로 — 이름표의 아이템 자리를 돌려준다. 다른 임시 칸은 건드리지 않는다"""
     backend = screen.get_backend()
-    workspace_id = str(backend.self_info().get('workspace_id') or '')
-    if not workspace_id:
-        return ''
-    workspaces = backend.list_workspaces()
-    mine = next((space for space in workspaces if space.get('id') == workspace_id), None)
-    label = str((mine or {}).get('label') or '')
+    workspace_id, label, workspaces = own_space(backend)
     if not item or not TEMP_LABEL.match(label):
         return label  # 이미 이름이 있는 칸(아이템 · 레포)은 그대로
     name = space_name(item)
@@ -166,12 +182,15 @@ def main() -> None:
     item = item_of(event)
     if TEMP_LABEL.match(item) or (not item and not is_plan(event)):
         return
+    session = str(event.get('session_id') or '')
+    if item and recorded_item(session) not in ('', item):
+        return  # 다른 아이템을 맡은 대화 — 그 아이템 문서를 고친 것뿐이다
     try:
         fill_title(item)
     except Exception as error:
         note(f'계획서 제목을 못 채웠다: {error}')
     try:
-        record_item(item)
+        record_item(item, session)
     except Exception as error:
         note(f'계획서 Item 줄을 못 적었다: {error}')
     try:

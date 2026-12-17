@@ -54,12 +54,13 @@ def load_roles() -> list:
 
 
 def space_names(item: str) -> list:
-    """아이템 칸으로 볼 이름 — 이어진 레포 칸이 먼저, 그다음 아이템 이름(설정 전에 뜬 칸). 잇지 않았으면 아이템 이름 하나"""
+    """아이템 칸으로 볼 [(이름, 다른 아이템도 쓰는 칸인가)] — 이어진 레포 칸이 먼저, 그다음 아이템 이름(설정 전에 뜬 칸). 잇지 않았으면 아이템 이름 하나"""
     try:
-        from athena_config import item_space as space_of, load
-        return list(dict.fromkeys([space_of(load(str(ATHENA_DIR)), item), item]))
+        from athena_config import item_space as space_of, load, space_shared
+        cfg = load(str(ATHENA_DIR))
+        return [(name, space_shared(cfg, str(ATHENA_DIR), name, item)) for name in dict.fromkeys([space_of(cfg, item), item])]
     except (Exception, SystemExit):
-        return [item]
+        return [(item, False)]
 
 
 def pack_state():
@@ -136,14 +137,19 @@ def lead_lines(plan: str) -> list:
     return re.findall(r'^- Lead (?:pane|session):.*$', plan_text(plan), re.M)
 
 
-def pane_agent(pane: str) -> str:
+def pane_field(pane: str, field: str) -> str:
+    """pane ↔ 대화 기록(hooks/pane-session.py)의 한 칸 — 없거나 못 읽으면 빈 글"""
     base = pack_state()
     if not base:
         return ''
     try:
-        return str(json.loads((base / 'pane-sessions' / f'{pane}.json').read_text(encoding='utf-8')).get('agent') or '')
+        return str(json.loads((base / 'pane-sessions' / f'{pane}.json').read_text(encoding='utf-8')).get(field) or '')
     except (OSError, ValueError):
         return ''
+
+
+def pane_agent(pane: str) -> str:
+    return pane_field(pane, 'agent')
 
 
 def role_pane(info, workspace: str, receiver: str) -> bool:
@@ -213,19 +219,22 @@ def remember_reply(job: dict, pane: str, waited: bool) -> None:
         pass
 
 
-def item_matches(pane: str, receiver: str, item: str, sure: bool) -> bool:
-    """이 아이템을 맡은 pane 인가 — 계획서 "- Item: <아이템> (<역할>)" 줄로 본다. 한 레포 칸에 아이템이 여럿 이어질 수 있다(팩 repos[].items).
-    줄이 없으면 모른다 — 아이템 칸 · 보낸 칸이면 맞다고 보고, 아이템을 알 수 없는 다른 임시 칸(sure)이면 아니라고 본다"""
+def item_matches(pane: str, receiver: str, item: str, sure: bool, answer_to: str) -> bool:
+    """이 아이템을 맡은 pane 인가 — 계획서의 그 pane 대화 줄 "- Item: <아이템> (<역할> · <대화 id>)" 이 먼저다(답을 기다리는 pane 이라도 다른 아이템으로 바뀌었으면 아니다).
+    줄이 없으면 답을 기다리는 pane(answer_to — 기록이 아이템 폴더마다 따로라 이 아이템이다)은 맞다고 보고, 나머지는 칸으로 본다 —
+    이 아이템만 쓰는 칸 · 보낸 임시 칸이면 맞다 · 여러 아이템이 쓰는 레포 칸이나 다른 임시 칸(sure)이면 모르니 아니라고 본다"""
     from plan_update import plan_item
-    found = plan_item(plan_text(pane_plan(pane)), receiver)
-    return found == item if found else not sure
+    found = plan_item(plan_text(pane_plan(pane)), receiver, pane_field(pane, 'session'))
+    if found:
+        return found == item
+    return pane == answer_to or not sure
 
 
 def receiver_pane(backend, workspace: str, receiver: str, item: str, answer_to: str = '', sure: bool = False) -> tuple:
     """같은 작업 공간에 떠 있는 받는 역할 pane(다른 아이템을 맡은 pane 은 빼고) — (pane, 고른 이유 · 여럿일 때만). 같은 칸에 그 역할이 여럿이면(끝난 계획서의 옛 pane 이 남았다 · 2026-12-08)
     ① 답장이면 원래 요청을 보낸 pane(answer_to) ② 진행 중 계획서가 묶인 pane ③ 그래도 여럿이면 목록 앞 pane — 여럿이었으면 이유를 돌려 계획서에 남긴다"""
     found = [str(pane['id']) for pane in backend.list_panes() if role_pane(pane, workspace, receiver)
-             and (str(pane['id']) == answer_to or item_matches(str(pane['id']), receiver, item, sure))]
+             and item_matches(str(pane['id']), receiver, item, sure, answer_to)]
     if len(found) < 2:
         return (found[0] if found else ''), ''
     if answer_to in found:
@@ -324,14 +333,14 @@ def new_plan(job: dict) -> str:
 def item_spaces(backend, job: dict) -> tuple:
     """아이템 칸 — (받는 역할을 차례로 찾을 [(작업 공간, 이 아이템이라고 확인된 pane 만인가)], 띄울 때 옆에 붙일 pane).
     아이템 칸(space_names)이 있으면 그 칸 → 임시 칸(new-item-…) 차례 — 아이템 칸이 이미 있으면 임시 칸은 이름이 바뀌지 않아(item-workspace.py) 받는 역할이 거기 남는다(같은 역할을 하나 더 띄우지 않게).
-      보낸 칸이 아닌 임시 칸은 다른 아이템일 수 있어 계획서 Item 줄이 맞거나 답을 기다리는 pane 만.
+      보낸 칸이 아닌 임시 칸 · 여러 아이템이 쓰는 레포 칸은 다른 아이템일 수 있어 계획서 Item 줄이 맞거나 답을 기다리는 pane 만.
     없으면 보낸 칸이 아직 임시일 때만 보낸 칸 · 보낸 pane 옆. 보낸 칸이 아이템과 상관없는 칸이면 찾지 않고 delegate.sh --item 이 아이템 칸을 만든다"""
     spaces = backend.list_workspaces()
-    named = [str(space.get('id')) for name in space_names(job['item']) for space in spaces if str(space.get('label') or '') == name]
+    named = [(str(space.get('id')), shared) for name, shared in space_names(job['item']) for space in spaces if str(space.get('label') or '') == name]
     temps = [str(space.get('id')) for space in spaces if TEMP_LABEL.match(str(space.get('label') or ''))]
     own = [(space, False) for space in temps if space == job['workspace']]
     if named:
-        return [(space, False) for space in named] + own + [(space, True) for space in temps if space != job['workspace']], ''
+        return named + own + [(space, True) for space in temps if space != job['workspace']], ''
     if own:
         return own, job['pane']
     return [], ''
@@ -419,13 +428,7 @@ def place(job: dict, head: str) -> tuple:
 
 
 def pane_plan(pane: str) -> str:
-    base = pack_state()
-    if not base:
-        return ''
-    try:
-        return str(json.loads((base / 'pane-sessions' / f'{pane}.json').read_text(encoding='utf-8')).get('plan') or '')
-    except (OSError, ValueError):
-        return ''
+    return pane_field(pane, 'plan')
 
 
 def answer(text: str) -> None:

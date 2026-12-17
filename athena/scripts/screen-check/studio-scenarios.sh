@@ -173,14 +173,22 @@ sc_studio_delegate_role() {
   # 팩 레포의 "items" 에 든 아이템(이름이 레포와 다르다 — naru → lesson-app)도 그 레포 칸 · 본체 루트에서 · 계획서에 Item 줄
   python3 -c 'import json,sys; path=sys.argv[1]; cfg=json.load(open(path)); cfg["repos"].append({"name": "lesson-app", "items": ["naru"]}); json.dump(cfg, open(path,"w"))' "$COPY/athena.config.json"
   step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --item naru; cleanup_runner
+  local naru_session
+  naru_session="$(sed -n 's/^- Item: naru (pm · \(.*\))$/\1/p' "$COPY/plans/task/20261005-pm-test.md")"
+  # 같은 계획서로 pm 을 하나 더(다른 아이템 · 역할과 이름이 같은 아이템 pm) — 대화마다 Item 줄 하나라 naru 줄은 그대로(PR #447 자동 리뷰)
+  step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --item pm
+  # 계획서에 적은 대화 id 를 claude --session-id 로 넘기는가
+  grep -o -- "--session-id [^ ]*$(sed -n 's/^- Item: pm (pm · \(.*\))$/\1/p' "$COPY/plans/task/20261005-pm-test.md")" "$(last_runner)" >> "$RESULT"; cleanup_runner
+  # 다시 열기(lib/restore.mjs · pr-auto.mjs — --item 없이 --resume)도 그 대화의 줄을 읽어 같은 칸으로(나중에 띄운 pm · 맥락 문서가 하나뿐인 tea-club 으로 가지 않는다)
+  step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --resume "${naru_session:-11111111-2222-3333-4444-555555555555}"; cleanup_runner
   grep '^- Item:' "$COPY/plans/task/20261005-pm-test.md" >> "$RESULT"
-  # 다시 열기(lib/restore.mjs · pr-auto.mjs — --item 없이 --resume)도 그 줄을 읽어 같은 칸으로(맥락 문서가 하나뿐인 tea-club 으로 가지 않는다)
-  step studio-newws,studio "${IN_STUDIO[@]}" -- scripts/delegate.sh pm --plan plans/task/20261005-pm-test.md --resume 11111111-2222-3333-4444-555555555555; cleanup_runner
+  # 대화 id 는 띄울 때마다 다르다 — naru 것만 구별되게 가린다
+  sed -E "s/${naru_session:-없음}/<SID-naru>/g; s/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/<SID>/g" "$RESULT" > "$WORK/masked" && cat "$WORK/masked" > "$RESULT"
 }
 # 역할이 아이템 맥락 문서를 쓰면 자기 임시 칸 new-item-<무작위>(w1)를 아이템 이름으로 — 작업 공간 · 같은 이름 탭 바꾸기(item-workspace.py)
 # 맥락 문서가 아닌 파일 · 같은 이름 칸(w2 lesson-app — 레포 칸)이 이미 있음 · 옛 데몬(workspace rename 을 모름)은 바꾸지 않거나 실패를 삼키고 exit 0
 sc_studio_item_workspace() {
-  printf '{"tool_name": "Write", "tool_input": {"file_path": "%s/docs/knowledge/items/tea-club/context.md"}}' "$COPY" > "$WORK/item.json"
+  printf '{"session_id": "11111111-2222-3333-4444-555555555555", "tool_name": "Write", "tool_input": {"file_path": "%s/docs/knowledge/items/tea-club/context.md"}}' "$COPY" > "$WORK/item.json"
   printf '{"tool_name": "Write", "tool_input": {"file_path": "%s/docs/knowledge/items/tea-club/notes.md"}}' "$COPY" > "$WORK/other.json"
   printf '{"tool_name": "Edit", "tool_input": {"file_path": "%s/docs/knowledge/items/lesson-app/context.md"}}' "$COPY" > "$WORK/same.json"
   STEP_STDIN="$WORK/item.json" step studio-itemws,studio "${IN_STUDIO[@]}" ATHENA_AGENT=pm -- python3 scripts/hooks/item-workspace.py
