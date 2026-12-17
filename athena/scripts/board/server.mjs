@@ -1771,8 +1771,8 @@ const handoffs = createHandoffWatch({
   run,
   sendToPane,
   openPane: (agent, plan, worktree, text) => new Promise((done) => {
-    // 현황판 프로세스는 아테나 pane 의 화면 ID 를 물려받을 수 있다 — 아테나가 옮긴 지시가 아니니 요청 원문 검사(delegate.sh)를 끈다
-    execFile(join(ROOT, 'scripts/delegate.sh'), [agent, text, '--plan', plan, '--cwd', worktree], { cwd: ROOT, timeout: 60_000, env: { ...process.env, ATHENA_SKIP_ORIGINAL_CHECK: '1' } }, (error) => done(!error))
+    // 현황판 프로세스는 아테나 pane 의 화면 ID 를 물려받을 수 있다 — 아테나가 옮긴 지시가 아니니 요청 원문 · 작업 크기 검사(delegate.sh)를 끈다
+    execFile(join(ROOT, 'scripts/delegate.sh'), [agent, text, '--plan', plan, '--cwd', worktree], { cwd: ROOT, timeout: 60_000, env: { ...process.env, ATHENA_SKIP_ORIGINAL_CHECK: '1', ATHENA_SKIP_SIZE_CHECK: '1' } }, (error) => done(!error))
   }),
   logEvent: (type, fields) => logEvent(ROOT, type, fields),
   stamp,
@@ -1785,7 +1785,7 @@ const delegatedPaneLine = (out) => out.split('\n').filter((line) => /^[\w:-]+\s+
 // 현황판이 부를 때는 시작 확인(pane wait-start · 최대 30초)을 기다리지 않는다 — 아테나 pane 에서 띄운 현황판이면 delegate.sh 가
 // 아테나가 부른 것으로 보고 기다려, 아래 한도에 걸려 pane 이 떴는데도 실패로 보인다. 같은 까닭으로 요청 원문 검사도 끈다 —
 // [작업 시작]은 사용자가 현황판에서 직접 누른 것이라 아테나가 옮긴 지시가 아니다(검사는 아테나 pane 의 delegate.sh 몫 · 결정 D4)
-const DELEGATE_OPTIONS = { cwd: ROOT, timeout: 30_000, env: { ...process.env, ATHENA_NO_WAIT_START: '1', ATHENA_SKIP_ORIGINAL_CHECK: '1' } }
+const DELEGATE_OPTIONS = { cwd: ROOT, timeout: 30_000, env: { ...process.env, ATHENA_NO_WAIT_START: '1', ATHENA_SKIP_ORIGINAL_CHECK: '1', ATHENA_SKIP_SIZE_CHECK: '1' } }
 // 담당 에이전트를 레포 workspace 에 띄운다 — delegate.sh 가 workspace 찾기·pane 이름·임시 파일을 다 한다
 // 디스패치는 몇 초~수십 초 걸린다 — 작업 번호를 바로 돌려주고, 단계마다 SSE(event: job)로 진행을 밀어 준다
 const jobs = new Map()

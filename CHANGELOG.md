@@ -42,6 +42,16 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.98 (v0.98.0 – · Dec 17, 2026)
+
+### New
+- Add linking an item to a repo — its role agents open in that repo's workspace
+
+## 0.97 (v0.97.0 – · Dec 17, 2026)
+
+### New
+- Add task size when Athena hands off work — small fixes run on Sonnet
+
 ## 0.96 (v0.96.0 – · Dec 16, 2026)
 
 ### New

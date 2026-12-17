@@ -1,4 +1,6 @@
 {
+  "Add linking an item to a repo — its role agents open in that repo's workspace": "アイテムをリポジトリに紐づける設定を追加 — 役割エージェントがそのワークスペースで開く",
+  "Add task size when Athena hands off work — small fixes run on Sonnet": "アテナが作業を任せるときのサイズ選択を追加 — 小さな修正は Sonnet",
   "Fix closed decisions lingering in the phone app's Work tab": "スマホアプリの作業タブに終了した決定が残る問題を修正",
   "Fix closed work lingering in the Work list": "閉じた作業が [作業] 一覧にしばらく残る問題を修正",
   "Add closing Blocked work from the Work popup — hover ✕ and confirm": "[作業] ポップアップで Blocked の作業を閉じる機能を追加 — ホバー ✕・確認ダイアログ",

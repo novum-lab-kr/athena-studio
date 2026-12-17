@@ -9,7 +9,7 @@
 
 `scripts/new-branch.sh <티켓> <대상...>` 으로 작업 브랜치·워크트리를 만들고 시작한다(절차 `docs/knowledge/common/git.md` "작업 브랜치 만들기"). 로컬 트리는 브랜치가 제각각이라 확인 없이 보내면 남의 작업 브랜치나 미커밋 변경 위에 얹힌다. base 는 `athena.config.json` 의 `prBase`(개발 브랜치)이고 문서 기준(`branch`, 운영 반영분)과 다르다.
 
-기본이 **워크트리**(`.worktrees/<레포>/<슬러그>`)라 메인 체크아웃을 건드리지 않는다. 레포가 지저분해도 시작할 수 있고 여러 작업을 동시에 돌릴 수 있다. 만든 경로로 `scripts/delegate.sh <에이전트> --cwd <워크트리> --plan <계획서>` 한다. **건너뛴 레포에는 디스패치하지 않는다.**
+기본이 **워크트리**(`.worktrees/<레포>/<슬러그>`)라 메인 체크아웃을 건드리지 않는다. 레포가 지저분해도 시작할 수 있고 여러 작업을 동시에 돌릴 수 있다. 만든 경로로 `scripts/delegate.sh <에이전트> --cwd <워크트리> --plan <계획서> --size <small|normal>` 한다. **건너뛴 레포에는 디스패치하지 않는다.**
 
 ## 방식
 **배치**: workspace = 레포 / 그 안의 **한 탭에 pane 을 나란히**.
@@ -21,7 +21,7 @@
 - **레포를 넘는 작업은 순차로 보낸다.** 공유 패키지를 먼저 끝내고 그 결과를 소비 레포 에이전트에 넘긴다. 두 workspace 를 동시에 띄우지 않는다
 - 어느 workspace·탭에 띄웠는지 사용자에게 한 줄 알린다
 
-**기본은 보이는 pane**: `scripts/delegate.sh <에이전트명> --plan <계획서>` 으로 화면(Athena Studio) pane 에 Claude Code 세션(`claude --agent <이름>`)을 띄운다(사용자가 진행 과정을 볼 수 있다). **프롬프트 없이 열어 그 pane 안에서 작업을 지시하는 것이 기본**이다 — 대화를 이어가며 범위를 좁힐 수 있다. 다만 계획서 `## 지시` 절이 이미 채워져 있으면(`new-plan.mjs --prompt-file` 등 — 빈 틀 `(지시문 없음 …)` · 정식 틀 `YYYY-MM-DD` 는 빈 것으로 본다) 프롬프트가 없어도 기다리지 않고 그 지시대로 곧바로 진행한다. 한 번에 끝나는 조사라면 두 번째 인자로 프롬프트를 실어 보낸다. 워크트리에서 작업하면 `--cwd <경로>`. 여러 에이전트를 병렬로 보낼 때는 pane 을 여러 개 연다. 결과는 `scripts/screen pane read <id> --lines <N>`(끝 N줄 · 기본 200) 으로 필요한 만큼 읽고, 완료 대기는 `scripts/screen pane wait-output <id> --match <글자>` 또는 사용자에게 알린다. **reviewer 결론은 pane 이 아니라 `scripts/review-wait.sh --plan <계획서> --dir <트리>` 로 기다린다** — reviewer 를 띄운 직후 부르면 계획서의 `- Review result:` 줄이 새로 적힐 때 그 줄을 출력하고 끝난다(끝난 reviewer pane 은 1분 뒤 저절로 닫히고, 그 줄은 새로 더해지지 않고 바꿔 써진다 — pane 화면·줄 수를 기다리는 반복을 직접 짜지 않는다)(pane 은 화면 계층 `scripts/screen` 으로만 다룬다 — 데몬 CLI 를 직접 부르지 않는다).
+**기본은 보이는 pane**: `scripts/delegate.sh <에이전트명> --plan <계획서> --size <small|normal>` 으로 화면(Athena Studio) pane 에 Claude Code 세션(`claude --agent <이름>`)을 띄운다(사용자가 진행 과정을 볼 수 있다). **프롬프트 없이 열어 그 pane 안에서 작업을 지시하는 것이 기본**이다 — 대화를 이어가며 범위를 좁힐 수 있다. 다만 계획서 `## 지시` 절이 이미 채워져 있으면(`new-plan.mjs --prompt-file` 등 — 빈 틀 `(지시문 없음 …)` · 정식 틀 `YYYY-MM-DD` 는 빈 것으로 본다) 프롬프트가 없어도 기다리지 않고 그 지시대로 곧바로 진행한다. 한 번에 끝나는 조사라면 두 번째 인자로 프롬프트를 실어 보낸다. 워크트리에서 작업하면 `--cwd <경로>`. 여러 에이전트를 병렬로 보낼 때는 pane 을 여러 개 연다. 결과는 `scripts/screen pane read <id> --lines <N>`(끝 N줄 · 기본 200) 으로 필요한 만큼 읽고, 완료 대기는 `scripts/screen pane wait-output <id> --match <글자>` 또는 사용자에게 알린다. **reviewer 결론은 pane 이 아니라 `scripts/review-wait.sh --plan <계획서> --dir <트리>` 로 기다린다** — reviewer 를 띄운 직후 부르면 계획서의 `- Review result:` 줄이 새로 적힐 때 그 줄을 출력하고 끝난다(끝난 reviewer pane 은 1분 뒤 저절로 닫히고, 그 줄은 새로 더해지지 않고 바꿔 써진다 — pane 화면·줄 수를 기다리는 반복을 직접 짜지 않는다)(pane 은 화면 계층 `scripts/screen` 으로만 다룬다 — 데몬 CLI 를 직접 부르지 않는다).
 
 reviewer 닫기 감시는 명령 실행 그룹과 별도 세션으로 띄운다(`review-result.sh` → `scripts/lib/reviewer-autoclose.sh`). 5초마다 상태를 보고, 60초 연속 `idle`이면 닫는다. `working`·`waiting`이면 시간을 다시 세고, 30분 동안 쉬지 않으면 감시를 끝낸다.
 
@@ -33,13 +33,13 @@ reviewer 닫기 감시는 명령 실행 그룹과 별도 세션으로 띄운다(
 
 서로 독립적인 서비스 작업은 **한 응답에서 동시에 호출**해 병렬로 돌린다. 무거운 명령(install·build·dev·tsc·test)은 에이전트가 `scripts/heavy.sh` 로 한 대에 3개까지만 돌리므로(AGENTS.md 5절) 병렬로 띄워도 된다 — 아테나가 직접 무거운 명령을 돌릴 때도 같다.
 
-## 모델 — 진짜 단순한 수정만 `--model sonnet`
+## 모델 — 작업 크기를 고른다(`--size small|normal`)
 
-모델은 팩 `models` · 프로필 `model:` 로 정해진다(`docs/pack.md` "pack.json"). 모델은 선택한 엔진의 값을 따른다. Claude 경량 작업의 기본은 Opus 5.5 다. 아테나는 **Claude 엔진의 진짜 단순한 수정일 때만** `scripts/delegate.sh <에이전트> --cwd <워크트리> --plan <계획서> --model sonnet` 으로 띄운다.
+모델은 팩 `models` · 프로필 `model:` 로 정해진다(`docs/pack.md` "pack.json"). 모델은 선택한 엔진의 값을 따른다. Claude 경량 작업의 기본은 Opus 5.5 다. 아테나가 레포 담당에게 맡길 때는 크기를 꼭 고른다 — 진짜 단순한 수정은 `--size small`(Sonnet), 그 밖은 `--size normal`(위에서 정한 모델 그대로). 안 고르면 `delegate.sh` 가 띄우지 않는다(끄기 `ATHENA_SKIP_SIZE_CHECK=1` · 2026-12-17 사용자 승인 — 글로만 두니 지켜지지 않았다). 지시 없는 `/call` · 역할 에이전트 · reviewer · `--resume` · 현황판 · 자동 리뷰는 검사하지 않는다
 
-- **진짜 단순한 수정** = 문구 · 스타일 국소 수정이나 그와 같은 크기의 일로, 로직 · 데이터 · 권한 · 외부 계약에 닿지 않고 원인 조사가 필요 없는 것. 애매하면 붙이지 않는다
-- `--model` 은 이번 한 번 띄울 때만 쓰고 팩 값 · 프로필보다 먼저다. 이름이 이상하면 띄우지 않는다
-- `--reuse-pane` 과 같이 쓰면 거부한다 — 떠 있는 pane 의 모델은 바뀌지 않는다. Sonnet 으로 맡기려면 새 pane 으로 띄운다
+- **진짜 단순한 수정** = 문구 · 스타일 국소 수정이나 그와 같은 크기의 일로, 로직 · 데이터 · 권한 · 외부 계약에 닿지 않고 원인 조사가 필요 없는 것. 애매하면 `--size normal`
+- `--model` 은 이번 한 번 띄울 때만 쓰고 `--size small` · 팩 값 · 프로필보다 먼저다(크기는 그래도 고른다). 이름이 이상하면 띄우지 않는다
+- 떠 있는 pane 의 모델은 바뀌지 않는다 — `--reuse-pane` 에 `--model` 은 거부하고, `--size small` 인데 그 pane 이 Sonnet 이 아니면 알리기만 한다. Sonnet 으로 맡기려면 새 pane 으로 띄운다
 
 ## 이어 보내기 — 쉬는 같은 레포 pane 이 있으면 새로 띄우지 않는다
 
@@ -50,7 +50,7 @@ node scripts/reuse-pane.mjs --agent <에이전트>   # 쓸 수 있으면 {"pane"
 ```
 고르는 기준은 모두 맞아야 한다 — 이름표가 `🤖 <에이전트>`(에이전트는 레포마다 하나라 같은 레포) · `agent_status` idle · 사용자가 보고 있지 않음(focused 아님) · 화면 끝에 질문·고르기 창이 없음(선택 창은 `waiting`이며 재사용하지 않는다. 화면도 읽어 확인한다) · 화면을 읽을 수 있음. 하나라도 모르면 지금처럼 새로 띄운다. `cwd` 는 pane 이 실제로 일하는 폴더 — 화면 목록의 `foreground_cwd`(앞쪽 프로세스 폴더)이고 없을 때만 `cwd`(처음 연 폴더)다. 레포 workspace 를 새로 만들 때 쓰는 첫 pane 은 처음 연 폴더가 메인 체크아웃이고 실행기가 워크트리로 `cd` 하기 때문이다(2026-11-02 — `cwd` 만 보고 메인 체크아웃에 새 브랜치를 땄다).
 
-- **보내기**: `scripts/delegate.sh <에이전트> --plan <새 계획서> --reuse-pane <pane> ["<요청>"]`. 새 pane · 실행기를 만들지 않고 짧은 지시(새 계획서 경로 · 리뷰 규칙 · 요청)를 그 pane 에 한 줄로 넣는다. 처음 받은 긴 지시(커밋 · PR · 보고 규칙)는 그 pane 에 이미 있다. 보내기 직전에 `reuse-pane.mjs` 를 다시 돌려 같은 pane 이 아니면 보내지 않는다
+- **보내기**: `scripts/delegate.sh <에이전트> --plan <새 계획서> --size <small|normal> --reuse-pane <pane> ["<요청>"]`. 새 pane · 실행기를 만들지 않고 짧은 지시(새 계획서 경로 · 리뷰 규칙 · 요청)를 그 pane 에 한 줄로 넣는다. 처음 받은 긴 지시(커밋 · PR · 보고 규칙)는 그 pane 에 이미 있다. 보내기 직전에 `reuse-pane.mjs` 를 다시 돌려 같은 pane 이 아니면 보내지 않는다
 - **브랜치**: 앞 PR 이 아직 열려 있으면 같은 브랜치에 이어 쓴다(`--new-branch` 없음). 머지됐으면 `--new-branch <이름>` — 같은 워크트리에서 `git switch -c <이름> origin/<prBase>`. 미커밋 변경이 있으면 거부한다(앞 작업을 먼저 끝낸다). 그 작업 폴더가 레포 메인 체크아웃이어도 거부한다(`mainCheckout` — 워크트리를 만들어 새 pane 으로). main 직접 레포는 새 브랜치를 따지 않는다
 - **계획서**: 같은 작업의 추가 요청이면 그 계획서에 이어 쌓는다(새로 만들지 않고 pane 에 그냥 보낸다). 다른 작업이면 새 경량 계획서를 만들어 `--reuse-pane` 으로
 - **묶음**: 보낼 때 delegate.sh 가 ① 새 계획서 Work ref · Lead pane 을 적고 ② pane 기록(`state/pane-sessions/<pane>.json`)의 `plan` 을 새 계획서로 바꾸고 처음 환경 값을 `envPlan` 에 남기며(훅 `pane-session.py` 가 매 메시지마다 처음 환경 값으로 되돌리지 않는다) ③ 앞 계획서 Work ref 에서 `· pane <id> (<에이전트>)` 를 뗀다. 그래서 끝난 앞 계획서가 이 pane 이 일한다고 다시 진행 중으로 돌아가지 않는다. 자동 완료는 pane 상태를 보지 않고 PR · Progress 로 판정하니, **열린 PR 을 같은 브랜치로 이어 쓰는 두 계획서**는 한쪽이 먼저 끝나지 않게 Progress 를 같이 본다

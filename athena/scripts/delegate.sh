@@ -7,6 +7,7 @@
 #   --said "<사용자 말 그대로>"   --plan new 와 함께 — 새 계획서 맨 위 '## 요청 원문' 에 넣는다(아테나 pane 에서 띄울 때는 없으면 안 띄운다 · 아래)
 # 아테나 pane 에서 작업자를 띄울 때 계획서 '## 요청 원문'(사용자 말 그대로 · 옮긴 범위 — 결정 D4)이 비었으면 이유 한 줄과 함께 띄우지 않는다.
 #   있으면 지시문 첫 문장 바로 뒤에 원문을 그대로 싣는다. 끄기: ATHENA_SKIP_ORIGINAL_CHECK=1(경고만 · 현황판 · 자동 리뷰 · 역할끼리 넘기기 · --resume · 지시 없는 /call(--plan new) 은 검사하지 않는다)
+# 아테나 pane 에서 레포 담당에게 맡길 때 작업 크기(--size)를 고르지 않아도 띄우지 않는다 — 검사하지 않는 길은 위와 같다 · 끄기: ATHENA_SKIP_SIZE_CHECK=1
 # 띄운 뒤 계획서 Checkpoint 의 Work ref 에 워크트리·브랜치·pane 을 적고, 에이전트 지시 맨 앞에 계획서 경로를 넣는다.
 #
 # 사용:
@@ -16,6 +17,7 @@
 #   scripts/delegate.sh <에이전트명> --beside <pane>        # 그 pane 옆에 쪼갠다 — 화면 pane 밖(현황판의 pr-auto 등)에서도 데몬이 떠 있고 그 pane 이 있으면 띄운다
 #   scripts/delegate.sh <에이전트명> --plan <경로> --reuse-pane <pane> [--new-branch <이름>]  # 쉬는 같은 레포 pane 에 새 pane 대신 이어 보낸다(docs/dispatch.md "이어 보내기" · 고르기 node scripts/reuse-pane.mjs --agent <이름>)
 #   scripts/delegate.sh <에이전트명> --plan <경로> --resume <세션 id> [--cwd <워크트리>]  # 닫힌 pane 을 그 대화 그대로 다시 연다(지시문은 다시 보내지 않는다)
+#   scripts/delegate.sh <에이전트명> --plan <경로> --size small|normal  # 작업 크기 — small(진짜 단순한 수정)은 Sonnet · normal 은 지금 모델 그대로(기준 docs/dispatch.md "모델" · --model 을 같이 주면 그 모델)
 #   scripts/delegate.sh <에이전트명> --plan <경로> --model <이름>  # 이번 한 번만 이 모델로 띄운다(팩 models · 프로필 model: 보다 먼저 · --reuse-pane 과 같이 못 쓴다)
 #
 #   --engine claude              # 옛 인자 — 에이전트는 Claude Code 로만 띄운다(Codex 는 PR 자동 리뷰만 · codex 를 주면 멈춘다)
@@ -37,7 +39,7 @@ SCREEN="$ATHENA_DIR/scripts/screen"   # 화면 계층 — workspace·탭·pane �
 . "$ATHENA_DIR/scripts/lib/shell-line.sh"   # shell_line — pane run 에 넘길 셸 한 줄(띄어쓰기·한글 안전)
 
 NOTIFY_BOOTSTRAP=0
-AGENT=""; PROMPT=""; DIR="right"; DIR_GIVEN=0; WORKDIR=""; HERE=0; BESIDE=""; PLAN=""; PLAN_NEW=""; SAID=""; REUSE_PANE=""; NEW_BRANCH=""; MODEL_OVERRIDE=""; MODEL_GIVEN=0; ENGINE=""; ROLE=""; ITEM=""
+AGENT=""; PROMPT=""; DIR="right"; DIR_GIVEN=0; WORKDIR=""; HERE=0; BESIDE=""; PLAN=""; PLAN_NEW=""; SAID=""; REUSE_PANE=""; NEW_BRANCH=""; MODEL_OVERRIDE=""; MODEL_GIVEN=0; SIZE=""; ENGINE=""; ROLE=""; ITEM=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --plan)
@@ -54,6 +56,7 @@ while [ $# -gt 0 ]; do
     --cwd)  [ $# -ge 2 ] || { echo "--cwd 에 경로가 없다" >&2; exit 2; }; WORKDIR="$2"; shift 2 ;;
     --resume) [ $# -ge 2 ] || { echo "--resume 에 세션 id 가 없다" >&2; exit 2; }; RESUME="$2"; shift 2 ;;   # 닫힌 에이전트 pane 을 그 대화 그대로 다시 연다(claude --resume <세션 id>) — 지시문은 다시 보내지 않는다
     --model) [ $# -ge 2 ] || { echo "--model 에 모델 이름이 없다" >&2; exit 2; }; MODEL_OVERRIDE="$2"; MODEL_GIVEN=1; shift 2 ;;   # 이번 한 번만 이 모델로 띄운다
+    --size) [ $# -ge 2 ] || { echo "--size 에 값이 없다(small · normal)" >&2; exit 2; }; SIZE="$2"; shift 2 ;;   # 작업 크기 — small(진짜 단순한 수정 → Sonnet) · normal(지금 모델 그대로)
     -h|--help) grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) if [ -z "$AGENT" ]; then AGENT="$1"; else PROMPT="$1"; fi; shift ;;
   esac
@@ -71,7 +74,10 @@ case "$ROLE" in agent|reviewer) ;; *) echo "--role 은 agent · reviewer 만 쓴
 [ -z "$SAID" ] || [ -n "$PLAN_NEW" ] || { echo "--said 는 --plan new 와 같이 쓴다 — 있는 계획서는 '## 요청 원문' 절에 직접 적는다" >&2; exit 2; }
 [ -z "$NEW_BRANCH" ] || [ -n "$REUSE_PANE" ] || { echo "--new-branch 는 --reuse-pane 과 같이 쓴다(새 pane 은 이미 --cwd 워크트리에서 뜬다)" >&2; exit 2; }
 [ "$MODEL_GIVEN" = 0 ] || [ -z "$REUSE_PANE" ] || { echo "--model 은 --reuse-pane 과 같이 쓰지 않는다 — 떠 있는 pane 의 모델은 바뀌지 않는다. 그 모델로 띄우려면 새 pane 으로 띄운다" >&2; exit 2; }
-[ -n "$AGENT" ] || { echo "사용: $0 <에이전트명> --plan <plans/…md | new \"<요약>\"> [\"<프롬프트>\"] [--cwd <경로>] [--here | --beside <pane>] [--down] [--model <이름>]"; exit 2; }
+case "$SIZE" in ''|small|normal) ;; *) echo "--size 는 small(진짜 단순한 수정 — Sonnet) · normal(그 밖 — 지금 모델) 만 쓴다: $SIZE" >&2; exit 2 ;; esac
+# 작은 수정은 Sonnet 으로 — --model 을 같이 주면 그 값이 먼저. 이어 보내기는 떠 있는 pane 의 모델을 못 바꾸니 아래에서 알리기만 한다
+if [ "$SIZE" = small ] && [ "$MODEL_GIVEN" = 0 ] && [ -z "$REUSE_PANE" ]; then MODEL_OVERRIDE=sonnet; MODEL_GIVEN=1; fi
+[ -n "$AGENT" ] || { echo "사용: $0 <에이전트명> --plan <plans/…md | new \"<요약>\"> [\"<프롬프트>\"] [--cwd <경로>] [--here | --beside <pane>] [--down] [--size <small|normal>] [--model <이름>]"; exit 2; }
 # 이름 검사는 팩 models 와 같은 규칙 — 계획서를 만들기 전에 거른다
 if [ "$MODEL_GIVEN" = 1 ]; then
   python3 - "$ATHENA_DIR" "$MODEL_OVERRIDE" <<'PYEOF' || { echo "--model 이름이 이상해서 띄우지 않는다: $MODEL_OVERRIDE" >&2; exit 2; }
@@ -186,6 +192,12 @@ for repo in cfg['repos']:
         break
 PYEOF
 )"
+# 작업 크기 고르기(2026-12-17 사용자 승인) — 「단순한 수정은 Sonnet」이 문서에만 있어 지켜지지 않았다. 아테나가 레포 담당에게 일을 맡길 때만 본다:
+# 조건은 위 요청 원문 검사와 같고 담당 레포가 있어야 한다(SHIP_INFO — 역할 · 서버 에이전트는 보지 않는다). 현황판은 ATHENA_SKIP_SIZE_CHECK=1 로 부른다
+if [ -z "$SIZE" ] && [ "$ROLE" = agent ] && [ -n "$LEAD_PANE" ] && [ -z "${RESUME:-}" ] && [ "$CALL_EMPTY" = 0 ] && [ -n "$SHIP_INFO" ] && [ "${ATHENA_SKIP_SIZE_CHECK:-}" != 1 ]; then
+  echo "띄우지 않는다: 작업 크기를 고르지 않았다 — 진짜 단순한 수정(문구 · 스타일 · 원인 조사 없음)이면 --size small(Sonnet), 그 밖이나 애매하면 --size normal 을 붙여 다시(기준 docs/dispatch.md \"모델\" · 끄려면 ATHENA_SKIP_SIZE_CHECK=1)" >&2
+  exit 2
+fi
 SHIP_KIND="$(awk '{print $2}' <<<"$SHIP_INFO")"; SHIP_MODE="$(awk '{print $3}' <<<"$SHIP_INFO")"
 case "$SHIP_MODE" in
   auto) MERGE_LABEL="확인 없이 자동 머지" ;;
@@ -760,6 +772,11 @@ node "$ATHENA_DIR/scripts/lib/events.mjs" delegate plan="$PLAN" agent="$AGENT" e
   promptChars="$(printf '%s' "${REUSE_MSG:-$PROMPT}" | char_count)" contextChars="${CONTEXT_CHARS:-0}" >/dev/null 2>&1 || true
 
 # 레포 규칙 문서 안내는 pane 줄보다 앞에 — pane 줄은 "<pane>  (" 모양으로 찾는다(현황판 · pr-auto)
+# 작은 수정을 Sonnet 이 아닌 pane 에 이어 보냈으면 알린다(막지 않는다) — 모델은 그 pane 대화 기록의 마지막 답에서 읽고, 모르면 아무 말도 안 한다
+if [ "$SIZE" = small ] && [ -n "$REUSE_PANE" ]; then
+  PANE_MODEL="$(python3 "$ATHENA_DIR/scripts/lib/pane_model.py" "$ATHENA_DIR" "$PANE" 2>/dev/null)" || PANE_MODEL=""
+  case "$PANE_MODEL" in ''|*sonnet*) ;; *) echo "   ⚠ 작은 수정인데 이 pane 은 $PANE_MODEL 로 돈다 — 다음 작은 수정은 새 pane 에 --size small 로 띄우면 Sonnet 이다" ;; esac
+fi
 if [ -n "${RULE_DOC_NOTES:-}" ]; then printf '%s\n' "$RULE_DOC_NOTES"; fi
 # 시작 확인 — 새 pane 은 첫 지시로 차례가 생길 때까지, 이어 보내기는 위에서 이미 기다렸다(scripts/lib/screen.py wait_start).
 # 아테나가 보낸 뒤 sleep · pane read 로 따로 확인하지 않게 한 줄로 알린다. 확인하지 못해도 띄우기는 그대로

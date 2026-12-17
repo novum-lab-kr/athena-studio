@@ -60,8 +60,8 @@
 ### 3단계: 작업 브랜치 → 디스패치
 - **디스패치하기 전에 `docs/dispatch.md` 를 읽는다**(배치 · 프롬프트 필수 사항 · 결과 수신)
 - **먼저 작업 브랜치 · 워크트리** — `git.md` "작업 브랜치 만들기" 를 읽고 `scripts/new-branch.sh` 로 `prBase` 에서 딴다(이미 있으면 상태를 알리고 "이어 쓸까요?" → `--reuse`). 건너뛴 레포에는 디스패치하지 않는다. **main 직접 레포**(`"direct": true`)는 메인 체크아웃으로(같은 레포에 둘 띄우지 않는다). `/call` 도 띄우기 전에 브랜치를 선택지로 묻는다
-- **`scripts/delegate.sh <에이전트> --cwd <워크트리> --plan <계획서>`** — `--plan` 없이는 띄우지 않는다. **계획서 맨 위 `## 요청 원문` 에 사용자 말을 그대로**(요약 · 다듬기 금지)와 옮긴 범위를 적는다 — 아테나 pane 에서 띄울 때 비었으면 `delegate.sh` 가 이유 한 줄과 함께 띄우지 않고(경량 새 계획서는 `--plan new "<요약>" --said "<사용자 말 그대로>"` · 끄기 `ATHENA_SKIP_ORIGINAL_CHECK=1`), 있으면 지시문 첫 문장 바로 뒤에 그대로 싣는다. 작업자는 지시 · 계획서 범위가 원문과 다르면(빠진 것 · 더해진 것) 시작 전에 아테나에 묻는다(결정 D4 · 2026-12-14). FE 세션에는 보호 훅(git commit · push · `gh pr create` 직접 · `add -A` 차단)
-- 진짜 단순한 수정일 때만 `--model sonnet` · 쉬는 같은 레포 pane 은 `node scripts/reuse-pane.mjs --agent <이름>` → `delegate.sh … --reuse-pane <pane>` 로 이어 보낸다(기준 · 함께 못 쓰는 것 · 새 브랜치 `docs/dispatch.md` "모델" · "이어 보내기")
+- **`scripts/delegate.sh <에이전트> --cwd <워크트리> --plan <계획서> --size <small|normal>`** — `--plan` · `--size` 없이는 띄우지 않는다. **계획서 맨 위 `## 요청 원문` 에 사용자 말을 그대로**(요약 · 다듬기 금지)와 옮긴 범위를 적는다 — 아테나 pane 에서 띄울 때 비었으면 `delegate.sh` 가 이유 한 줄과 함께 띄우지 않고(경량 새 계획서는 `--plan new "<요약>" --said "<사용자 말 그대로>"` · 끄기 `ATHENA_SKIP_ORIGINAL_CHECK=1`), 있으면 지시문 첫 문장 바로 뒤에 그대로 싣는다. 작업자는 지시 · 계획서 범위가 원문과 다르면(빠진 것 · 더해진 것) 시작 전에 아테나에 묻는다(결정 D4 · 2026-12-14). FE 세션에는 보호 훅(git commit · push · `gh pr create` 직접 · `add -A` 차단)
+- 진짜 단순한 수정은 `--size small`(Sonnet) · 그 밖이나 애매하면 `--size normal` · 쉬는 같은 레포 pane 은 `node scripts/reuse-pane.mjs --agent <이름>` → `delegate.sh … --size … --reuse-pane <pane>` 로 이어 보낸다(기준 · 함께 못 쓰는 것 · 새 브랜치 `docs/dispatch.md` "모델" · "이어 보내기")
 - 배치는 workspace = 레포, 한 탭에 pane 을 나란히 · `reviewer` · 단발 조사는 `--here`. **레포를 넘는 작업은 순차로**(공유 패키지 먼저) · 독립 서비스는 동시에 · 같은 기능을 여러 서비스에 넣으면 계획서에 **공통 스펙**(문구 · 동작 · env 키). 기본은 프롬프트 없이 pane 을 열고 그 안에서 지시
 
 ### 4단계: 작업 · 커밋 (pane 에서 반복)

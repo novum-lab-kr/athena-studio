@@ -86,7 +86,7 @@ elif a[:2] == ['pane','run']:
     (core / 'pack').mkdir()
     (core / 'pack/pack.json').write_text(json.dumps(cfg))
     (core / 'athena.config.json').write_text(json.dumps({'dataDir': str(root / 'data')}))
-    def run(ready, extra=(), prompt="TASK_SENTINEL", issue=False, order=''):
+    def run(ready, extra=(), prompt="TASK_SENTINEL", issue=False, order='', size=('--size','normal')):
         plan.write_text('# 시험\n\n## 요청 원문\n- 2026-10-01 09:00 "버튼 고쳐 줘"\n- 옮긴 범위: 버튼\n\n## Checkpoint\n- Status: in_progress\n- Work ref: pending\n' + order)
         if issue:
             # issue 가 글이면 그대로 Issue 줄(묶음) — 줄에 적힌 이슈 중 '-없음' 으로 끝나지 않는 것만 파일을 만든다
@@ -97,7 +97,7 @@ elif a[:2] == ['pane','run']:
             plan.write_text(plan.read_text() + '- Issue: ' + line + '\n')
         capture.unlink(missing_ok=True); log.write_text('')
         env['READY_TOOLS'] = ready
-        result = subprocess.run(['bash',str(core/'scripts/delegate.sh'),'fe',*([prompt] if prompt is not None else []), '--plan','plans/task/test.md','--cwd',str(work),*extra],env=env,cwd=core,capture_output=True,text=True)
+        result = subprocess.run(['bash',str(core/'scripts/delegate.sh'),'fe',*([prompt] if prompt is not None else []), '--plan','plans/task/test.md','--cwd',str(work),*size,*extra],env=env,cwd=core,capture_output=True,text=True)
         return result, json.loads(capture.read_text()) if capture.exists() else None, [json.loads(line) for line in log.read_text().splitlines()]
     for ready, expected in [('claude','claude'),('claude,codex','claude')]:
         result, got, calls = run(ready)
@@ -142,8 +142,55 @@ elif a[:2] == ['pane','run']:
     check('/call(--plan new · 지시 · --said 없음) → 원문 검사 없이 띄움', result.returncode==0 and launched and made, result.stderr[-400:])
     result, launched, calls, made = run_new('버튼 고쳐', '--plan', 'new', '버튼')
     check('--plan new 에 지시만 있고 --said 없음 → pane 전에 거절 · 빈 계획서 지움', result.returncode==2 and not launched and not any(a[:2]==['pane','split'] for a in calls) and '띄우지 않는다' in result.stderr and '--said' in result.stderr and not (made and all(path.exists() for path in made)), result.stderr[-400:])
-    result, launched, calls, made = run_new('버튼 고쳐', '--plan', 'new', '버튼', '--said', '버튼 고쳐 줘')
+    result, launched, calls, made = run_new('버튼 고쳐', '--plan', 'new', '버튼', '--said', '버튼 고쳐 줘', '--size', 'normal')
     check('--said 있으면 띄움', result.returncode==0 and launched, result.stderr[-400:])
+    # 작업 크기(2026-12-17) — 아테나 pane(가짜 lead1)에서 레포 담당에게 맡길 때만 꼭 고른다
+    model = lambda got: got['args'][got['args'].index('--model')+1] if got and '--model' in got['args'] else ''
+    result, launched, calls, made = run_new('버튼 고쳐', '--plan', 'new', '버튼', '--said', '버튼 고쳐 줘')
+    check('크기 안 고름 → pane 전에 거절 · 고르는 법 한 줄 · 빈 계획서 지움', result.returncode==2 and not launched and not any(a[:2]==['pane','split'] for a in calls) and '--size small' in result.stderr and '--size normal' in result.stderr and not any(path.exists() for path in made), result.stderr[-400:])
+    result, got, calls = run('claude', size=())
+    check('있는 계획서도 크기 안 고르면 거절', result.returncode==2 and got is None and '--size small' in result.stderr, result.stderr[-400:])
+    result, got, calls = run('claude', size=(), extra=('--model','opus'))
+    check('--model 만으로는 크기를 고른 것이 아니다', result.returncode==2 and got is None and '--size small' in result.stderr, result.stderr[-400:])
+    profile = core / '.claude/agents/fe.md'; before_profile = profile.read_text()
+    profile.write_text(before_profile.replace('model: sonnet', 'model: opus'))
+    result, got, calls = run('claude', size=('--size','normal'))
+    check('--size normal → 지금 모델 그대로', result.returncode==0 and model(got)=='opus', model(got)+result.stderr[-300:])
+    result, got, calls = run('claude', size=('--size','small'))
+    check('--size small → Sonnet', result.returncode==0 and model(got)=='sonnet', model(got)+result.stderr[-300:])
+    profile.write_text(before_profile)
+    result, got, calls = run('claude', size=('--size','small'), extra=('--model','opus'))
+    check('--size small 에 --model 을 같이 주면 --model 이 먼저', result.returncode==0 and model(got)=='opus', model(got)+result.stderr[-300:])
+    for bad in (('--size','tiny'), ('--size',)):
+        result, got, calls = run('claude', size=(), extra=bad)
+        check(f'잘못된 크기 {bad} → 거절', result.returncode==2 and got is None and '--size' in result.stderr, result.stderr[-300:])
+    result, got, calls = run('claude', size=(), extra=('--role','reviewer'))
+    check('리뷰 역할은 크기를 안 본다', result.returncode==0 and got is not None, result.stderr[-300:])
+    result, got, calls = run('claude', size=(), extra=('--resume','11111111-2222-3333-4444-555555555555'))
+    check('다시 열기(--resume)는 크기를 안 본다', result.returncode==0 and got is not None, result.stderr[-300:])
+    env['ATHENA_SKIP_SIZE_CHECK'] = '1'
+    result, got, calls = run('claude', size=())
+    check('ATHENA_SKIP_SIZE_CHECK=1(현황판) → 안 본다', result.returncode==0 and got is not None, result.stderr[-300:])
+    del env['ATHENA_SKIP_SIZE_CHECK']
+    # 떠 있는 pane 에 작은 수정을 이어 보내면 — 막지 않고, 그 pane 대화의 마지막 답이 Sonnet 이 아닐 때만 알린다(고르기 · 넣기는 가짜)
+    reuse = core / 'scripts/reuse-pane.mjs'; reuse_before = reuse.read_text()
+    reuse.write_text('console.log(JSON.stringify({pane:"web-pane",cwd:%s,branch:"main",mainCheckout:false}))\n' % json.dumps(os.path.realpath(work)))
+    session = '22222222-3333-4444-5555-666666666666'
+    (core / '.pack-data/state/pane-sessions').mkdir(parents=True, exist_ok=True)
+    (core / '.pack-data/state/pane-sessions/web-pane.json').write_text(json.dumps({'pane':'web-pane','session':session,'agent':'fe','plan':'plans/task/old.md'}))
+    talk = root / 'claude-home/projects/x' / (session + '.jsonl'); talk.parent.mkdir(parents=True)
+    env['CLAUDE_CONFIG_DIR'] = str(root / 'claude-home')
+    answer = lambda name, **more: json.dumps({'type':'assistant','message':{'model':name},**more}) + '\n'
+    for rows, size, warned in ((answer('claude-sonnet-5')+answer('claude-opus-5-5'), 'small', True), (answer('claude-opus-5-5')+answer('claude-sonnet-5')+answer('claude-opus-5-5', isSidechain=True)+answer('<synthetic>')+'깨진 줄\n', 'small', False), (answer('claude-opus-5-5'), 'normal', False), ('', 'small', False)):
+        talk.write_text(rows)
+        result, got, calls = run('claude', size=('--size',size), extra=('--reuse-pane','web-pane'))
+        lines = result.stdout.strip().splitlines()
+        check(f'이어 보내기 {size} · 알림 {warned} → 막지 않음 · pane 줄이 맨 끝', result.returncode==0 and ('작은 수정인데' in result.stdout)==warned and bool(lines) and lines[-1].startswith('web-pane  ('), (result.stdout+result.stderr)[-500:])
+    reuse.write_text(reuse_before); del env['CLAUDE_CONFIG_DIR']
+    env['FAKE_LEAD_PANE'] = ''
+    result, got, calls = run('claude', size=())
+    check('아테나 pane 이 아니면 크기를 안 본다', result.returncode==0 and got is not None, result.stderr[-300:])
+    env['FAKE_LEAD_PANE'] = 'lead1'
     for engine in ('claude',):
         for prompt, issue, bootstrap in ((None, False, '1'), (None, True, '0'), ('실제 요청', False, '0')):
             result, got, calls = run(engine, prompt=prompt, issue=issue)

@@ -1,4 +1,22 @@
 {
+  "0.98": [
+    {
+      "tag": "new",
+      "en": "Add linking an item to a repo — its role agents open in that repo's workspace",
+      "ko": "아이템을 레포에 잇는 설정 추가 — 역할 창이 그 레포 칸에서 열림",
+      "ja": "アイテムをリポジトリに紐づける設定を追加 — 役割エージェントがそのワークスペースで開く",
+      "zh": "新增将项目关联到仓库的设置 — 角色智能体在该仓库的工作区打开"
+    }
+  ],
+  "0.97": [
+    {
+      "tag": "new",
+      "en": "Add task size when Athena hands off work — small fixes run on Sonnet",
+      "ko": "아테나가 일을 맡길 때 작업 크기 고르기 추가 — 작은 수정은 Sonnet",
+      "ja": "アテナが作業を任せるときのサイズ選択を追加 — 小さな修正は Sonnet",
+      "zh": "新增 Athena 交办任务时选择任务大小 — 小修改使用 Sonnet"
+    }
+  ],
   "0.96": [
     {
       "tag": "new",
