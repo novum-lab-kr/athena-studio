@@ -16,7 +16,7 @@ def last_model(transcript):
     """대화 기록 끝에서 가장 가까운 답의 모델 — 없으면 빈 글. <synthetic>(오류 안내처럼 모델이 쓰지 않은 답)은 건너뛴다"""
     with open(transcript, 'rb') as handle:
         handle.seek(max(0, os.path.getsize(transcript) - TAIL_BYTES))
-        lines = handle.read().decode('utf-8', 'replace').splitlines()
+        lines = handle.read().decode('utf-8', 'replace').split('\n')  # splitlines 는 글 안의 U+2028 에서도 줄을 끊는다
     for line in reversed(lines):
         try:
             row = json.loads(line)

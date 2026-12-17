@@ -1,11 +1,20 @@
 {
-  "0.98": [
+  "0.99": [
     {
       "tag": "new",
       "en": "Add linking an item to a repo — its role agents open in that repo's workspace",
       "ko": "아이템을 레포에 잇는 설정 추가 — 역할 창이 그 레포 칸에서 열림",
       "ja": "アイテムをリポジトリに紐づける設定を追加 — 役割エージェントがそのワークスペースで開く",
       "zh": "新增将项目关联到仓库的设置 — 角色智能体在该仓库的工作区打开"
+    }
+  ],
+  "0.98": [
+    {
+      "tag": "new",
+      "en": "Add trimming of long command output in agent chats — full text kept in a file",
+      "ko": "에이전트 대화에서 긴 명령 출력 줄이기 추가 — 전문은 파일로 보관",
+      "ja": "エージェントの会話で長いコマンド出力の短縮を追加 — 全文はファイルに保存",
+      "zh": "新增 Agent 对话中长命令输出的精简 — 全文保存在文件中"
     }
   ],
   "0.97": [

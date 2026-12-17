@@ -84,6 +84,7 @@ npm test          # test/*.test.js (node:test) — 순수 로직 + 데몬 통합
   - 다이어그램 테마(`scripts/diagram-theme.mjs` · `.css`)를 고쳤으면 `test/diagram-theme-test.sh`(몇 초) — 그리고 `docs/diagrams/*.html` 에 다시 입힌다
   - 화면 계층(`scripts/lib/screen.py` · `screen.mjs`)을 고쳤으면 `scripts/screen-lint.sh` · `scripts/screen-check/check.sh`(golden 비교) · 경로를 바꿨으면 `scripts/path-lint.sh`
   - 위임 에이전트 훅 설정(`athena/scripts/lib/agent_hooks.py` — `agent-context.py` · `delegate.sh` 가 같이 쓴다) · 큰 파일 통째 읽기 막기 훅(`scripts/hooks/big-read-notice.py` — 같은 파일 첫 번째만 막음) · 시안 관문 훅(`scripts/hooks/send-gate.py` · `scripts/lib/visual_check.py` — `- Visual check:` 줄)을 고쳤으면 `test/agent-hooks-test.sh`(몇 초)
+  - 긴 Bash 출력 줄이기 훅(`athena/scripts/hooks/bash-output-trim.py` — 8,000자 넘는 성공 출력은 앞 · 오류 줄 · 뒤 + 전문 파일)을 고쳤으면 `test/bash-trim-test.sh`(몇 초 · 훅에 입력만 넣는다). 줄인 글이 대화에 실리는지는 Claude Code 가 정하니 진짜 `claude -p --settings` 로 한 번 본다
   - 위임 에이전트를 띄우기 전 워크트리 폴더 믿음 미리 적기(`athena/scripts/lib/claude_trust.py` — `delegate.sh` 가 Claude 일 때 부른다 · `~/.claude.json` `projects.<워크트리 실제 경로>.hasTrustDialogAccepted`)를 고쳤으면 `test/claude-trust-test.sh`(몇 초 · 가짜 HOME · 진짜 claude 를 부르지 않는다)
   - reviewer 결론 기다리기(`athena/scripts/review-wait.sh` — 보안 검토를 같이 띄웠으면 `- Security result:` 줄도 같이)를 고쳤으면 `test/review-wait-test.sh`(약 10초 · 임시 레포)
   - `commit.sh` 의 미리 올린 변경 판정(이름 바꾸기 포함)을 고쳤으면 `test/commit-staged-test.sh`(몇 초 · 임시 레포)
