@@ -49,6 +49,7 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 ### Fixed
 - Fix closed work lingering in the Work list
+- Fix closed decisions lingering in the phone app's Work tab
 
 ## 0.95 (v0.95.0 – · Dec 16, 2026)
 

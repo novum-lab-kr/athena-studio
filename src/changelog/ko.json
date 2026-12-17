@@ -1,4 +1,5 @@
 {
+  "Fix closed decisions lingering in the phone app's Work tab": "폰 앱 작업 탭에 닫힌 결정이 남던 문제 수정",
   "Fix closed work lingering in the Work list": "닫은 일이 [작업] 목록에 한참 남던 문제 수정",
   "Add closing Blocked work from the Work popup — hover ✕ and confirm": "[작업] 팝업에서 Blocked 일 닫기 추가 — 호버 ✕ · 확인 창",
   "Fix Work Action required reasons sharing one color — Question gold, Prompt green, Blocked red": "[작업] 이유 색 구분 수정 — Question 금 · Prompt 초록 · Blocked 빨강",
