@@ -189,6 +189,11 @@ fresh; ATHENA_HEAVY_HELD=1 gen_reuse >/dev/null; gen_reuse >/dev/null; expect_ru
 fresh; gen_reuse >/dev/null
 gen_reuse one >/dev/null; expect_runs 2 "인자(앱)가 다르면 다시 돈다"
 gen_reuse one >/dev/null; expect_runs 2 "같은 앱 인자는 재사용"
+# 인자 경계 — 나눠 준 두 인자(apps/one)와 빈칸이 든 인자 하나("apps/one two")는 다른 검증이다
+mkdir -p "$GEN/apps/one two"; cp "$GEN/package.json" "$GEN/apps/one two/package.json"
+fresh; gen_reuse one two >/dev/null; gen_reuse 'one two' >/dev/null; expect_runs 2 "빈칸이 든 인자 하나는 나눠 준 두 인자의 기록을 쓰지 않는다"
+gen_reuse one two >/dev/null; gen_reuse 'one two' >/dev/null; expect_runs 2 "인자 경계가 같으면 각각 재사용"
+rm -r "$GEN/apps/one two"; fresh; gen_reuse >/dev/null; gen_reuse one >/dev/null
 echo more >> "$GEN/a.txt"; gen_reuse >/dev/null; expect_runs 3 "트리가 다르면 다시 돈다"
 GG checkout -q -- a.txt; gen_reuse >/dev/null; expect_runs 3 "트리를 되돌리면 처음 기록을 재사용"
 echo '# 바뀜' >> "$GEN_SCRIPT"; gen_reuse >/dev/null; expect_runs 4 "레포 스크립트 내용이 바뀌면 다시 돈다"
