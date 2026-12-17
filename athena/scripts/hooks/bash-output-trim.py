@@ -43,6 +43,9 @@ FAILED_TEST = re.compile(
     r'^(?:[ \t]|\x1b\[[\d;]{0,20}m)*(?:FAIL\b|--- FAIL\b|FAILED \(|not ok\b|[✖✗✘❌]|[ℹ#] fail [1-9])'
     r'|(?<![\d.])[1-9]\d{0,6} (?:failed|failing)\b|\b(?:TEST|result:) FAILED\b|\b[Ff]ailures: [1-9]|실패 [1-9]', re.M)
 FAILED_CASE = re.compile(r'^ERROR: ')  # unittest 의 예외 머리 줄 — 빌드 로그에도 흔해 실패 판정에는 쓰지 않는다
+# pytest 는 실패 절 안의 'E   ' 줄이 진단이다 — 절 밖(통과 사례의 출력 등)의 E 줄은 보지 않는다
+PYTEST_SECTION = re.compile(r'^(?:\x1b\[[\d;]{0,20}m)*={3,} (?:(FAILURES|ERRORS)|PASSES|XFAILURES|XPASSES|warnings summary|short test summary info)\b')
+PYTEST_CASE = re.compile(r'^(?:\x1b\[[\d;]{0,20}m)*E[ \t]')
 ERROR_TEXT = re.compile(r'\b(?:error|errors|fail|failed|failure|exception|traceback|fatal|panic)\b|\wError\b|\bnot ok\b|[✖✗❌]|오류|실패', re.I)
 NO_ERROR = re.compile(r'\b0 (?:errors?|failed|failures?)\b|\b(?:errors?|fail|failed|failures?)[:=]? 0\b|(?:오류|실패) 0', re.I)
 
@@ -115,9 +118,14 @@ def failed_blocks(text: str, first: int, last: int, path: pathlib.Path) -> list:
     lines = text.split('\n')
     before, after = FAILED_AROUND
     found, used, shown_to, full, missed = [], 0, first - 1, False, 0
+    in_pytest = False
     for index, line in enumerate(lines):
         scanned = line[:SCAN_LINE]
-        if not FAILED_TEST.search(scanned) and not FAILED_CASE.search(scanned):
+        section = PYTEST_SECTION.match(scanned)
+        if section:
+            in_pytest = bool(section[1])
+        diagnosis = in_pytest and PYTEST_CASE.match(scanned)
+        if not diagnosis and not FAILED_TEST.search(scanned) and not FAILED_CASE.search(scanned):
             continue
         if full:
             missed += shown_to <= index < last

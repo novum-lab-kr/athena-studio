@@ -118,6 +118,18 @@ listed = sum(f": FAIL src/{number}.test.ts" in shown.split("생략한 곳의 오
 check("가운데 시험 실패가 많으면 — 전체 글자를 묶고 못 실은 수 · 전문 경로를 적는다", 0 < listed < 60 and f"실패 줄 {60 - listed}개와 주변을 더 싣지 못했다 — 전문: {folder}" in shown and len(shown) < 22500, (listed, len(shown)))
 shown, _ = run_saved("near.txt", middle(["FAIL src/a.test.ts", "Expected: 1", "FAIL src/b.test.ts", "Expected: 2"]))
 check("가까운 시험 실패는 한 덩어리로 — 같은 줄을 두 번 싣지 않는다", shown.count("302: Expected: 1") == 1 and shown.count("304: Expected: 2") == 1 and "\n…\n" not in shown)
+# pytest -rA — FAILURES 절 뒤로 통과 사례(PASSES · 요약)가 길게 이어진다. 절 제목 · 줄 모양은 pytest 8 실제 출력대로
+def pytest_output(diagnosis, title="FAILURES", color=False):
+    paint = (lambda row: f"\x1b[1m\x1b[31m{row}\x1b[0m") if color else (lambda row: row)
+    passed = [f"test_a.py::test_ok[{number}] PASSED" + " " * 30 for number in range(400)]
+    return "\n".join(["=" * 29 + " test session starts " + "=" * 30, *passed, "=" * 35 + f" {title} " + "=" * 35, "_" * 34 + " test_bad " + "_" * 34, "",
+                      "    def test_bad():", ">       assert 1 == 2", *map(paint, diagnosis), "", "test_a.py:5: AssertionError",
+                      paint("=" * 36 + " PASSES " + "=" * 36), *["_" * 34 + " test_ok " + "_" * 35, "E   통과 사례의 출력"] * 400,
+                      "=" * 27 + " short test summary info " + "=" * 28, *[f"PASSED {row}" for row in passed], "=" * 24 + " 1 failed, 400 passed in 0.41s " + "=" * 25])
+for title, color in (("FAILURES", False), ("FAILURES", True), ("ERRORS", False)):
+    shown, _ = run_saved(f"pytest-{title}-{color}.txt", pytest_output(["E       assert 1 == 2", "E        +  where 1 = len([0])"], title, color))
+    check(f"가운데 pytest 진단 — assertion 과 주변이 남는다 · {title} · 색 {color}", all(row in shown for row in (">       assert 1 == 2", "E       assert 1 == 2", "E        +  where 1 = len([0])", "test_a.py:5: AssertionError")) and len(shown) < 22500, len(shown))
+    check(f"가운데 pytest 진단 — 절 밖의 E 줄은 실패로 세지 않는다 · {title} · 색 {color}", "더 싣지 못했다" not in shown, shown[7500:13000])
 rows = ["v" * 60] * 1200; rows[120:123] = ["FAIL src/a.test.ts", "Expected: 1", "Received: 2"]
 for shift in (1, 2):  # FAIL 은 앞부분에 · 상세는 생략한 곳에 걸치게
     cut = list(rows); cut[120:123] = ["v" * 60] * 3; cut[123 - shift:126 - shift] = ["FAIL src/a.test.ts", "Expected: 1", "Received: 2"]
