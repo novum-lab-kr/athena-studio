@@ -107,13 +107,32 @@ def sync_html(path, text):
     write_atomic(html, PLAN_MD_BLOCK.sub(lambda match: match.group(1) + '\n' + body + match.group(3), page, count=1))
 
 
+FENCE = re.compile(r'^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$')  # ```코드``` 처럼 한 줄에서 닫은 것은 울타리가 아니다
+
+
 def _checkpoint_span(text):
-    """계획서 "## Checkpoint" 메타데이터 줄 자리(다음 제목 앞까지) — 요청 원문 · 지시에 인용한 같은 모양 줄을 읽거나 고치지 않게"""
-    head = re.search(r'^## Checkpoint[^\n]*\n', text, re.M)
-    if not head:
-        return 0, 0
-    after = re.search(r'^#{2,6} ', text[head.end():], re.M)
-    return head.end(), head.end() + after.start() if after else len(text)
+    """계획서 "## Checkpoint" 아래 첫 메타데이터 목록 자리(글자 시작 · 끝) — 없으면 (0, 0). 요청 원문 · 지시에 인용한 같은 모양 줄을 읽거나 고치지 않게
+    Markdown 코드 블록(``` · ~~~) 안의 제목 · 줄은 세지 않는다 · '## Checkpoint 운영 규칙' 같은 다른 제목도 아니다(PR #447 자동 리뷰)"""
+    position, start, fence, inside = 0, None, '', False
+    for line in text.split('\n'):
+        begin, position = position, position + len(line) + 1
+        if start is not None:   # 목록 안 — 이어지는 줄이 아니면 거기서 끝
+            if re.match(r'- |[ \t]+\S', line):
+                continue
+            return start, begin
+        mark = FENCE.match(line)
+        if fence:   # 코드 블록 안 — 같은 글자 · 같거나 긴 울타리만 닫는다
+            if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence) and not mark.group(2).strip():
+                fence = ''
+        elif mark:
+            fence = mark.group(1)
+        elif re.match(r'#{1,6} ', line):
+            if inside:
+                break
+            inside = line.rstrip() == '## Checkpoint'
+        elif inside and line.startswith('- '):
+            start = begin
+    return (start, len(text)) if start is not None else (0, 0)
 
 
 def plan_item(text, agent, session):

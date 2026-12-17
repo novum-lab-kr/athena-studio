@@ -120,15 +120,22 @@ def own_space(backend) -> tuple:
     return workspace_id, str((mine or {}).get('label') or ''), workspaces
 
 
-def record_item(item: str, session: str) -> None:
-    """계획서에 이 대화가 맡은 아이템 줄 — 임시 칸으로 떠 delegate.sh 가 적지 못한 것만 한 번(이름 있는 칸이면 맥락 문서를 고쳤다고 그 아이템을 맡은 것이 아니다)"""
+def record_item(item: str, session: str) -> str:
+    """계획서에 이 대화가 맡은 아이템 줄 — 임시 칸으로 떠 delegate.sh 가 적지 못한 것만 한 번(이름 있는 칸이면 맥락 문서를 고쳤다고 그 아이템을 맡은 것이 아니다).
+    돌려주는 값은 정해진 아이템 — 같은 대화의 훅 둘이 겹치면 계획서 잠금 안에서 먼저 적은 쪽이 정하고, 늦은 쪽도 제목 · 칸 이름을 그 아이템으로 맞춘다"""
     plan, agent = plan_path(), os.environ.get('ATHENA_AGENT') or ''
-    if not item or not plan or not pathlib.Path(plan).is_file() or recorded_item(session):
-        return
-    if not TEMP_LABEL.match(own_space(screen.get_backend())[1]):
-        return
-    from plan_update import update_plan, with_plan_item
-    update_plan(plan, lambda text: with_plan_item(text, agent, item, session))
+    if not item or not plan or not pathlib.Path(plan).is_file():
+        return item
+    temporary = bool(TEMP_LABEL.match(own_space(screen.get_backend())[1]))
+    from plan_update import plan_item, update_plan, with_plan_item
+    settled = item
+
+    def settle(text: str) -> str:
+        nonlocal settled
+        settled = plan_item(text, agent, session) or item
+        return with_plan_item(text, agent, item, session) if temporary and settled == item else text
+    update_plan(plan, settle)
+    return settled
 
 
 def rename(item: str) -> str:
@@ -186,13 +193,14 @@ def main() -> None:
     if item and recorded_item(session) not in ('', item):
         return  # 다른 아이템을 맡은 대화 — 그 아이템 문서를 고친 것뿐이다
     try:
+        item = record_item(item, session)  # 제목 · 칸 이름보다 먼저 — 여기서 정해진 아이템으로 맞춘다
+    except Exception as error:
+        note(f'계획서 Item 줄을 못 적었다: {error}')
+        item = recorded_item(session) or item
+    try:
         fill_title(item)
     except Exception as error:
         note(f'계획서 제목을 못 채웠다: {error}')
-    try:
-        record_item(item, session)
-    except Exception as error:
-        note(f'계획서 Item 줄을 못 적었다: {error}')
     try:
         retitle(rename(item))
     except Exception as error:  # 옛 데몬(모르는 동작) · 화면 없음 — 칸 · 이름표만 그대로

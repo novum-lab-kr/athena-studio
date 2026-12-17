@@ -43,7 +43,13 @@ cat > "$WORK/cli/athena-studio-cli" <<'CLIEOF'
 printf '%s\n' "$*" >> "$FAKE_DIR/log"
 case "$1 $2" in
   'pane list') printf '{"panes":%s}\n' "$(cat "$FAKE_DIR/panes" 2>/dev/null || echo '[]')" ;;
-  'workspace list') printf '{"workspaces":%s}\n' "$(cat "$FAKE_DIR/workspaces" 2>/dev/null || echo '[]')" ;;
+  'workspace list')
+    # barrier 면 훅 둘이 다 여기까지 온 뒤에(둘 다 기록 전 확인을 지난 뒤) 같이 간다 — 겹친 맥락 문서 훅 시험(못 만나면 5초 뒤 그냥)
+    if [ -d "$FAKE_DIR/barrier" ]; then
+      : > "$FAKE_DIR/barrier/$PPID"
+      for _ in $(seq 50); do [ "$(ls "$FAKE_DIR/barrier" | wc -l)" -ge 2 ] && break; sleep 0.1; done
+    fi
+    printf '{"workspaces":%s}\n' "$(cat "$FAKE_DIR/workspaces" 2>/dev/null || echo '[]')" ;;
   'pane get') python3 -c 'import json,sys;src=sys.argv[1];panes=json.load(open(src)) if src else [];print(json.dumps({"pane":next((p for p in panes if p["id"]==sys.argv[2]),{})}))' \
       "$([ -f "$FAKE_DIR/panes-get" ] && echo "$FAKE_DIR/panes-get" || echo "$FAKE_DIR/panes")" "$3" ;;   # panes-get 이 있으면 다시 확인 때 그 목록(그사이 바뀐 pane)
   'pane read') if [ -f "$FAKE_DIR/screen-$3" ]; then cat "$FAKE_DIR/screen-$3"; else printf '❯ \n────────\n'; fi ;;   # 기본은 빈 Claude 입력칸
@@ -260,6 +266,39 @@ has "대화를 지우면 새 대화에 같은 아이템" "$ITEM_PLAN" "- Item: c
 has "지우기 전 대화 줄도 남음" "$ITEM_PLAN" "- Item: cake-box (pm · $(sid p1))"
 fire startup "$(sid p32)"
 hasnt "새로 켠 대화에는 안 이어 적음" "$ITEM_PLAN" "$(sid p32)"
+# 요청 원문이 다른 계획서의 Checkpoint 를 코드 블록으로 통째로 인용해도 진짜 Checkpoint 첫 목록에만 적고 읽는다(자동 리뷰 2라운드 1)
+quoted() {   # quoted <울타리> <진짜 목록에 더할 줄>
+  printf -- '# 요청\n\n## 요청 원문\n%smd\n## Checkpoint\n- Item: tea-box (pm · %s)\n- Work ref: 예시\n%s\n\n## Checkpoint 운영 규칙\n- Work ref: 설명\n\n## Checkpoint\n- Status: in_progress\n%s- Work ref: x\n\n메모\n- Item: tea-box (pm · %s)\n\n### Progress\n' \
+    "$1" "$(sid p1)" "$1" "${2:-}" "$(sid p1)" > "$ITEM_PLAN"
+}
+plan_update() {   # plan_update <python 식> — text 가 계획서 글
+  python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from plan_update import plan_item, with_plan_item; text = open(sys.argv[2], encoding="utf-8").read(); sys.stdout.write(eval(sys.argv[3], {"plan_item": plan_item, "with_plan_item": with_plan_item, "text": text, "session": sys.argv[4]}))' \
+    "$BODY/scripts/lib" "$ITEM_PLAN" "$1" "$(sid p1)"
+}
+for fence in '```' '~~~~'; do
+  quoted "$fence"
+  check "인용한 Checkpoint($fence) — 예시 줄은 읽지 않음" "$(plan_update 'plan_item(text, "pm", session)')" ""
+  plan_update 'with_plan_item(text, "pm", "naru", session)' > "$WORK/written"
+  quoted "$fence" "- Item: naru (pm · $(sid p1))
+"
+  check "인용한 Checkpoint($fence) — 진짜 첫 목록에만 적음" "$(diff "$WORK/written" "$ITEM_PLAN" && echo same)" same
+  check "인용한 Checkpoint($fence) — 진짜 줄을 읽음" "$(plan_update 'plan_item(text, "pm", session)')" naru
+done
+printf -- '# 요청\n\n```한 줄 코드``` 설명\n\n## Checkpoint\n- Item: naru (pm · %s)\n- Work ref: x\n' "$(sid p1)" > "$ITEM_PLAN"
+check "한 줄에서 닫은 코드는 울타리가 아님 — 아래 Checkpoint 를 읽음" "$(plan_update 'plan_item(text, "pm", session)')" naru
+# 같은 대화의 첫 맥락 문서 훅 둘이 겹쳐도 먼저 적은 아이템 하나로 — Item 줄 · 제목 · 칸 이름이 같다(자동 리뷰 2라운드 2)
+for round in 1 2 3; do
+  printf -- '# pm 작업 (pane 에서 지시)\n\n## Checkpoint\n- Status: in_progress\n- Work ref: x\n\n### Progress\n' > "$ITEM_PLAN"
+  printf '[{"id":"w1","label":"new-item-aaaaaa"}]' > "$WORK/workspaces"
+  : > "$WORK/log"; rm -rf "$WORK/barrier"; mkdir "$WORK/barrier"
+  context "$(sid p1)" apple-box & context "$(sid p1)" berry-box & wait
+  check "겹친 훅 $round — 둘 다 기록 전 확인을 지남" "$(ls "$WORK/barrier" | wc -l | tr -d ' ' | sed 's/^[2-9]$/y/')" y
+  settled="$(sed -n 's/^- Item: \([a-z-]*\) (pm · .*/\1/p' "$ITEM_PLAN")"
+  check "겹친 훅 $round — Item 줄 하나" "$(printf '%s\n' "$settled" | grep -c -- '-box$')" 1
+  check "겹친 훅 $round — 제목도 그 아이템" "$(head -1 "$ITEM_PLAN")" "# $settled"
+  check "겹친 훅 $round — 칸 이름도 그 아이템만" "$(sed -n 's/^workspace rename w1 //p' "$WORK/log" | sort -u)" "$settled"
+done
+rm -rf "$WORK/barrier"
 session p1 pm "$PM_PLAN"
 # 칸 이름으로 쓸 수 없는 레포 이름이면 아이템 이름 그대로
 check "이상한 레포 이름은 안 씀" "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from athena_config import item_space
