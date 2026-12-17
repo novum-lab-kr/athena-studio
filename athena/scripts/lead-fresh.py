@@ -21,7 +21,7 @@
    결과는 사건 기록(lead.fresh)에 남긴다
 에이전트 pane(ATHENA_AGENT · 역할 agent — 리뷰어는 안 된다)도 같은 뼈대로 새로 시작한다(2026-11-11 사용자 결정 — 에이전트는 묻지 않고 자동 · 묻는 것은 아테나만).
    압축 경고 훅이 단계 끝에 Checkpoint 를 갱신하고 부르라고 알려 준다. 리드와 다른 점:
-   사용자가 그 pane 을 보고 있으면(pane focused) 넣지 않고 기다린다 · 지운 뒤 계획서 Lead session 은 옮기지 않는다(아테나 대화다) ·
+   사용자가 그 pane 을 보고 있으면(pane focused) 넣지 않고 기다린다 · 그 pane 이 연 [작업] 요청이 열려 있거나 요청을 못 읽으면 기다린다(2026-12-17) · 지운 뒤 계획서 Lead session 은 옮기지 않는다(아테나 대화다) ·
    대신 아테나(계획서 "- Lead pane:")에 "📦 <pane> 새로 시작 — <계획서>" 한 줄(lead-send.py --note — 끝 알림 받음 확인 · 그 차례의 직접 보고로 치지 않는다) ·
    재개 지시는 "<계획서> 이어서 — Checkpoint 부터 읽고 진행" · 못 지우고 끝나면(새 입력 · 대화 바뀜 · 6시간 등) 아테나에 "📦 <pane> 새로 시작 못 함(<까닭>)" 한 줄. 끝 알림 차례 상태(state/agent-turn · agent-notify) · pane 기록 · 보호 훅은
    pane · 환경 기준이라 대화가 바뀌어도 이어진다
@@ -52,6 +52,7 @@ GIVE_UP_SECONDS = pane_request.GIVE_UP_SECONDS
 SESSION_WAIT_SECONDS = 120   # /clear 뒤 새 대화가 pane 기록에 적히기를 기다리는 한도
 CLEAR_COMMAND = {'claude': '/clear', 'codex': '/new'}
 ROLES = ('lead', 'agent')
+REQUEST_POLL_SECONDS = POLL_SECONDS * 15   # 열린 요청을 다시 보는 간격(30초) — node 를 띄우는 조회라 2초마다 하지 않는다
 NOTE_TIMEOUT = 30   # 아테나에 📦 한 줄 보내기(lead-send.py) 시간 상한 — 못 받으면 lead-send 가 모아 뒀다 넣는다
 
 
@@ -137,6 +138,17 @@ def ready(pane: str, agent: str, role: str = 'lead'):
     return input_of(agent, screen_text) == ''
 
 
+def request_waiting(pane: str) -> bool:
+    """이 pane 이 연 요청이 사람의 답을 기다리거나(open) 답이 아직 안 들어갔나(answered) — 못 읽으면 True(모르면 지우지 않는다)"""
+    try:
+        requests = pane_request.athena(['request', 'list']).get('requests')
+    except (OSError, AttributeError, subprocess.SubprocessError):
+        return True
+    if not isinstance(requests, list):
+        return True
+    return any(isinstance(request, dict) and request.get('pane') == pane for request in requests)
+
+
 def wait_ready(pane: str, agent: str, deadline: float, guard, role: str = 'lead') -> str:
     """연달아 두 번 쉬면 '' — 도구 사이 잠깐 쉬는 때에 넣지 않게. 아니면 멈춘 이유:
     guard() 가 돌려준 이유(새 입력 · 다른 대화) · 'gone'(pane 이 없어짐) · 'gave-up'(한도를 넘김)"""
@@ -196,6 +208,7 @@ STOP_REASONS = {
     'already-new': '그사이 대화가 바뀜',
     'checkpoint-stale': 'Checkpoint 가 예약 때보다 앞섬',
     'gave-up': '6시간 동안 쉬지 않음',
+    'open-request': '답을 기다리는 요청이 남았거나 요청을 읽지 못함',
     'clear-failed': '/clear 를 넣지 못함',
     'no-new-session': '새 대화가 기록되지 않음',
 }
@@ -246,9 +259,21 @@ def checkpoint_kept(plan: str, stamp: str) -> bool:
 def worker(pane: str, agent: str, plan: str, old: str, mark: str, stamp: str, role: str = 'lead') -> str:
     """처리기 본문 — 결과 한 낱말(사건 기록에 남긴다). mark = 예약 때 pane 기록(대화@마지막 입력) · stamp = 예약 때 Checkpoint 시각 · role = lead · agent"""
     deadline = time.monotonic() + GIVE_UP_SECONDS
-    reason = wait_ready(pane, agent, deadline, lambda: before_clear(pane, old, mark), role)
-    if reason:
-        return reason
+    while True:
+        reason = wait_ready(pane, agent, deadline, lambda: before_clear(pane, old, mark), role)
+        if reason:
+            return reason
+        # 에이전트가 물어 둔 요청이 있으면 지우지 않는다 — 답은 묻던 대화로 들어간다(들어오면 새 입력이라 before_clear 가 끝낸다)
+        if role != 'agent':
+            break
+        if not request_waiting(pane):
+            # 조회(node)하는 사이 초안 · 선택 창 · 포커스 · 새 일이 생겼을 수 있다 — 아직 쉴 때만 넣고, 아니면 다시 기다린다
+            if ready(pane, agent, role) is True:
+                break
+            continue
+        if time.monotonic() + REQUEST_POLL_SECONDS >= deadline:
+            return 'open-request'
+        time.sleep(REQUEST_POLL_SECONDS)
     # 넣기 직전에 한 번 더 — 기다리는 사이 마지막 읽기 뒤에 바뀌었을 수 있다
     reason = before_clear(pane, old, mark)
     if reason:

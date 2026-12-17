@@ -210,11 +210,35 @@ code, out = run("warn", {**payload, "session_id": "s-9a"}, pane="p41", env_extra
 check("에이전트 pane 알림은 Checkpoint(미커밋 상태 포함)를 갱신하고 lead-fresh.py --plan 을 부르라고 한다",
       "lead-fresh.py" in out and "--plan" in out and "미커밋" in out and "Checkpoint" in out
       and out.index("Checkpoint") < out.index("lead-fresh.py"), out)
+warn_once = out
 check("에이전트 pane 알림은 사용자에게 묻지 않는다", "AskUserQuestion" not in out and "묻지 않는다" in out and "리드 기록" not in out, out)
 code, out = run("warn", {**payload, "session_id": "s-9b"}, pane="p41", env_extra={"ATHENA_AGENT": "fe", "ATHENA_ROLE": "agent"})
 check("에이전트 pane 은 새 세션마다 다시 알린다(묻는 것이 아니라 30분 쉬기 없음)", "lead-fresh.py" in out, out)
 code, out = run("warn", {**payload, "session_id": "s-9c"}, pane="p42", env_extra={"ATHENA_AGENT": "reviewer", "ATHENA_ROLE": "reviewer"})
 check("리뷰어 pane 은 스스로 새로 시작하라고 하지 않는다", out != "" and "lead-fresh.py" not in out, out)
+check("압축된 적 없는 에이전트 대화는 단계가 끝날 때 부른다", "단계 중간이면 부르지 않는다" in warn_once and "이미 한 번 압축됐다" not in warn_once, warn_once)
+# 이미 한 번 압축된 작업자 대화 — 단계 끝을 기다리면 또 압축된다(2026-12-17 최근 4일 작업자 대화 458개 중 51개가 두 번 이상)
+worker_env = {"ATHENA_AGENT": "fe", "ATHENA_ROLE": "agent"}
+plain_rows = transcript.read_text()
+boundary = {"type": "system", "subtype": "compact_boundary", "isSidechain": False, "compactMetadata": {"trigger": "auto", "preTokens": 167000}}
+transcript.write_text(json.dumps(boundary) + "\n" + plain_rows)
+code, out = run("warn", {**payload, "session_id": "s-9d"}, pane="p41", env_extra=worker_env)
+check("한 번 압축된 에이전트 대화는 단계 중간이어도 하던 작은 일만 마치고 lead-fresh.py 를 부르라고 한다",
+      "이미 한 번 압축됐다" in out and "단계 끝을 기다리지 않는다" in out and "단계 중간이면 부르지 않는다" not in out
+      and "lead-fresh.py" in out and "--plan" in out, out)
+check("그때도 중간 상태 · 미커밋을 Checkpoint 에 먼저 적고 · 묻지 않고 · 계획서가 없으면 부르지 않는다",
+      "중간 상태" in out and "미커밋" in out and "미커밋" in out[:out.find("lead-fresh.py")] and "AskUserQuestion" not in out
+      and "묶인 계획서가 없으면 부르지 않는다" in out, out)
+code, out = run("warn", {**payload, "session_id": "s-9e"}, pane="p42", env_extra={"ATHENA_AGENT": "reviewer", "ATHENA_ROLE": "reviewer"})
+check("한 번 압축돼도 리뷰어 알림은 그대로", out != "" and "lead-fresh.py" not in out and "이미 한 번 압축됐다" not in out, out)
+code, out = run("warn", {**payload, "session_id": "s-9f"}, pane="pl9")
+check("한 번 압축돼도 아테나는 먼저 묻는다", "AskUserQuestion" in out and "단계 중간이면 묻지 않는다" in out and "이미 한 번 압축됐다" not in out, out)
+quoted = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": json.dumps(boundary)}]}}
+side = {**boundary, "isSidechain": True}
+transcript.write_text(json.dumps(quoted) + "\n" + json.dumps(side) + "\n" + '깨진 줄 "compact_boundary"\n' + plain_rows)
+code, out = run("warn", {**payload, "session_id": "s-9g"}, pane="p41", env_extra=worker_env)
+check("도구 출력 속 같은 글자 · 하위 에이전트 줄 · 깨진 줄은 압축으로 치지 않는다", "lead-fresh.py" in out and "이미 한 번 압축됐다" not in out, out)
+transcript.write_text(plain_rows)
 
 print("세션 첫 도구 뒤 — 첫 응답이 기록에 늦게 쓰인다")
 # 2026-11-07 대화형 claude 실측: 첫 PostToolUse 훅이 돌 때 그 도구를 부른 응답이 아직 기록에 없다(60ms 뒤 쓰임) · 예전엔 56,439 를 놓쳤다

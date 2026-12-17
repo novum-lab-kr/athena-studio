@@ -6,7 +6,7 @@
 #   그사이 사용자가 직접 새로 시작했으면 넣지 않는다 · Codex 는 /new
 #   넘긴 계획서는 이미 다른 대화를 가리켜도(손 /clear 뒤) 옮긴다 · 지운 때를 적는다(30분 안에는 다시 묻지 않게)
 #   에이전트 pane 은 묻지 않고 — 사용자가 보고 있으면(focused) 미루고 · 지운 뒤 아테나에 📦 한 줄(받음 확인 · 직접 보고로 치지 않는다) · 재개 지시
-#   · 못 지우고 끝나면 아테나에 까닭 한 줄 · 뒤 셸만 도는 것(foreground_status idle)은 쉼으로 본다
+#   · 이 pane 이 연 요청이 열려 있거나 요청을 못 읽으면 기다린다 · 못 지우고 끝나면 아테나에 까닭 한 줄 · 뒤 셸만 도는 것(foreground_status idle)은 쉼으로 본다
 #
 # 사용: test/lead-fresh-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
 . "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
@@ -44,6 +44,15 @@ esac
 exit 0
 CLIEOF
 chmod +x "$WORK/cli/athena-studio-cli"
+# 가짜 bin/athena — request list --json 에 requests 파일을 그대로 답한다(없으면 열린 요청 없음). during-request 가 있으면 조회하는 사이 일어난 일로 한 번 돌린다
+mkdir -p "$BODY/bin"
+cat > "$BODY/bin/athena" <<'ATHENAEOF'
+#!/usr/bin/env bash
+[ "$1 $2" = 'request list' ] || exit 1
+[ -f "$FAKE_DIR/during-request" ] && { mv "$FAKE_DIR/during-request" "$FAKE_DIR/during-request.done"; . "$FAKE_DIR/during-request.done"; }
+cat "$FAKE_DIR/requests" 2>/dev/null || echo '{"ok":true,"requests":[]}'
+ATHENAEOF
+chmod +x "$BODY/bin/athena"
 export FAKE_DIR="$WORK"; export FAKE_SESSIONS="$SESSIONS"
 # 끝날 때 pane 을 닫아 남은 처리기가 스스로 끝나게
 trap 'touch "$WORK/closed"; sleep 0.5; rm -rf "$WORK"' EXIT
@@ -63,7 +72,7 @@ write_plan() {   # <이름> <Updated> <Status> <Lead pane> <Lead session>
 }
 session_of() { sed -n 's/^- Lead session: //p' "$BODY/plans/task/$1.md"; }
 reset() {
-  rm -f "$WORK/sent" "$WORK/agent" "$WORK/status" "$WORK/fgstatus" "$WORK/screen" "$WORK/closed" "$WORK/no-session" "$WORK/draft-after-clear" "$WORK"/focused-* "$EVENTS" "$QUEUE"/*.json
+  rm -f "$WORK/sent" "$WORK/agent" "$WORK/status" "$WORK/fgstatus" "$WORK/screen" "$WORK/closed" "$WORK/no-session" "$WORK/draft-after-clear" "$WORK"/focused-* "$WORK/requests" "$WORK"/during-request* "$EVENTS" "$QUEUE"/*.json
   rm -rf "$DATA/state/lead-notices" "$DATA/state/agent-notify"
   rm -rf "$DATA/state/lead-fresh"
   printf '{"session":"s-old","agent":"claude","at":"t-1"}\n' > "$SESSIONS/p1.json"
@@ -349,6 +358,68 @@ wait_until "[ \"\$(count '$WORK/sent' '^SENT p1 ')\" -ge 1 ]"
 check "예약 뒤 새 입력이 들어왔으면 그 pane 에는 아무것도 넣지 않는다" "$(count "$WORK/sent" '^SENT p4 ')" 0
 check "사건 기록 result=new-input" "$(count "$EVENTS" '"result":"new-input"')" 1
 check "아테나에 못 지운 까닭 한 줄(2026-11-12 — 안 지워진 줄 모르던 버그)" "$(count "$WORK/sent" '^SENT p1 📦 p4 새로 시작 못 함(그사이 새 입력이 들어옴) — 대화는 그대로 · plans/task/agent.md$')" 1
+
+echo "▶ 에이전트 pane — 사람의 답을 기다리는 요청이 있으면 지우지 않는다(2026-12-17)"
+request_reset() {
+  reset
+  printf '{"session":"s-lead","agent":"claude","at":"t-lead"}\n' > "$SESSIONS/p1.json"
+  printf '{"session":"s-agent","agent":"athena-studio-fe","at":"t-a1"}\n' > "$SESSIONS/p4.json"
+  write_plan agent "$(now)" in_progress p1 s-lead
+}
+requests() { printf '{"ok":true,"requests":[%s]}\n' "$1" > "$WORK/requests"; }
+for state in open answered; do
+  request_reset
+  requests "{\"id\":\"r-1\",\"kind\":\"question\",\"state\":\"$state\",\"pane\":\"p4\"}"
+  agent_fresh >/dev/null 2>&1
+  sleep 2
+  check "이 pane 이 연 요청이 $state 면 넣지 않는다" "$(count "$WORK/sent")" 0
+  requests ''
+  finished
+  check "요청이 닫히면 /clear 를 넣는다($state)" "$(count "$WORK/sent" '^SENT p4 /clear$')" 1
+done
+request_reset
+requests '{"id":"r-2","kind":"question","state":"open","pane":"p9"},{"id":"r-3","kind":"question","state":"open","pane":null}'
+agent_fresh >/dev/null 2>&1
+finished
+check "다른 pane · pane 없는 요청은 상관없다" "$(count "$WORK/sent" '^SENT p4 /clear$')" 1
+request_reset
+echo '깨진 답' > "$WORK/requests"
+agent_fresh >/dev/null 2>&1
+sleep 2
+check "요청을 읽지 못하면 넣지 않고 기다린다" "$(count "$WORK/sent")" 0
+requests ''
+finished
+check "다시 읽히면 넣는다" "$(count "$WORK/sent" '^SENT p4 /clear$')" 1
+request_reset
+requests '{"id":"r-1","kind":"question","state":"open","pane":"p4"}'
+agent_fresh >/dev/null 2>&1
+sleep 1
+printf '{"session":"s-agent","agent":"athena-studio-fe","at":"t-a2"}\n' > "$SESSIONS/p4.json"   # 답이 pane 에 들어왔다
+finished
+wait_until "[ \"\$(count '$WORK/sent' '^SENT p1 📦')\" -ge 1 ]"   # 사건 기록 뒤에 보내는 📦 줄까지 — 다음 사례에 섞이지 않게
+check "기다리는 동안 답이 들어오면 지우지 않는다" "$(count "$WORK/sent" '^SENT p4 ')" 0
+check "사건 기록 result=new-input" "$(count "$EVENTS" '"result":"new-input"')" 1
+# 쉬는지 확인한 뒤 요청을 조회하는 사이(node — 0.2초~30초)에 바뀐 것 — /clear 직전에 다시 본다
+during() {   # <이름> <조회 사이 일어난 일> <되돌리기>
+  request_reset
+  echo "$2" > "$WORK/during-request"
+  agent_fresh >/dev/null 2>&1
+  wait_until "[ -f '$WORK/during-request.done' ]"
+  sleep 1.5
+  check "요청을 조회하는 사이 $1 — 넣지 않는다" "$(count "$WORK/sent" '^SENT p4 ')" 0
+  eval "$3"
+  finished
+  check "그 뒤 다시 쉬면 넣는다($1)" "$(count "$WORK/sent" '^SENT p4 /clear$')" 1
+}
+during '초안을 쓰기 시작함' "printf '────────\n❯ 쓰는 중\n────────\n' > \"\$FAKE_DIR/screen\"" 'rm -f "$WORK/screen"'
+during '사용자가 그 pane 을 봄' 'touch "$FAKE_DIR/focused-p4"' 'rm -f "$WORK/focused-p4"'
+during '일을 시작함' 'echo working > "$FAKE_DIR/status"' 'rm -f "$WORK/status"'
+during '선택 창이 뜸' "printf '고르세요\n❯ 1. 예\n  2. 아니요\n\nEnter to select · ↑/↓ to navigate · Esc to cancel\n' > \"\$FAKE_DIR/screen\"" 'rm -f "$WORK/screen"'
+request_reset
+requests '{"id":"r-1","kind":"question","state":"open","pane":"p1"}'
+fresh python3 "$BODY/scripts/lead-fresh.py" --plan plans/task/main.md >/dev/null 2>&1
+finished
+check "아테나 pane 은 지금 규칙 그대로(요청을 보지 않는다)" "$(count "$WORK/sent" '^SENT p1 /clear$')" 1
 
 echo
 if [ "$FAIL" = 0 ]; then echo "✅ 통과"; else echo "❌ 실패"; fi
