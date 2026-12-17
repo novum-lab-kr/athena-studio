@@ -170,7 +170,10 @@ def item_space(cfg, item):
     for repo in cfg.get('repos', []):
         items = repo.get('items')
         if isinstance(items, list) and item in items:
-            return repo.get('name') or item
+            name = repo.get('name')
+            # 팩은 가져온 것일 수 있다 — 폴더 · 칸 이름으로 쓸 수 없는 값이면 아이템 이름 그대로
+            usable = isinstance(name, str) and re.fullmatch(r'[\w.-]+', name) and name not in ('.', '..')
+            return name if usable else item
     return item
 
 

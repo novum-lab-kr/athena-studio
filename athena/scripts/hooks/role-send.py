@@ -213,18 +213,19 @@ def remember_reply(job: dict, pane: str, waited: bool) -> None:
         pass
 
 
-def other_item(pane: str, receiver: str, item: str) -> bool:
-    """다른 아이템을 맡은 pane 인가 — 계획서 "- Item: <아이템> (<역할>)" 줄이 다른 아이템일 때만(줄이 없으면 모르니 거르지 않는다).
-    한 레포 칸에 아이템이 여럿 이어질 수 있다(팩 repos[].items)"""
+def item_matches(pane: str, receiver: str, item: str, sure: bool) -> bool:
+    """이 아이템을 맡은 pane 인가 — 계획서 "- Item: <아이템> (<역할>)" 줄로 본다. 한 레포 칸에 아이템이 여럿 이어질 수 있다(팩 repos[].items).
+    줄이 없으면 모른다 — 아이템 칸 · 보낸 칸이면 맞다고 보고, 아이템을 알 수 없는 다른 임시 칸(sure)이면 아니라고 본다"""
     from plan_update import plan_item
     found = plan_item(plan_text(pane_plan(pane)), receiver)
-    return bool(found) and found != item
+    return found == item if found else not sure
 
 
-def receiver_pane(backend, workspace: str, receiver: str, item: str, answer_to: str = '') -> tuple:
+def receiver_pane(backend, workspace: str, receiver: str, item: str, answer_to: str = '', sure: bool = False) -> tuple:
     """같은 작업 공간에 떠 있는 받는 역할 pane(다른 아이템을 맡은 pane 은 빼고) — (pane, 고른 이유 · 여럿일 때만). 같은 칸에 그 역할이 여럿이면(끝난 계획서의 옛 pane 이 남았다 · 2026-12-08)
     ① 답장이면 원래 요청을 보낸 pane(answer_to) ② 진행 중 계획서가 묶인 pane ③ 그래도 여럿이면 목록 앞 pane — 여럿이었으면 이유를 돌려 계획서에 남긴다"""
-    found = [str(pane['id']) for pane in backend.list_panes() if role_pane(pane, workspace, receiver) and not other_item(str(pane['id']), receiver, item)]
+    found = [str(pane['id']) for pane in backend.list_panes() if role_pane(pane, workspace, receiver)
+             and (str(pane['id']) == answer_to or item_matches(str(pane['id']), receiver, item, sure))]
     if len(found) < 2:
         return (found[0] if found else ''), ''
     if answer_to in found:
@@ -321,15 +322,18 @@ def new_plan(job: dict) -> str:
 
 
 def item_spaces(backend, job: dict) -> tuple:
-    """아이템 칸 — (받는 역할을 차례로 찾을 작업 공간들, 띄울 때 옆에 붙일 pane). 아이템 칸(space_names)이 있으면 그 칸(보낸 pane 이 임시 칸에 남았어도 — 같은 역할을 하나 더 띄우지 않게),
-    없으면 보낸 칸이 아직 임시(new-item-…)일 때만 보낸 칸 · 보낸 pane 옆. 보낸 칸이 아이템과 상관없는 칸이면 찾지 않고 delegate.sh --item 이 아이템 칸을 만든다"""
+    """아이템 칸 — (받는 역할을 차례로 찾을 [(작업 공간, 이 아이템이라고 확인된 pane 만인가)], 띄울 때 옆에 붙일 pane).
+    아이템 칸(space_names)이 있으면 그 칸 → 임시 칸(new-item-…) 차례 — 아이템 칸이 이미 있으면 임시 칸은 이름이 바뀌지 않아(item-workspace.py) 받는 역할이 거기 남는다(같은 역할을 하나 더 띄우지 않게).
+      보낸 칸이 아닌 임시 칸은 다른 아이템일 수 있어 계획서 Item 줄이 맞거나 답을 기다리는 pane 만.
+    없으면 보낸 칸이 아직 임시일 때만 보낸 칸 · 보낸 pane 옆. 보낸 칸이 아이템과 상관없는 칸이면 찾지 않고 delegate.sh --item 이 아이템 칸을 만든다"""
     spaces = backend.list_workspaces()
     named = [str(space.get('id')) for name in space_names(job['item']) for space in spaces if str(space.get('label') or '') == name]
+    temps = [str(space.get('id')) for space in spaces if TEMP_LABEL.match(str(space.get('label') or ''))]
+    own = [(space, False) for space in temps if space == job['workspace']]
     if named:
-        return named, ''
-    own = next((str(space.get('label') or '') for space in spaces if space.get('id') == job['workspace']), '')
-    if job['workspace'] and TEMP_LABEL.match(own):
-        return [job['workspace']], job['pane']
+        return [(space, False) for space in named] + own + [(space, True) for space in temps if space != job['workspace']], ''
+    if own:
+        return own, job['pane']
     return [], ''
 
 
@@ -389,11 +393,10 @@ def place(job: dict, head: str) -> tuple:
     spaces, beside = item_spaces(backend, job)
     waiting = reply_waiting(job)
     answer_to = reply_pane(waiting)
-    space, pane, why = '', '', ''
-    for space in spaces:
-        pane, why = receiver_pane(backend, space, job['to'], job['item'], answer_to)
-        if pane:
-            break
+    found = [(space, *receiver_pane(backend, space, job['to'], job['item'], answer_to, sure)) for space, sure in spaces]
+    found = [hit for hit in found if hit[1]]
+    # 답장이면 요청을 보낸 pane 이 있는 칸이 먼저 · 아니면 앞 칸
+    space, pane, why = next((hit for hit in found if hit[1] == answer_to), found[0] if found else ('', '', ''))
     state = ready_pane(backend, pane, space, job['to']) if pane else 'gone'
     if state == 'draft':
         raise RuntimeError(f'pane {pane} 입력칸에 보내지 않은 글이 있어(또는 입력칸을 읽지 못해) 넣지 않았다 — 원문 {job["sent"]}')

@@ -441,8 +441,8 @@ import sys, json
 try: rows = json.load(sys.stdin)['workspaces']
 except Exception: sys.exit()
 for w in rows:
-    if w.get('label') == '$REPO_NAME': print(w['id']); break
-")"
+    if w.get('label') == sys.argv[1]: print(w['id']); break
+" "$REPO_NAME")"
 
   if [ -z "$WS" ]; then
     # 새로 만들면 기본 탭이 하나 딸려 온다. 그 탭을 그대로 쓴다 (빈 탭을 남기지 않는다)

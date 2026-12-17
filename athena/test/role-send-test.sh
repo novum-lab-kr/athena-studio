@@ -143,7 +143,49 @@ write legal '다른 아이템 시험'
 hook pm "$SEND/legal.md" > /dev/null
 hasnt "같은 칸이라도 다른 아이템의 legal 에 안 넣음" "$WORK/log" "pane run p8"
 has "그 아이템의 legal 을 새로 띄움" "$WORK/delegate" "legal"
-rm -f "$BODY/plans/task/20261208-legal-cake.md" "$FAKE_SESSIONS/p8.json" "$BODY/plans/task/"*-legal-다른*
+# 레포 칸이 이미 있으면 임시 칸 이름이 안 바뀐다 — 보낸 pm 과 받는 legal 이 같은 임시 칸에 남아 있으면 그 legal 에
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w5","label":"svc"},{"id":"w1","label":"new-item-aaaaaa"}]' > "$WORK/workspaces"
+printf '[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p2","workspace_id":"w1","agent":"claude","label":"🤖 legal · tea-box · 법"}]' > "$WORK/panes"
+write legal '같은 임시 칸 시험'
+hook pm "$SEND/legal.md" > /dev/null
+has "같은 임시 칸의 legal 에 넣음" "$WORK/log" "pane run p2 [pm → legal] 같은 임시 칸 시험"
+check "같은 임시 칸에 있으면 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 레포 칸에서 다른 임시 칸으로 — 계획서 Item 줄이 이 아이템인 pane 만(줄이 없거나 다른 아이템이면 넣지 않고 새로 띄운다)
+: > "$WORK/log"; rm -f "$WORK/delegate" "$WORK/sent"
+printf '[{"id":"w1","label":"svc"},{"id":"w6","label":"new-item-bbbbbb"}]' > "$WORK/workspaces"
+printf '[{"id":"p9","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p8","workspace_id":"w6","agent":"claude","label":"🤖 legal · x"}]' > "$WORK/panes"
+for item_case in 'cake-box:n:다른 아이템' 'tea-box:y:이 아이템'; do
+  : > "$WORK/log"; rm -f "$WORK/delegate"
+  printf -- '# x\n\n## Checkpoint\n- Status: in_progress\n- Item: %s (legal)\n- Work ref: x\n' "${item_case%%:*}" > "$BODY/plans/task/20261208-legal-cake.md"
+  write legal '다른 임시 칸 시험'
+  FROM_PANE=p9 hook pm "$SEND/legal.md" > /dev/null
+  expect="${item_case#*:}"
+  check "다른 임시 칸 · ${expect#*:} 의 legal 에 넣는가" "$(grep -q 'pane run p8' "$WORK/log" && echo y || echo n)" "${expect%%:*}"
+  check "다른 임시 칸 · ${expect#*:} — 새로 안 띄우는가" "$([ -f "$WORK/delegate" ] && echo n || echo y)" "${expect%%:*}"
+done
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf -- '# x\n\n## Checkpoint\n- Status: in_progress\n- Work ref: x\n' > "$BODY/plans/task/20261208-legal-cake.md"
+write legal '아이템 모르는 임시 칸 시험'
+FROM_PANE=p12 hook pm "$SEND/legal.md" > /dev/null
+hasnt "다른 임시 칸 · 아이템을 모르는 legal 에 안 넣음" "$WORK/log" "pane run p8"
+# 답장 — 임시 칸의 legal(p8 · Item 줄 없음)이 레포 칸의 tech 에 묻고 tech 가 답하면, 레포 칸에 다른 legal(p2)이 있어도 물은 p8 에
+: > "$WORK/log"; rm -f "$WORK/delegate"
+printf '[{"id":"p2","workspace_id":"w1","agent":"claude","label":"🤖 legal · tea-box · 법"},{"id":"p10","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"},{"id":"p8","workspace_id":"w6","agent":"claude","label":"🤖 legal · x"}]' > "$WORK/panes"
+session p10 tech ""
+write tech '임시 칸에서 묻기'
+FROM_PANE=p8 hook legal "$SEND/tech.md" > /dev/null
+has "임시 칸에서 레포 칸의 tech 에 넣음" "$WORK/log" "pane run p10 [legal → tech] 임시 칸에서 묻기"
+write legal '임시 칸으로 답하기'
+FROM_PANE=p10 hook tech "$SEND/legal.md" > /dev/null
+has "답장은 임시 칸의 물은 pane 에" "$WORK/log" "pane run p8 [tech → legal] 임시 칸으로 답하기"
+hasnt "답장을 레포 칸의 다른 legal 에 안 넣음" "$WORK/log" "pane run p2"
+check "묻기 · 답장에 새로 띄우지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+# 칸 이름으로 쓸 수 없는 레포 이름이면 아이템 이름 그대로
+check "이상한 레포 이름은 안 씀" "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from athena_config import item_space
+names = ["svc", "a\x27b", "../x", "..", 3]
+print(" ".join(item_space({"repos": [{"name": name, "items": ["tea-box"]}]}, "tea-box") for name in names))' "$SRC/scripts/lib")" "svc tea-box tea-box tea-box tea-box"
+rm -f "$BODY/plans/task/20261208-legal-cake.md" "$FAKE_SESSIONS/p8.json" "$FAKE_SESSIONS/p10.json" "$BODY/plans/task/"*-legal-다른* "$BODY/plans/task/"*-legal-아이템*
 cp "$WORK/pack.bak" "$BODY/pack/pack.json"
 
 echo "▶ 보안 — 셸 pane · 다른 이름표 · 그사이 셸로 돌아간 pane 에는 넣지 않는다 · 입력칸 초안"
