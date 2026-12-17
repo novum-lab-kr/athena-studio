@@ -134,7 +134,7 @@ for target in "${TARGETS[@]}"; do
     [ "$current" = "$base" ] || echo "   ⚠️ 메인 체크아웃이 $base 가 아니다(지금 $current) — 사용자에게 확인"
     behind="$(git -C "$main_dir" rev-list --count "HEAD..origin/$base" 2>/dev/null || echo 0)"
     [ "$behind" = 0 ] || echo "   ⚠️ origin/$base 보다 ${behind}커밋 뒤처졌다 — 먼저 받는다(git pull --ff-only)"
-    echo "        디스패치: scripts/delegate.sh <에이전트> --cwd $main_dir --plan <계획서>"
+    echo "        디스패치: scripts/delegate.sh <에이전트> --cwd $main_dir --plan <계획서> --size <small|normal>"
     created=$((created+1)); continue
   fi
 
@@ -254,7 +254,7 @@ print(hit.group(1) if hit else "")' "$naming")"
         # git 무시 로컬 파일(.env·.aws 키 등)은 worktree add 가 가져오지 않는다 — 메인 체크아웃에서 복사(이름만 보고)
         "$ROOT/scripts/wt-copy-local.sh" "$dir" "$wt"
         wt_setup "$wt"
-        echo "        디스패치: scripts/delegate.sh <에이전트> --cwd $wt --plan <계획서>"
+        echo "        디스패치: scripts/delegate.sh <에이전트> --cwd $wt --plan <계획서> --size <small|normal>"
       else
         echo "❌ $label — 워크트리 생성 실패 (git worktree add)"; skipped=$((skipped+1)); continue
       fi

@@ -1,4 +1,13 @@
 {
+  "0.97": [
+    {
+      "tag": "new",
+      "en": "Add task size when Athena hands off work — small fixes run on Sonnet",
+      "ko": "아테나가 일을 맡길 때 작업 크기 고르기 추가 — 작은 수정은 Sonnet",
+      "ja": "アテナが作業を任せるときのサイズ選択を追加 — 小さな修正は Sonnet",
+      "zh": "新增 Athena 交办任务时选择任务大小 — 小修改使用 Sonnet"
+    }
+  ],
   "0.96": [
     {
       "tag": "new",
