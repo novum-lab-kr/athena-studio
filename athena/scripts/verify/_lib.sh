@@ -38,17 +38,8 @@ VERIFY_SKIPPED=""   # 규칙이 아닌 건너뜀 단계 이름(| 구분) — 통
 # 통과 기록용 — 이 파일을 source 한 검증 스크립트와 그 인자(source 는 인자를 그대로 물려받는다)
 VERIFY_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 VERIFY_SCRIPT="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
-# 열쇠에 넣는 인자 — "$*" 는 [one two] 와 ['one two'] 를 같게 만든다. 인자 안의 \ 와 빈칸에 \ 를 붙여 경계를 남긴다(빈칸 없는 인자는 "$*" 와 같다). reuse.sh 도 이 함수를 쓴다
-verify_args_key() { # verify_args_key [<인자…>]
-  local arg joined="" first=1
-  for arg in "$@"; do
-    arg="${arg//\\/\\\\}"; arg="${arg// /\\ }"
-    if [ $first = 1 ]; then joined="$arg"; first=0; else joined="$joined $arg"; fi
-  done
-  printf '%s' "$joined"
-}
 VERIFY_SCRIPT_ARGS="$*"                          # 사람이 읽는 줄(Validation · 사건)용
-VERIFY_ARGS_JOINED="$(verify_args_key "$@")"
+VERIFY_ARGS_JOINED="$VERIFY_SCRIPT_ARGS"         # 열쇠에 넣는 인자 — 공용 검증으로 넘기는 레포만 verify_use_repo_script 가 바꾼다
 VERIFY_RECORD="${VERIFY_RECORD:-1}"   # reuse.sh 는 0 으로 두고 source 한다(기록하지 않는다)
 verify_now_ms() { node -e 'process.stdout.write(String(Date.now()))' 2>/dev/null || echo "$(($(date +%s) * 1000))"; }
 # heavy.sh 가 줄서며 기다린 시간(초 → ms)·마지막 이유 — 정수가 아니면 0
@@ -90,7 +81,14 @@ verify_key() { # verify_key <검증 스크립트> <트리> <인자> — 통과 �
     "$(verify_merge_base_after_commit "$(basename "$script" .sh)" "$tree" || echo none)" "${ATHENA_VERIFY_FULL:-}" | shasum | cut -c1-24
 }
 
-# 공용 검증(_generic.sh)의 열쇠를 부른 레포 스크립트(scripts/verify/<레포>.sh) · 그 인자로 맞춘다 — reuse.sh 가 찾는 열쇠와 같게.
+# 인자 개수와 인자마다의 해시 — "$*" 는 [one two] 와 ['one two'], $(…) 는 끝 줄바꿈 차이를 지운다. 한 줄이라 $(…) 로 받아도 잃는 것이 없다
+verify_args_digest() { # verify_args_digest [<인자…>]
+  local arg
+  printf 'argc=%s' "$#"
+  for arg in "$@"; do printf ' %s' "$(printf '%s' "$arg" | shasum | cut -c1-40)"; done
+}
+
+# 공용 검증(_generic.sh)의 열쇠를 부른 레포 스크립트(scripts/verify/<레포>.sh) · 그 인자로 맞춘다 — 기록하는 _generic.sh 와 찾는 reuse.sh 가 같이 부른다.
 #   exec · heavy.sh 를 거치면 $0 은 _generic.sh, 인자 맨 앞은 레포 이름이라 그대로 두면 기록을 영영 못 찾는다.
 #   _generic.sh 로 넘기기만 하는 스크립트(팩 틀 docs/templates/pack/verify.sh 의 exec 한 줄)일 때만 — 고유 단계가 더 있으면 공용 검증 통과가 그 스크립트 전체의 통과가 아니다
 verify_use_repo_script() { # verify_use_repo_script <레포> [<인자…>] — resolve_repo_dir(시작 열쇠)보다 먼저 부른다
@@ -99,7 +97,7 @@ verify_use_repo_script() { # verify_use_repo_script <레포> [<인자…>] — r
   body="$(grep -vE '^[[:space:]]*(#|$)' "$script")"
   [ "$body" = 'exec "$(cd "$(dirname "$0")" && pwd)/_generic.sh" '"$repo"' "$@"' ] || return 0
   VERIFY_SCRIPT="$script"
-  VERIFY_SCRIPT_ARGS="$*"; VERIFY_ARGS_JOINED="$(verify_args_key "$@")"
+  VERIFY_SCRIPT_ARGS="$*"; VERIFY_ARGS_JOINED="$(verify_args_digest "$@")"
   VERIFY_FORWARDED=1
 }
 

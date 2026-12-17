@@ -24,7 +24,8 @@ VERIFY_LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/athena-verify-reuse.XXXXXX")"
 source "$HERE/_lib.sh"
 rm -rf "$VERIFY_LOG_DIR"
 VERIFY_SCRIPT="$(cd "$(dirname "$SCRIPT")" && pwd -P)/$(basename "$SCRIPT")"
-VERIFY_SCRIPT_ARGS="$*"; VERIFY_ARGS_JOINED="$(verify_args_key "$@")"
+VERIFY_SCRIPT_ARGS="$*"; VERIFY_ARGS_JOINED="$*"
+verify_use_repo_script "$REPO" "$@"   # _generic.sh 로 넘기기만 하는 레포면 기록하는 쪽과 같은 열쇠로
 run_script() { exec "$SCRIPT" "$@"; }
 
 # 검증 스크립트와 같은 규칙으로 대상 트리를 고른다(다른 레포 워크트리면 엄격 모드는 여기서 멈춘다)

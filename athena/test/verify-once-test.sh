@@ -193,7 +193,20 @@ gen_reuse one >/dev/null; expect_runs 2 "같은 앱 인자는 재사용"
 mkdir -p "$GEN/apps/one two"; cp "$GEN/package.json" "$GEN/apps/one two/package.json"
 fresh; gen_reuse one two >/dev/null; gen_reuse 'one two' >/dev/null; expect_runs 2 "빈칸이 든 인자 하나는 나눠 준 두 인자의 기록을 쓰지 않는다"
 gen_reuse one two >/dev/null; gen_reuse 'one two' >/dev/null; expect_runs 2 "인자 경계가 같으면 각각 재사용"
-rm -r "$GEN/apps/one two"; fresh; gen_reuse >/dev/null; gen_reuse one >/dev/null
+rm -r "$GEN/apps/one two"
+# 끝 줄바꿈 · 빈 인자 — $(…) 나 "$*" 를 거치면 사라지는 차이
+mkdir -p "$GEN/apps/one"$'\n'; cp "$GEN/package.json" "$GEN/apps/one"$'\n/package.json'
+fresh; gen_reuse one >/dev/null; gen_reuse $'one\n' >/dev/null; expect_runs 2 "끝에 줄바꿈이 붙은 인자는 다른 앱이다"
+gen_reuse one >/dev/null; gen_reuse $'one\n' >/dev/null; expect_runs 2 "끝 줄바꿈이 같으면 각각 재사용"
+rm -r "$GEN/apps/one"$'\n'
+fresh; gen_reuse >/dev/null; gen_reuse '' >/dev/null; expect_runs 2 "빈 인자 하나는 인자 없음의 기록을 쓰지 않는다"
+gen_reuse >/dev/null; gen_reuse '' >/dev/null; expect_runs 2 "빈 인자 · 인자 없음 각각 재사용"
+# _generic.sh 를 거치지 않는 레포(web) — 인자 열쇠는 예전 그대로 "$*"
+fresh; ATHENA_HEAVY_HELD=1 reviewer 'app one' >/dev/null; expect_runs 1 "공용 검증이 아닌 레포 첫 통과"
+old_style="$(VERIFY_RECORD=0 bash -c 'source "$1/scripts/verify/_lib.sh"; verify_key "$1/scripts/verify/web.sh" "$2" "app one"' _ "$ATH" "$TMP/wt")"
+[ -n "$old_style" ] && [ -f "$XDG_CACHE_HOME/athena/verify-pass/$old_style" ] && ok "공용 검증이 아닌 레포의 열쇠는 그대로다" || bad "공용 검증이 아닌 레포의 열쇠가 바뀌었다"
+reviewer 'app one' >/dev/null; expect_runs 1 "공용 검증이 아닌 레포 — 그 기록을 재사용"
+fresh; gen_reuse >/dev/null; gen_reuse one >/dev/null
 echo more >> "$GEN/a.txt"; gen_reuse >/dev/null; expect_runs 3 "트리가 다르면 다시 돈다"
 GG checkout -q -- a.txt; gen_reuse >/dev/null; expect_runs 3 "트리를 되돌리면 처음 기록을 재사용"
 echo '# 바뀜' >> "$GEN_SCRIPT"; gen_reuse >/dev/null; expect_runs 4 "레포 스크립트 내용이 바뀌면 다시 돈다"
