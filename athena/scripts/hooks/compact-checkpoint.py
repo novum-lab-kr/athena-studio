@@ -15,6 +15,7 @@
          아테나 세션에는 리드 기록에도 답 끝 📝 줄로 적으라고 가리킨다(scripts/hooks/lead-log-stop.py 가 받아 lead-log.mjs 로 적는다) · 단계 끝에 새로 시작할지 사용자에게 먼저 묻고 고르면 scripts/lead-fresh.py 를 부르라고 한다(pane 마다 30분 안에 묻거나 지웠으면 빼다 — scripts/lib/lead_fresh_mark.py)
          위임 에이전트 pane(역할 agent — 리뷰어 빼고)에는 묻지 말고 단계 끝에 Checkpoint(Progress · Next · 미커밋 상태 · Blocked)를 갱신한 뒤
          scripts/lead-fresh.py 를 부르라고 한다(2026-11-11 사용자 결정 — 에이전트는 자동 · 묻는 것은 아테나만 · 30분 쉬기 없음 — 새 대화는 문맥이 작아 곧 다시 뜨지 않는다)
+         그 대화가 이미 한 번 압축됐으면 단계 끝을 기다리지 말고 하던 작은 일만 마친 뒤 부르라고 한다(2026-12-17 — 단계가 길면 두 번 · 세 번 압축됐다)
          세션 첫 도구 뒤에는 기록에 첫 응답이 아직 없을 수 있어 잠깐(FIRST_WRITE_WAIT) 다시 읽는다
 
 압축 뒤 안내에는 대화 원문 자리(훅 입력 transcript_path)와 찾는 명령(scripts/transcript-search.mjs)을 붙이고,
@@ -834,6 +835,26 @@ def fresh_ask_due(pane: str) -> bool:
         return False
 
 
+def already_compacted(payload: dict) -> bool:
+    """이 Claude 대화가 이미 한 번이라도 압축됐나 — 기록의 compact_boundary 줄(본 대화 것만). 도구 출력 속 같은 글자는 JSON 으로 읽어 거른다.
+    못 읽으면 False(단계 끝에 새로 시작하라는 평소 글)"""
+    try:
+        with open(str(payload.get('transcript_path') or ''), 'rb') as stream:
+            for raw in stream:
+                if b'compact_boundary' not in raw:
+                    continue
+                try:
+                    entry = json.loads(raw)
+                except ValueError:
+                    continue
+                if (isinstance(entry, dict) and entry.get('type') == 'system' and entry.get('subtype') == 'compact_boundary'
+                        and not entry.get('isSidechain')):
+                    return True
+    except OSError:
+        pass
+    return False
+
+
 def on_warn(payload: dict, codex: bool = False) -> None:
     # 하위 에이전트(Task)의 훅은 본 대화 문맥이 아니다
     if payload.get('agent_id'):
@@ -888,9 +909,16 @@ def on_warn(payload: dict, codex: bool = False) -> None:
     # 위임 에이전트는 묻지 않고 스스로 새로 시작한다(2026-11-11 사용자 결정 — 묻는 것은 아테나만). pane 을 모르면 lead-fresh.py 가 못 돈다
     elif is_worker_agent() and lead_pane():
         fresh = f'python3 {shlex.quote(str(ATHENA_DIR / "scripts/lead-fresh.py"))} --plan <계획서>'
-        context += (' 그리고 지금 단계가 끝나는 턴에서(보고를 마친 뒤) 계획서 Checkpoint(Progress · Next · 미커밋 상태 · Blocked)를 지금 시각으로 갱신하고 '
-                    f'{fresh} 를 부른다 — 사용자에게 묻지 않는다. 찍힌 "📦 대화가 커져 새로 시작합니다" 줄만 알리고 턴을 끝낸다 — '
-                    '입력칸이 비고 사용자가 이 pane 을 보고 있지 않을 때 대화를 비우고 재개 지시가 들어온다. 묶인 계획서가 없거나 단계 중간이면 부르지 않는다.')
+        if not codex and already_compacted(payload):
+            # 단계 끝을 기다리면 또 압축된다 — 작은 일 하나에서 끊는다(2026-12-17 사용자: 두 번 압축되면 새 대화로)
+            when = (' 이 대화는 이미 한 번 압축됐다 — 단계 끝을 기다리지 않는다. 지금 하던 작은 일(파일 하나 고치기 · 시험 한 번)만 마치고, 뒤에서 돌린 명령이 있으면 결과를 받은 뒤 '
+                    '계획서 Checkpoint(Progress · Next · Blocked)에 중간 상태 · 미커밋 파일 · 바로 이어 할 일을 지금 시각으로 적고 ')
+            skip = '묶인 계획서가 없으면 부르지 않는다.'
+        else:
+            when = ' 그리고 지금 단계가 끝나는 턴에서(보고를 마친 뒤) 계획서 Checkpoint(Progress · Next · 미커밋 상태 · Blocked)를 지금 시각으로 갱신하고 '
+            skip = '묶인 계획서가 없거나 단계 중간이면 부르지 않는다.'
+        context += (f'{when}{fresh} 를 부른다 — 사용자에게 묻지 않는다. 찍힌 "📦 대화가 커져 새로 시작합니다" 줄만 알리고 턴을 끝낸다 — '
+                    f'입력칸이 비고 사용자가 이 pane 을 보고 있지 않을 때 대화를 비우고 재개 지시가 들어온다. {skip}')
     # 모델에게만 — 사용자 화면 줄(systemMessage)은 내지 않는다
     print(json.dumps({'hookSpecificOutput': {'hookEventName': event, 'additionalContext': context}}, ensure_ascii=False))
 

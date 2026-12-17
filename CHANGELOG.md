@@ -42,6 +42,11 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.99 (v0.99.0 – · Dec 17, 2026)
+
+### New
+- Add fresh chat restart for agents before a second compaction — work continues from the plan
+
 ## 0.98 (v0.98.0 – · Dec 17, 2026)
 
 ### New

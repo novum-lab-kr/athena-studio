@@ -1,4 +1,13 @@
 {
+  "0.99": [
+    {
+      "tag": "new",
+      "en": "Add fresh chat restart for agents before a second compaction — work continues from the plan",
+      "ko": "에이전트 대화가 두 번째로 압축되기 전에 새 대화로 이어 가기 추가 — 계획서 기준",
+      "ja": "エージェントの会話が2回目に圧縮される前に新しい会話へ引き継ぐ機能を追加 — 計画書が基準",
+      "zh": "新增 Agent 对话在第二次压缩前转入新对话的功能 — 按计划书继续"
+    }
+  ],
   "0.98": [
     {
       "tag": "new",

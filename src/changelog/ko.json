@@ -1,4 +1,5 @@
 {
+  "Add fresh chat restart for agents before a second compaction \u2014 work continues from the plan": "에이전트 대화가 두 번째로 압축되기 전에 새 대화로 이어 가기 추가 — 계획서 기준",
   "Add trimming of long command output in agent chats — full text kept in a file": "에이전트 대화에서 긴 명령 출력 줄이기 추가 — 전문은 파일로 보관",
   "Add task size when Athena hands off work — small fixes run on Sonnet": "아테나가 일을 맡길 때 작업 크기 고르기 추가 — 작은 수정은 Sonnet",
   "Fix closed decisions lingering in the phone app's Work tab": "폰 앱 작업 탭에 닫힌 결정이 남던 문제 수정",
