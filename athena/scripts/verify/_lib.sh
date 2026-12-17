@@ -33,11 +33,13 @@ set -uo pipefail
 VERIFY_LOG_DIR="${VERIFY_LOG_DIR:-$(mktemp -d /tmp/hermes-verify.XXXXXX)}"
 declare -a STEP_NAMES=() STEP_RESULTS=() STEP_SECS=() STEP_LOGS=()
 VERIFY_FAILED=0
+VERIFY_FORWARDED=0; VERIFY_MISSING=0   # 공용 검증의 열쇠를 레포 스크립트로 맞췄나 · 설치가 안 돼 건너뛴 단계가 있나(verify_record_pass)
 VERIFY_SKIPPED=""   # 규칙이 아닌 건너뜀 단계 이름(| 구분) — 통과 기록에 남겨 엄격 모드 재사용을 판단한다
 # 통과 기록용 — 이 파일을 source 한 검증 스크립트와 그 인자(source 는 인자를 그대로 물려받는다)
 VERIFY_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 VERIFY_SCRIPT="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
-VERIFY_SCRIPT_ARGS="$*"
+VERIFY_SCRIPT_ARGS="$*"                          # 사람이 읽는 줄(Validation · 사건)용
+VERIFY_ARGS_JOINED="$VERIFY_SCRIPT_ARGS"         # 열쇠에 넣는 인자 — 공용 검증으로 넘기는 레포만 verify_use_repo_script 가 바꾼다
 VERIFY_RECORD="${VERIFY_RECORD:-1}"   # reuse.sh 는 0 으로 두고 source 한다(기록하지 않는다)
 verify_now_ms() { node -e 'process.stdout.write(String(Date.now()))' 2>/dev/null || echo "$(($(date +%s) * 1000))"; }
 # heavy.sh 가 줄서며 기다린 시간(초 → ms)·마지막 이유 — 정수가 아니면 0
@@ -79,6 +81,26 @@ verify_key() { # verify_key <검증 스크립트> <트리> <인자> — 통과 �
     "$(verify_merge_base_after_commit "$(basename "$script" .sh)" "$tree" || echo none)" "${ATHENA_VERIFY_FULL:-}" | shasum | cut -c1-24
 }
 
+# 인자 개수와 인자마다의 해시 — "$*" 는 [one two] 와 ['one two'], $(…) 는 끝 줄바꿈 차이를 지운다. 한 줄이라 $(…) 로 받아도 잃는 것이 없다
+verify_args_digest() { # verify_args_digest [<인자…>]
+  local arg
+  printf 'argc=%s' "$#"
+  for arg in "$@"; do printf ' %s' "$(printf '%s' "$arg" | shasum | cut -c1-40)"; done
+}
+
+# 공용 검증(_generic.sh)의 열쇠를 부른 레포 스크립트(scripts/verify/<레포>.sh) · 그 인자로 맞춘다 — 기록하는 _generic.sh 와 찾는 reuse.sh 가 같이 부른다.
+#   exec · heavy.sh 를 거치면 $0 은 _generic.sh, 인자 맨 앞은 레포 이름이라 그대로 두면 기록을 영영 못 찾는다.
+#   _generic.sh 로 넘기기만 하는 스크립트(팩 틀 docs/templates/pack/verify.sh 의 exec 한 줄)일 때만 — 고유 단계가 더 있으면 공용 검증 통과가 그 스크립트 전체의 통과가 아니다
+verify_use_repo_script() { # verify_use_repo_script <레포> [<인자…>] — resolve_repo_dir(시작 열쇠)보다 먼저 부른다
+  local repo="$1" script="$VERIFY_LIB_DIR/$1.sh" body; shift
+  [ -f "$script" ] || return 0
+  body="$(grep -vE '^[[:space:]]*(#|$)' "$script")"
+  [ "$body" = 'exec "$(cd "$(dirname "$0")" && pwd)/_generic.sh" '"$repo"' "$@"' ] || return 0
+  VERIFY_SCRIPT="$script"
+  VERIFY_SCRIPT_ARGS="$*"; VERIFY_ARGS_JOINED="$(verify_args_digest "$@")"
+  VERIFY_FORWARDED=1
+}
+
 resolve_repo_dir() { # resolve_repo_dir <메인 체크아웃> — 검증할 트리 경로를 출력한다
   # ATHENA_VERIFY_DIR(워크트리)가 **같은 레포**의 워크트리일 때만 그쪽을 쓴다.
   # 다른 레포 워크트리를 가리키면 엉뚱한 트리를 검증하게 되므로 무시하고 메인 체크아웃을 쓴다.
@@ -107,16 +129,20 @@ resolve_repo_dir() { # resolve_repo_dir <메인 체크아웃> — 검증할 트�
 # 시작할 때의 열쇠 — resolve_repo_dir 는 $(…) 안에서 불려 변수가 사라지므로 로그 폴더에 적는다(stdout 은 쓰지 않는다)
 verify_mark_start() {
   [ "$VERIFY_RECORD" = 1 ] || return 0
-  verify_key "$VERIFY_SCRIPT" "$1" "$VERIFY_SCRIPT_ARGS" > "$VERIFY_LOG_DIR/.start-key" 2>/dev/null || rm -f "$VERIFY_LOG_DIR/.start-key"
+  verify_key "$VERIFY_SCRIPT" "$1" "$VERIFY_ARGS_JOINED" > "$VERIFY_LOG_DIR/.start-key" 2>/dev/null || rm -f "$VERIFY_LOG_DIR/.start-key"
 }
 
 # 통과했으면 기록한다 — 시작 열쇠가 없거나(resolve_repo_dir 를 안 거친 스크립트) 끝 열쇠와 다르면(검증 중 트리가 바뀜) 기록하지 않는다
 verify_record_pass() { # verify_record_pass <레포명> <트리> <브랜치> <sha>
   [ "$VERIFY_RECORD" = 1 ] && [ "$VERIFY_FAILED" = 0 ] || return 0
+  # 공용 검증 — 설치 여부는 열쇠에 없다. 설치 전에 건너뛴 기록을 설치 뒤에 통과로 쓰지 않게 남기지 않는다
+  if [ "$VERIFY_FORWARDED" = 1 ] && [ "$VERIFY_MISSING" = 1 ]; then
+    echo "(통과 기록 안 함 — 설치가 안 돼 건너뛴 단계가 있다)"; return 0
+  fi
   local start key dir file i
   start="$(cat "$VERIFY_LOG_DIR/.start-key" 2>/dev/null)"
   [ -n "$start" ] || return 0
-  key="$(verify_key "$VERIFY_SCRIPT" "$2" "$VERIFY_SCRIPT_ARGS")" || return 0
+  key="$(verify_key "$VERIFY_SCRIPT" "$2" "$VERIFY_ARGS_JOINED")" || return 0
   if [ "$key" != "$start" ]; then
     echo "(통과 기록 안 함 — 검증하는 동안 트리가 바뀌었다)"; return 0
   fi
@@ -198,6 +224,7 @@ verify_parallel_jobs() {
   echo "$jobs"
 }
 
+skip_step_missing() { VERIFY_MISSING=1; skip_step "$@"; }   # 설치가 안 돼(의존성 · 도구) 건너뜀 — 표와 엄격 모드 판정은 skip_step 과 같다
 skip_step() {
   STEP_NAMES+=("$1"); STEP_SECS+=("0"); STEP_LOGS+=("")
   VERIFY_SKIPPED="${VERIFY_SKIPPED:+$VERIFY_SKIPPED|}$1"
@@ -392,7 +419,7 @@ typecheck_step() {
   if [ "$kind" = tsc ]; then
     name="tsc --noEmit ($config)"
     for candidate in "$PWD/node_modules/.bin/tsc" "$top/node_modules/.bin/tsc"; do [ -x "$candidate" ] && { bin="$candidate"; break; }; done
-    [ -n "$bin" ] || { skip_step "$name" "typescript 가 설치되지 않음(node_modules/.bin/tsc 없음)"; return 0; }
+    [ -n "$bin" ] || { skip_step_missing "$name" "typescript 가 설치되지 않음(node_modules/.bin/tsc 없음)"; return 0; }
     if [ "$mode" = auto ]; then
       mode=--all
       [ "$config" = jsconfig.json ] && mode=--changed
@@ -404,8 +431,8 @@ typecheck_step() {
     name="pyright"
     if command -v uv >/dev/null 2>&1 && [ -f "$top/uv.lock" ] && uv run --frozen pyright --version >/dev/null 2>&1; then bin="uv run --frozen pyright"
     elif command -v pyright >/dev/null 2>&1; then bin=pyright
-    else skip_step "$name" "pyright 가 설치되지 않음 — uv add --dev pyright 또는 npm i -g pyright"; return 0; fi
-    command -v python3 >/dev/null 2>&1 || { skip_step "$name" "python3 없음 — pyright 결과를 읽지 못함"; return 0; }
+    else skip_step_missing "$name" "pyright 가 설치되지 않음 — uv add --dev pyright 또는 npm i -g pyright"; return 0; fi
+    command -v python3 >/dev/null 2>&1 || { skip_step_missing "$name" "python3 없음 — pyright 결과를 읽지 못함"; return 0; }
     [ "$mode" = auto ] && mode=--changed
   fi
 

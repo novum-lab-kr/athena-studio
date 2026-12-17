@@ -1,5 +1,6 @@
 {
   "Add fresh chat restart for agents before a second compaction — work continues from the plan": "新增 Agent 对话在第二次压缩前转入新对话的功能 — 按计划书继续",
+  "Fix checks re-running at review and merge for repos on the shared check script": "修复使用共用检查脚本的仓库在审查和合并时重复运行检查的问题",
   "Add linking an item to a repo — its role agents open in that repo's workspace": "新增将项目关联到仓库的设置 — 角色智能体在该仓库的工作区打开",
   "Add trimming of long command output in agent chats — full text kept in a file": "新增 Agent 对话中长命令输出的精简 — 全文保存在文件中",
   "Add task size when Athena hands off work — small fixes run on Sonnet": "新增 Athena 交办任务时选择任务大小 — 小修改使用 Sonnet",

@@ -160,5 +160,79 @@ out="$(commit '직접 머지 레포' manual.txt)"; rc=$?
 [ $rc = 0 ] && ! printf '%s' "$out" | grep -q '빠른 확인' && ok "manual 레포 커밋 — 빠른 확인을 쓰지 않는다" || bad "manual 레포가 빠른 확인으로 감(rc=$rc): $out"
 expect_runs 1 "manual 레포 커밋 — 엄격 검증 한 번"
 
+echo; echo "공용 검증(scripts/verify/_generic.sh)으로 넘기는 레포 — 기록과 조회가 같은 열쇠를 쓴다"
+# 팩 틀(docs/templates/pack/verify.sh) 그대로 만든 레포 스크립트 · 진짜 _generic.sh · 진짜 heavy.sh(임시 잠금 · 부하와 메모리는 안 본다)
+unset ATHENA_HEAVY_HELD
+export ATHENA_HEAVY_LOCK="$TMP/heavy.lock" ATHENA_HEAVY_LOAD=999 ATHENA_HEAVY_MIN_FREE=0
+GEN="$TMP/gen"; GEN_SCRIPT="$ATH/scripts/verify/gen.sh"
+forwarder() { sed -e 's/{{repo}}/gen/g' -e 's/{{appUsage}}//g' "$SRC/docs/templates/pack/verify.sh" > "$GEN_SCRIPT"; chmod +x "$GEN_SCRIPT"; }
+forwarder; mkdir -p "$ATH/pack"   # 기준 브랜치(prBase)는 pack/pack.json 에서 읽는다
+printf '{ "github": { "org": "acme" }, "repos": [ { "name": "gen", "branch": "main", "prBase": "dev" } ] }\n' | tee "$ATH/athena.config.json" > "$ATH/pack/pack.json"
+GG() { git -C "$GEN" -c user.name=t -c user.email=t@t "$@"; }
+git init -q "$GEN"; GG checkout -q -b main; mkdir -p "$GEN/node_modules" "$GEN/apps/one"; echo node_modules > "$GEN/.gitignore"
+printf '{ "name": "gen", "scripts": { "lint": "echo gen >> \\"%s\\"", "typecheck": "true", "test": "true" } }\n' "$COUNT" > "$GEN/package.json"
+cp "$GEN/package.json" "$GEN/apps/one/package.json"
+GG add .; GG commit -qm base; GG update-ref refs/remotes/origin/main HEAD; GG update-ref refs/remotes/origin/dev HEAD
+echo work > "$GEN/a.txt"; GG add .; GG commit -qm work
+ln -s "$GEN" "$ATH/repos/gen"
+gen_reuse() { ATHENA_VERIFY_DIR="$GEN" ATHENA_VERIFY_STRICT=1 "$ATH/scripts/verify/reuse.sh" gen "$@" 2>&1; }
+fresh() { rm -rf "$XDG_CACHE_HOME/athena/verify-pass"; : > "$COUNT"; }
+fresh
+out="$(gen_reuse)"; rc=$?; [ $rc = 0 ] || bad "공용 검증 실패(rc=$rc): $out"
+expect_runs 1 "공용 검증 첫 통과(heavy.sh 로 다시 실행되는 길)"
+out="$(gen_reuse)"; rc=$?
+[ $rc = 0 ] && printf '%s' "$out" | grep -q '♻️ 재사용' && ok "공용 검증 — 같은 트리는 재사용" || bad "공용 검증 재사용 아님(rc=$rc)"
+expect_runs 1 "공용 검증 재사용 뒤"
+fresh; ATHENA_VERIFY_DIR="$GEN" "$GEN_SCRIPT" >/dev/null 2>&1; gen_reuse >/dev/null; expect_runs 1 "레포 스크립트를 바로 돌린 기록도 재사용"
+fresh; ATHENA_HEAVY_HELD=1 gen_reuse >/dev/null; gen_reuse >/dev/null; expect_runs 1 "이미 heavy.sh 안이던 검증의 기록도 재사용"
+
+fresh; gen_reuse >/dev/null
+gen_reuse one >/dev/null; expect_runs 2 "인자(앱)가 다르면 다시 돈다"
+gen_reuse one >/dev/null; expect_runs 2 "같은 앱 인자는 재사용"
+# 인자 경계 — 나눠 준 두 인자(apps/one)와 빈칸이 든 인자 하나("apps/one two")는 다른 검증이다
+mkdir -p "$GEN/apps/one two"; cp "$GEN/package.json" "$GEN/apps/one two/package.json"
+fresh; gen_reuse one two >/dev/null; gen_reuse 'one two' >/dev/null; expect_runs 2 "빈칸이 든 인자 하나는 나눠 준 두 인자의 기록을 쓰지 않는다"
+gen_reuse one two >/dev/null; gen_reuse 'one two' >/dev/null; expect_runs 2 "인자 경계가 같으면 각각 재사용"
+rm -r "$GEN/apps/one two"
+# 끝 줄바꿈 · 빈 인자 — $(…) 나 "$*" 를 거치면 사라지는 차이
+mkdir -p "$GEN/apps/one"$'\n'; cp "$GEN/package.json" "$GEN/apps/one"$'\n/package.json'
+fresh; gen_reuse one >/dev/null; gen_reuse $'one\n' >/dev/null; expect_runs 2 "끝에 줄바꿈이 붙은 인자는 다른 앱이다"
+gen_reuse one >/dev/null; gen_reuse $'one\n' >/dev/null; expect_runs 2 "끝 줄바꿈이 같으면 각각 재사용"
+rm -r "$GEN/apps/one"$'\n'
+fresh; gen_reuse >/dev/null; gen_reuse '' >/dev/null; expect_runs 2 "빈 인자 하나는 인자 없음의 기록을 쓰지 않는다"
+gen_reuse >/dev/null; gen_reuse '' >/dev/null; expect_runs 2 "빈 인자 · 인자 없음 각각 재사용"
+# _generic.sh 를 거치지 않는 레포(web) — 인자 열쇠는 예전 그대로 "$*"
+fresh; ATHENA_HEAVY_HELD=1 reviewer 'app one' >/dev/null; expect_runs 1 "공용 검증이 아닌 레포 첫 통과"
+old_style="$(VERIFY_RECORD=0 bash -c 'source "$1/scripts/verify/_lib.sh"; verify_key "$1/scripts/verify/web.sh" "$2" "app one"' _ "$ATH" "$TMP/wt")"
+[ -n "$old_style" ] && [ -f "$XDG_CACHE_HOME/athena/verify-pass/$old_style" ] && ok "공용 검증이 아닌 레포의 열쇠는 그대로다" || bad "공용 검증이 아닌 레포의 열쇠가 바뀌었다"
+reviewer 'app one' >/dev/null; expect_runs 1 "공용 검증이 아닌 레포 — 그 기록을 재사용"
+fresh; gen_reuse >/dev/null; gen_reuse one >/dev/null
+echo more >> "$GEN/a.txt"; gen_reuse >/dev/null; expect_runs 3 "트리가 다르면 다시 돈다"
+GG checkout -q -- a.txt; gen_reuse >/dev/null; expect_runs 3 "트리를 되돌리면 처음 기록을 재사용"
+echo '# 바뀜' >> "$GEN_SCRIPT"; gen_reuse >/dev/null; expect_runs 4 "레포 스크립트 내용이 바뀌면 다시 돈다"
+forwarder; gen_reuse >/dev/null; expect_runs 4 "레포 스크립트를 되돌리면 재사용"
+# 팩 prBase(dev)의 기준만 옮긴다 — 레포 이름으로 기준을 찾지 못하면(_generic) origin/main 을 봐 바뀐 것을 모른다
+GG update-ref refs/remotes/origin/dev HEAD; gen_reuse >/dev/null; expect_runs 5 "레포 이름으로 찾은 기준 커밋이 바뀌면 다시 돈다"
+
+# 설치가 안 돼 건너뛴 실행은 트리가 같아도 설치 뒤의 통과가 아니다(node_modules 는 트리 지문에 없다)
+fresh; mv "$GEN/node_modules" "$TMP/nm-away"
+out="$(ATHENA_VERIFY_DIR="$GEN" "$GEN_SCRIPT" 2>&1)"; rc=$?
+[ $rc = 0 ] && printf '%s' "$out" | grep -q 'node_modules 없음' && ok "설치 전 일반 모드 — 건너뛰고 끝난다(시험 조건)" || bad "설치 전 실행이 조건과 다름(rc=$rc): $out"
+mv "$TMP/nm-away" "$GEN/node_modules"; ATHENA_VERIFY_DIR="$GEN" "$ATH/scripts/verify/reuse.sh" gen >/dev/null 2>&1
+expect_runs 1 "설치 전에 건너뛴 기록은 설치 뒤 재사용하지 않는다(일반 모드)"
+ATHENA_VERIFY_DIR="$GEN" "$ATH/scripts/verify/reuse.sh" gen >/dev/null 2>&1; expect_runs 1 "설치 뒤 통과한 기록은 재사용"
+
+# 다른 단계를 더 하는 레포 스크립트 — 안에서 부른 공용 검증의 통과가 그 스크립트 전체의 통과로 남으면 안 된다
+cat > "$GEN_SCRIPT" <<'SCRIPT'
+#!/usr/bin/env bash
+"$(cd "$(dirname "$0")" && pwd)/_generic.sh" gen "$@" || exit 1
+echo '레포 고유 단계 실패'; exit 1
+SCRIPT
+fresh; gen_reuse >/dev/null; out="$(gen_reuse)"; rc=$?
+[ $rc != 0 ] && ok "고유 단계가 실패한 스크립트는 공용 검증 기록으로 통과하지 않는다" || bad "실패한 레포 스크립트가 재사용으로 통과함: $out"
+expect_runs 2 "고유 단계가 있는 스크립트"
+fresh; ATHENA_VERIFY_DIR="$GEN" "$ATH/scripts/verify/_generic.sh" gen >/dev/null 2>&1; gen_reuse >/dev/null
+expect_runs 2 "공용 검증만 바로 돌린 기록은 고유 단계가 있는 스크립트에 쓰지 않는다"
+
 [ $FAIL_COUNT -eq 0 ] && echo "✅ 통과" || echo "❌ 실패"
 exit $FAIL_COUNT

@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add fresh chat restart for agents before a second compaction — work continues from the plan
 
+### Fixed
+- Fix checks re-running at review and merge for repos on the shared check script
+
 ## 0.99 (v0.99.0 – · Dec 17, 2026)
 
 ### New

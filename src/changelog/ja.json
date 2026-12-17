@@ -1,5 +1,6 @@
 {
   "Add fresh chat restart for agents before a second compaction — work continues from the plan": "エージェントの会話が2回目に圧縮される前に新しい会話へ引き継ぐ機能を追加 — 計画書が基準",
+  "Fix checks re-running at review and merge for repos on the shared check script": "共用の検証を使うリポジトリで、レビュー・マージ時に検証が再実行される問題を修正",
   "Add linking an item to a repo — its role agents open in that repo's workspace": "アイテムをリポジトリに紐づける設定を追加 — 役割エージェントがそのワークスペースで開く",
   "Add trimming of long command output in agent chats — full text kept in a file": "エージェントの会話で長いコマンド出力の短縮を追加 — 全文はファイルに保存",
   "Add task size when Athena hands off work — small fixes run on Sonnet": "アテナが作業を任せるときのサイズ選択を追加 — 小さな修正は Sonnet",
