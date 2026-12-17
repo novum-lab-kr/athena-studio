@@ -181,7 +181,7 @@ elif a[:2] == ['pane','run']:
     talk = root / 'claude-home/projects/x' / (session + '.jsonl'); talk.parent.mkdir(parents=True)
     env['CLAUDE_CONFIG_DIR'] = str(root / 'claude-home')
     answer = lambda name, **more: json.dumps({'type':'assistant','message':{'model':name},**more}) + '\n'
-    for rows, size, warned in ((answer('claude-sonnet-5')+answer('claude-opus-5-5'), 'small', True), (answer('claude-opus-5-5')+answer('claude-sonnet-5')+answer('claude-opus-5-5', isSidechain=True)+answer('<synthetic>')+'깨진 줄\n', 'small', False), (answer('claude-opus-5-5'), 'normal', False), ('', 'small', False)):
+    for rows, size, warned in ((answer('claude-sonnet-5')+answer('claude-opus-5-5'), 'small', True), (answer('claude-opus-5-5')+answer('claude-sonnet-5')+answer('claude-opus-5-5', isSidechain=True)+answer('<synthetic>')+'깨진 줄\n', 'small', False), (answer('claude-opus-5-5')+'{"type":"assistant","message":{"model":"claude-sonnet-5","content":"가\u2028나"}}\n', 'small', False), (answer('claude-opus-5-5'), 'normal', False), ('', 'small', False)):
         talk.write_text(rows)
         result, got, calls = run('claude', size=('--size',size), extra=('--reuse-pane','web-pane'))
         lines = result.stdout.strip().splitlines()

@@ -1,4 +1,13 @@
 {
+  "0.98": [
+    {
+      "tag": "new",
+      "en": "Add trimming of long command output in agent chats — full text kept in a file",
+      "ko": "에이전트 대화에서 긴 명령 출력 줄이기 추가 — 전문은 파일로 보관",
+      "ja": "エージェントの会話で長いコマンド出力の短縮を追加 — 全文はファイルに保存",
+      "zh": "新增 Agent 对话中长命令输出的精简 — 全文保存在文件中"
+    }
+  ],
   "0.97": [
     {
       "tag": "new",

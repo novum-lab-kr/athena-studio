@@ -1,7 +1,7 @@
 """위임 에이전트에 거는 Claude 훅 설정의 한 곳 — delegate.sh(본체 안 작업) 와 agent-context.py(워크트리 등 본체 밖 작업)가 같이 쓴다.
 
 훅을 더하거나 바꿀 때는 여기만 고친다. 두 경로가 각자 목록을 만들면 한쪽만 고친 뒤 다른 경로로 뜬 에이전트에는 훅이 안 걸린다.
-reviewer 는 읽기 전용이라 commit-guard · 고르기 질문 · 자동 압축에서 빠지고 secret-guard · process-guard 만 건다(권한 확인 알림 · 끝 알림은 reviewer 도 건다 — 끝 알림은 계획서 결정 D2).
+reviewer 는 읽기 전용이라 commit-guard · 고르기 질문 · 자동 압축에서 빠지고 보호 훅(secret · process · server) · 큰 읽기 · 긴 출력 훅만 건다(권한 확인 알림 · 끝 알림은 reviewer 도 건다 — 끝 알림은 계획서 결정 D2).
 
 CLI(delegate.sh): python3 agent_hooks.py inline <출력 json> <athena 루트> <에이전트>  — 본체 안(프로젝트 설정이 실리는 곳)용 settings 전체
 """
@@ -45,6 +45,11 @@ def item_workspace(hermes, agent):
         return []
     # 넘김 파일(docs/knowledge/items/<아이템>/send/<받는 역할>.md)을 쓰면 다른 역할 pane 에 글을 넘긴다(role-send.py — 역할은 Bash 가 없다)
     return [{"matcher": "Write|Edit|MultiEdit", "hooks": [hook(hermes, "scripts/hooks/item-workspace.py"), hook(hermes, "scripts/hooks/role-send.py")]}]
+
+
+def post_tool_use(hermes, agent):
+    """도구를 쓴 뒤 — 긴 Bash 출력 줄이기(bash-output-trim.py · reviewer 포함 모든 위임 에이전트 · 아테나 본체 세션에는 걸지 않는다) + 역할 에이전트의 item_workspace"""
+    return [{"matcher": "Bash", "hooks": [hook(hermes, "scripts/hooks/bash-output-trim.py")]}] + item_workspace(hermes, agent)
 
 
 def permission_request(hermes):
@@ -116,15 +121,13 @@ def inline_settings(hermes, agent):
     notify_prompt, notify_stop = done_notify(hermes, agent)
     hooks = {
         "PreToolUse": pre_tool_use(hermes, agent),
+        "PostToolUse": post_tool_use(hermes, agent),
         "PermissionRequest": permission_request(hermes),
         "SessionStart": [{"hooks": [pane_session(hermes)]}],
         "UserPromptSubmit": [{"hooks": [pane_session(hermes)] + notify_prompt}],
     }
     if notify_stop:
         hooks["Stop"] = notify_stop
-    item = item_workspace(hermes, agent)
-    if item:
-        hooks["PostToolUse"] = item
     settings = {"hooks": hooks}
     window = auto_compact_window(hermes, agent)
     if window:

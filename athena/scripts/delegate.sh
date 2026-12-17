@@ -15,7 +15,7 @@
 #   scripts/delegate.sh <에이전트명> --cwd <워크트리>       # 그 워크트리에서 연다
 #   scripts/delegate.sh <에이전트명> --here                # 레포 workspace 로 보내지 않고 지금 탭에 쪼갠다 (단발 조사용)
 #   scripts/delegate.sh <에이전트명> --beside <pane>        # 그 pane 옆에 쪼갠다 — 화면 pane 밖(현황판의 pr-auto 등)에서도 데몬이 떠 있고 그 pane 이 있으면 띄운다
-#   scripts/delegate.sh <에이전트명> --plan <경로> --reuse-pane <pane> [--new-branch <이름>]  # 쉬는 같은 레포 pane 에 새 pane 대신 이어 보낸다(docs/dispatch.md "이어 보내기" · 고르기 node scripts/reuse-pane.mjs --agent <이름>)
+#   scripts/delegate.sh <에이전트명> --plan <경로> --reuse-pane <pane> --size <small|normal> [--new-branch <이름>]  # 쉬는 같은 레포 pane 에 새 pane 대신 이어 보낸다(docs/dispatch.md "이어 보내기" · 고르기 node scripts/reuse-pane.mjs --agent <이름>)
 #   scripts/delegate.sh <에이전트명> --plan <경로> --resume <세션 id> [--cwd <워크트리>]  # 닫힌 pane 을 그 대화 그대로 다시 연다(지시문은 다시 보내지 않는다)
 #   scripts/delegate.sh <에이전트명> --plan <경로> --size small|normal  # 작업 크기 — small(진짜 단순한 수정)은 Sonnet · normal 은 지금 모델 그대로(기준 docs/dispatch.md "모델" · --model 을 같이 주면 그 모델)
 #   scripts/delegate.sh <에이전트명> --plan <경로> --model <이름>  # 이번 한 번만 이 모델로 띄운다(팩 models · 프로필 model: 보다 먼저 · --reuse-pane 과 같이 못 쓴다)
