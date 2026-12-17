@@ -9,7 +9,7 @@
 빼는 것: 전체를 읽으라는 문서(gotchas · judgment · rules · AGENTS.md · CLAUDE.md · 계획서 · 이슈) · 검증 · 커밋 · PR 스크립트 출력(보고에 그대로 붙인다) ·
   남긴 전문을 다시 읽는 명령 · 리뷰어가 코드를 읽는 명령(전체를 보는 것이 일이다) · 그림 출력 · 아테나 본체 세션(ATHENA_AGENT 없음).
   시험 실패가 보이는 출력도 그대로 둔다 — `npm test | tee` 처럼 파이프로 종료 0 이 되면 실패 원문이 이 훅까지 온다.
-  Claude Code 가 먼저 자른 것(3만 자 넘음)이면 앞 · 뒤를 FAILED_EDGE 자씩 싣는다(실패한 명령을 Claude Code 가 싣는 양과 같다).
+  Claude Code 가 먼저 자른 것(3만 자 넘음)이면 앞 · 뒤 FAILED_EDGE 자씩과 가운데 실패 줄 · 그 주변을 싣는다 — 그대로 돌려주면 앞 2KB 만 실린다(2026-12-17 실측).
 비밀값: 전문 파일은 0600(대화 기록 .jsonl 과 같다) · 같은 대화 폴더라 Claude Code 가 대화 기록을 지울 때(기본 30일) 같이 지워진다.
   Claude Code 가 먼저 남긴 파일(3만 자 넘는 출력 · 0644)도 0600 으로 좁힌다. 값을 찍는 명령은 secret-guard.py 가 실행 전에 막는다.
 끄기: ATHENA_BASH_TRIM=off. 전문을 남기지 못하면 줄이지 않는다. 오류는 조용히 넘긴다(항상 exit 0).
@@ -23,7 +23,10 @@ import sys
 
 LIMIT = 8000          # 이보다 길면 줄인다
 EDGE = 1800           # 앞 · 뒤에 남기는 글자
-FAILED_EDGE = 10_000  # 시험 실패가 보이는데 Claude Code 가 먼저 자른 출력이면 앞 · 뒤에 남기는 글자
+FAILED_EDGE = 7500    # 시험 실패가 보이는데 Claude Code 가 먼저 자른 출력이면 앞 · 뒤에 남기는 글자
+FAILED_CHARS = 5000   # 그때 가운데에서 건지는 시험 실패 · 주변 줄의 전체 글자 — 앞 · 뒤와 합쳐 2만 자
+FAILED_AROUND = (2, 20)  # 시험 실패 줄의 앞 · 뒤로 같이 싣는 줄 수
+FAILED_LINE = 500     # 그 줄 하나의 글자
 SCAN_LINE = 2000      # 오류 줄인지 볼 때 한 줄에서 보는 글자
 ERROR_CHARS = 1000    # 가운데에서 건지는 오류 줄의 전체 글자
 ERROR_LINE = 200      # 오류 줄 하나의 글자
@@ -32,13 +35,14 @@ MAX_FILE = 20_000_000  # 이보다 큰 전문은 읽지 않는다 — Claude Cod
 # 전체를 읽으라는 문서 · 그대로 보고하는 스크립트 · 남긴 전문을 다시 읽는 명령
 KEEP_COMMAND = re.compile(
     r'\b(?:gotchas|judgment|rules|AGENTS|CLAUDE)\.md\b|\bgotchas/|\b(?:plans|issues)/[^\n;|&]{0,300}\.md\b'
-    r'|\bscripts/verify/|\b(?:commit|ship|review-wait|local-finish)\.(?:sh|mjs)\b|/tool-results/')
+    r'|\bscripts/verify/|\b(?:commit|ship|review-wait|local-finish)\.(?:sh|mjs)\b|/tool-results/|\$\{?ATHENA_PLAN\b')
 REVIEWERS = {'reviewer', 'security-reviewer'}
-READ_CODE = re.compile(r'\b(?:cat|sed|head|tail|nl|awk)\b|\bgit\b[^\n;|&]{0,300}\s(?:diff|show|log|blame)\b|\bgh\s+pr\s+diff\b')
+READ_CODE = re.compile(r'\b(?:cat|sed|head|tail|nl|awk|rg|[ef]?grep)\b|\bgit\b[^\n;|&]{0,300}\s(?:diff|show|log|blame)\b|\bgh\s+pr\s+diff\b')
 # 되풀이(* · +)는 길이를 묶거나 줄 맨 앞에만 쓴다 — 긴 한 줄에서 느려지면 명령마다 훅 제한 시간까지 멈춘다
 FAILED_TEST = re.compile(
-    r'^(?:[ \t]|\x1b\[[\d;]{0,20}m)*(?:FAIL\b|--- FAIL\b|not ok\b|[✖✗✘❌]|[ℹ#] fail [1-9])'
+    r'^(?:[ \t]|\x1b\[[\d;]{0,20}m)*(?:FAIL\b|--- FAIL\b|FAILED \(|not ok\b|[✖✗✘❌]|[ℹ#] fail [1-9])'
     r'|(?<![\d.])[1-9]\d{0,6} (?:failed|failing)\b|\b(?:TEST|result:) FAILED\b|\b[Ff]ailures: [1-9]|실패 [1-9]', re.M)
+FAILED_CASE = re.compile(r'^ERROR: ')  # unittest 의 예외 머리 줄 — 빌드 로그에도 흔해 실패 판정에는 쓰지 않는다
 ERROR_TEXT = re.compile(r'\b(?:error|errors|fail|failed|failure|exception|traceback|fatal|panic)\b|\wError\b|\bnot ok\b|[✖✗❌]|오류|실패', re.I)
 NO_ERROR = re.compile(r'\b0 (?:errors?|failed|failures?)\b|\b(?:errors?|fail|failed|failures?)[:=]? 0\b|(?:오류|실패) 0', re.I)
 
@@ -94,8 +98,8 @@ def edges(text: str, edge: int):
 def error_lines(text: str, first_line: int) -> list:
     found, used = [], 0
     for number, line in enumerate(text.split('\n'), first_line):
-        scanned = line[:SCAN_LINE]
-        if not ERROR_TEXT.search(scanned) or NO_ERROR.search(scanned):
+        # '0 errors' 같은 구절만 지우고 본다 — 같은 줄의 진짜 중단 사유는 남긴다
+        if not ERROR_TEXT.search(NO_ERROR.sub(' ', line[:SCAN_LINE])):
             continue
         shown = f'{number}: {line.strip()[:ERROR_LINE]}'
         if used + len(shown) > ERROR_CHARS:
@@ -106,14 +110,45 @@ def error_lines(text: str, first_line: int) -> list:
     return found
 
 
+def failed_blocks(text: str, first: int, last: int, path: pathlib.Path) -> list:
+    """생략한 first~last 줄의 시험 실패와 그 주변(Expected · Received · traceback) — 겹치면 한 덩어리로, FAILED_CHARS 자까지"""
+    lines = text.split('\n')
+    before, after = FAILED_AROUND
+    found, used, shown_to, full, missed = [], 0, first - 1, False, 0
+    for index, line in enumerate(lines):
+        scanned = line[:SCAN_LINE]
+        if not FAILED_TEST.search(scanned) and not FAILED_CASE.search(scanned):
+            continue
+        if full:
+            missed += shown_to <= index < last
+            continue
+        start, end = max(shown_to, index - before), min(last, index + after + 1)
+        if found and shown_to < start < end:
+            found.append('…')
+        for number in range(start, end):
+            shown = f'{number + 1}: {lines[number][:FAILED_LINE]}'
+            if used + len(shown) > FAILED_CHARS:
+                full, missed = True, int(number <= index)
+                break
+            found.append(shown)
+            used += len(shown) + 1
+            shown_to = number + 1
+    if full:
+        found.append(f'(글자 상한으로 실패 줄 {missed}개와 주변을 더 싣지 못했다 — 전문: {path})')
+    return found
+
+
 def trimmed(text: str, path: pathlib.Path, edge: int) -> str:
     head, tail = edges(text, edge)
     first = text.count('\n', 0, head) + 1
     last = text.count('\n', 0, tail) + 1
     errors = error_lines(text[head:tail], first)
+    failures = failed_blocks(text, first, last, path) if edge == FAILED_EDGE else []
     parts = [f'✂ 출력이 길어({len(text):,}자) 앞 · 뒤와 오류로 보이는 줄만 실었다. 전문: {path}',
              "빠진 곳이 필요하면 전문에서 grep -n 이나 sed -n '시작,끝p' 로 그 부분만 본다(명령을 다시 돌리지 않는다).",
              '', text[:head].rstrip('\n'), '', f'… {first}~{last}줄 사이 {tail - head:,}자 생략 …']
+    if failures:
+        parts += ['생략한 곳의 시험 실패와 그 주변(줄 번호: 글):', *failures]
     if errors:
         parts += ['생략한 곳의 오류로 보이는 줄(줄 번호: 글):', *errors]
     return '\n'.join([*parts, '', text[tail:]])
