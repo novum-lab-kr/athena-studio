@@ -25,6 +25,7 @@ import screen  # noqa: E402 — 화면 계층 — pane 을 묻는 곳은 scripts
 from reuse_link import pane_lock  # noqa: E402 — 이어 보내기와 같은 기록 잠금
 import chat_answer  # noqa: E402 — 대화로 답한 질문 닫기
 import agent_turn  # noqa: E402 — 아테나가 받은 알림 표시(state/lead-notices)
+import pane_owner  # noqa: E402 — 대화 번호로 pane 찾기(백그라운드 대화가 물려받은 pane 번호)
 SESSION_ID = re.compile(r'^[0-9a-fA-F-]{8,64}$')
 PANE_ID = re.compile(r'^[\w-]{1,32}$')
 
@@ -76,8 +77,8 @@ def plan_lead(plan: str) -> str:
 def main() -> None:
     if '--tool=codex' not in sys.argv and headless_claude():
         return
-    pane = str(screen.self_info().get('pane_id') or '')
-    if not PANE_ID.match(pane):
+    env_pane = str(screen.self_info().get('pane_id') or '')
+    if not PANE_ID.match(env_pane):
         return
     try:
         event = json.load(sys.stdin)
@@ -85,6 +86,9 @@ def main() -> None:
         return
     if not isinstance(event, dict):
         return
+    pane, parents = owner_pane(env_pane, event)
+    if not pane:
+        return  # 어느 pane 의 대화인지 모른다 — 남의 pane 기록 · 알림을 건드리지 않는다
     try:
         notice = chat_answer.close_by_chat(pane, event['prompt']) if isinstance(event.get('prompt'), str) else ''
     except Exception:
@@ -110,7 +114,9 @@ def main() -> None:
                 carry_item(previous, session)
             except Exception:
                 pass
-        if event.get('source') == 'clear' and not os.environ.get('ATHENA_AGENT') and previous and previous != session:
+        # 대화를 지웠거나(clear) 앞 대화에서 이어진 백그라운드 대화(derived-from)가 이 pane 의 옛 대화를 대신한다
+        moved_on = event.get('source') == 'clear' or previous in parents
+        if moved_on and not os.environ.get('ATHENA_AGENT') and previous and previous != session:
             try:
                 # 여기서 늦게 부른다 — lead_rebind(→ pane_request → prompt-menu.json)를 못 불러도 pane 기록은 그대로 남게
                 import lead_rebind  # 대화를 지운 뒤 계획서 Lead session · lead-send 대기열 옮기기
@@ -120,6 +126,55 @@ def main() -> None:
     finally:
         if notice:
             print(json.dumps({'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': notice}}, ensure_ascii=False))
+
+
+def recorded_session(state: pathlib.Path, pane: str) -> str:
+    try:
+        return str(json.loads((state / 'pane-sessions' / f'{pane}.json').read_text(encoding='utf-8')).get('session') or '')
+    except (OSError, ValueError, AttributeError):
+        return ''
+
+
+def living_panes():
+    """떠 있는 claude · codex pane 번호 — 못 읽으면 None(거르지 않는다)"""
+    try:
+        return {str(row.get('id') or '') for row in screen.get_backend().list_panes(timeout=5) if row.get('agent') in ('claude', 'codex')}
+    except Exception:
+        return None
+
+
+def owner_pane(env_pane: str, event: dict) -> tuple:
+    """이 대화가 실제로 쓰는 pane 과 (백그라운드면) 앞 대화들 — pane 이 '' 면 어느 pane 인지 몰라 기록 · 알림을 건너뛴다.
+    환경의 pane 번호(ATHENA_STUDIO_PANE_ID)는 Claude Code 백그라운드 호스트가 처음 띄운 pane 의 것을 물려준다(2026-12-20 나루 p2mj 가
+    p2mk 번호로 p2mk 기록을 덮음 · lib/pane_owner.py). 그래서
+    - 백그라운드 대화: ① 이 대화가 적힌 다른 살아 있는 pane ② 앞 대화(derived-from — fork · clear · compact)가 적힌 살아 있는 pane
+      ③ 환경 pane 에 이미 이 대화가 적혀 있으면 환경 pane(처음부터 그 pane 에서 백그라운드로 옮긴 대화) — 셋 다 아니면 ''
+    - 그 밖: 환경 pane 에 다른 대화가 적혀 있고 이 대화가 다른 살아 있는 pane 에 적혀 있으면 그 pane(환경 pane 을 덮지 않는다)"""
+    session = str(event.get('session_id') or '')
+    pack_data = ATHENA_DIR / '.pack-data'
+    if not SESSION_ID.match(session) or not pack_data.is_symlink():
+        return env_pane, []
+    state = pack_data.resolve() / 'state'
+    background = '--tool=codex' not in sys.argv and pane_owner.in_claude_background(os.getpid())
+    recorded = recorded_session(state, env_pane)
+    if not background and recorded in ('', session):
+        return env_pane, []
+    living = living_panes()
+
+    def alive(panes: list) -> list:
+        return [pane for pane in panes if living is None or pane in living]
+    others = alive([pane for pane in pane_owner.panes_of_session(state, session) if pane != env_pane])
+    if not background:
+        # 백그라운드가 아니면 살아 있음을 확인한 pane 으로만 돌린다 — 목록을 못 읽으면 옛 동작(환경 pane)
+        return (others[0] if others and living is not None else env_pane), []
+    if others:
+        return others[0], []
+    parents = pane_owner.parent_sessions(str(event.get('transcript_path') or ''))
+    for parent in parents:
+        found = alive(pane_owner.panes_of_session(state, parent))
+        if found:
+            return found[0], parents
+    return (env_pane if recorded == session else ''), parents
 
 
 def carry_item(previous: str, session: str) -> None:

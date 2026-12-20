@@ -49,6 +49,7 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 ### Fixed
 - Fix checks re-running at review and merge for repos on the shared check script
+- Fix Athena background chats writing over another Athena pane's record and handoffs
 
 ## 0.99 (v0.99.0 – · Dec 17, 2026)
 

@@ -42,6 +42,7 @@ sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 import screen  # noqa: E402 — 화면 계층 — pane 을 다루는 곳은 scripts/lib/screen.py 하나
 import pane_request  # noqa: E402 — 창 읽기(pane_menu) · 계획서 찾기(plan_of) · 기다리는 값
 import agent_turn  # noqa: E402 — 받음 확인 기록(state/lead-notices)
+import pane_owner  # noqa: E402 — 대화 번호로 pane 찾기(백그라운드 대화가 물려받은 pane 번호)
 from reuse_link import pane_lock  # noqa: E402
 from plan_update import update_plan  # noqa: E402 — 계획서 고치기(잠금 · 바꿔치기)
 
@@ -124,17 +125,53 @@ def caller_lead() -> tuple[str, str]:
         return '', ''
     if not PANE_ID.fullmatch(pane):
         raise ValueError('부른 pane ID 를 확인하지 못했다')
-    found = backend.get_pane(pane)
-    name = str(found.get('label') or found.get('name') or found.get('pane_title') or '')
-    if (found.get('id') != pane or found.get('agent') not in ('claude', 'codex')
-            or not found.get('cwd') or os.path.realpath(str(found.get('cwd') or '')) != str(ATHENA_DIR)
-            or name.startswith('🤖')):
+    thread = os.environ.get('CODEX_THREAD_ID') or ''
+    talk = thread or os.environ.get('CLAUDE_CODE_SESSION_ID') or ''
+    # Claude Code 백그라운드 대화는 백그라운드 호스트를 띄운 다른 pane 의 번호를 물려받는다(2026-12-20 나루 p2mj 가 p2mk 로 위임 ·
+    # lib/pane_owner.py) — 환경 pane 은 남의 pane 이거나 이미 닫혔을 수 있으니 그 pane 을 검사하기 전에 이 대화가 적힌 아테나 pane 부터 찾는다
+    if talk and not thread and pane_owner.in_claude_background(os.getpid()):
+        owner = session_lead(backend, talk, pane)
+        if owner:
+            return owner, talk
+        if pane_session(pane) == talk and lead_pane(backend, pane):
+            return pane, talk
+        raise ValueError('백그라운드 대화가 어느 아테나 pane 인지 확인하지 못했다 — 백그라운드가 아닌 아테나 pane 에서 위임한다')
+    if not lead_pane(backend, pane):
         raise ValueError('부른 pane 이 이 본체의 아테나가 아니다')
     session = pane_session(pane)
-    thread = os.environ.get('CODEX_THREAD_ID') or ''
-    if thread and thread != session:
-        raise ValueError('부른 Codex 대화와 pane 기록이 일치하지 않는다')
+    if talk and talk != session:
+        owner = session_lead(backend, talk, pane)
+        if owner:
+            return owner, talk
+        # Claude 는 그 밖의 어긋남(기록 전 · 옛 구조 본체 · 대화를 지운 직후)을 옛 동작대로 환경 pane 으로 둔다
+        if thread:
+            raise ValueError('부른 Codex 대화와 pane 기록이 일치하지 않는다')
     return pane, session
+
+
+def lead_pane(backend, pane: str) -> bool:
+    """이 본체의 아테나 pane 인가 — claude · codex · cwd 가 본체 · 위임 이름표 🤖 아님. 없는 pane 이면 get_pane 이 오류를 낸다"""
+    found = backend.get_pane(pane)
+    name = str(found.get('label') or found.get('name') or found.get('pane_title') or '')
+    return (found.get('id') == pane and found.get('agent') in ('claude', 'codex')
+            and bool(found.get('cwd')) and os.path.realpath(str(found.get('cwd') or '')) == str(ATHENA_DIR)
+            and not name.startswith('🤖'))
+
+
+def session_lead(backend, session: str, skip: str) -> str:
+    """이 대화가 pane 기록에 적힌 다른 떠 있는 아테나 pane — 없으면 ''"""
+    base = pane_request.pack_state()
+    if base is None:
+        return ''
+    for pane in pane_owner.panes_of_session(base, session):
+        if pane == skip:
+            continue
+        try:
+            if lead_pane(backend, pane):
+                return pane
+        except Exception:
+            continue
+    return ''
 
 
 def lead_target(lead: str, plan: str, me: str, session: str = '') -> str:
