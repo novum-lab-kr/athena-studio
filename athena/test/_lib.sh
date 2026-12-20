@@ -6,7 +6,7 @@
 # 시험 본문을 다시 실행해 그 출력을 거르므로 시험 안의 변수 · 출력 캡처 · 표준 오류는 그대로다
 # 바깥 pane 환경이 시험에 새지 않게 걷어 낸다 — 시험을 돌리는 세션이 headless(CLAUDE_CODE_ENTRYPOINT=sdk…)면 입력 훅 pane-session.py 가 아무것도 안 하고,
 #   에이전트가 띄운 reviewer pane(ATHENA_REVIEW_FROM_AGENT=1)이면 reviewer 끝 알림이 걸러진다(2026-11-26 전체 검증에서 F1 사례 3건 실패). 필요한 사례는 그 줄에서 직접 준다
-unset CLAUDE_CODE_ENTRYPOINT ATHENA_REVIEW_FROM_AGENT
+unset CLAUDE_CODE_ENTRYPOINT ATHENA_REVIEW_FROM_AGENT CLAUDE_CODE_SESSION_ID   # 대화 번호 — lead-send.py caller_lead 가 pane 기록과 견준다
 if [ "${ATHENA_TEST_VERBOSE:-0}" != 1 ] && [ -z "${ATHENA_TEST_FILTERED:-}" ]; then
   export ATHENA_TEST_FILTERED=1
   athena_test_start=$SECONDS
