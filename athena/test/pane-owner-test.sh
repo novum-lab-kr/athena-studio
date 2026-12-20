@@ -25,7 +25,8 @@ BODY_REAL="$(cd "$BODY" && pwd -P)"
 cat > "$WORK/cli/athena-studio-cli" <<'CLIEOF'
 #!/usr/bin/env bash
 case "$1 $2" in
-  'pane list') printf '{"panes":%s}\n' "$(cat "$FAKE_DIR/panes")" ;;
+  'pane list') [ -f "$FAKE_DIR/nolist" ] && exit 1   # nolist 파일이 있으면 pane 목록을 못 읽는다(시간 초과 흉내)
+    printf '{"panes":%s}\n' "$(cat "$FAKE_DIR/panes")" ;;
   'pane get') python3 -c 'import json,sys; rows=[r for r in json.load(open(sys.argv[1])) if r["id"]==sys.argv[2]]
 if not rows: print(json.dumps({"error":"not_found","message":"없는 pane"}), file=sys.stderr); sys.exit(1)
 print(json.dumps({"pane":rows[0]}))' "$FAKE_DIR/panes" "$3" ;;
@@ -67,7 +68,7 @@ transcript() {   # <파일> [앞 대화…] — Claude Code 대화 기록 앞쪽
   for id in "$@"; do items="$items${items:+,}{\"type\":\"claude_code_session\",\"id\":\"$id\",\"via\":\"fork\"}"; done
   { echo '{"type":"ai-title","aiTitle":"x"}'; [ -n "$items" ] && echo "{\"type\":\"derived-from\",\"v\":1,\"sessions\":[$items]}"; echo '{"type":"user"}'; } > "$file"
 }
-reset() { rm -f "$SESSIONS"/*.json "$BODY"/plans/task/*.md "$WORK/bg"; panes p2mj p2mk; }
+reset() { rm -f "$SESSIONS"/*.json "$BODY"/plans/task/*.md "$WORK/bg" "$WORK/nolist"; panes p2mj p2mk; }
 hook() {   # <환경 pane> <대화> [대화 기록] — 입력 훅(UserPromptSubmit) 한 번
   printf '{"session_id":"%s","prompt":"계속","cwd":"%s","transcript_path":"%s"}' "$2" "$BODY" "${3:-}" \
     | env -u ATHENA_AGENT -u ATHENA_PLAN -u ATHENA_ROLE -u CLAUDE_CODE_ENTRYPOINT PATH="$WORK/bin:$PATH" ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID="$1" \
@@ -76,6 +77,18 @@ hook() {   # <환경 pane> <대화> [대화 기록] — 입력 훅(UserPromptSub
 caller() {   # <환경 pane> <대화> — delegate.sh 가 부르는 lead-send.py --caller (출력 "pane 대화" · 실패면 "error")
   env -u ATHENA_AGENT -u ATHENA_PLAN -u CODEX_THREAD_ID PATH="$WORK/bin:$PATH" ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID="$1" CLAUDE_CODE_SESSION_ID="$2" \
     ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" python3 "$BODY/scripts/lead-send.py" --caller 2>/dev/null || echo error
+}
+
+codex_caller() {   # <환경 pane> <Codex 대화> — Codex 아테나가 부른 lead-send.py --caller
+  env -u ATHENA_AGENT -u ATHENA_PLAN -u CLAUDE_CODE_SESSION_ID PATH="$WORK/bin:$PATH" ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID="$1" CODEX_THREAD_ID="$2" \
+    ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" python3 "$BODY/scripts/lead-send.py" --caller 2>/dev/null || echo error
+}
+hookpy() {   # <환경 pane> <파이썬 코드> — 훅을 모듈로 불러(hook) 코드를 돈다 · 출력 그대로
+  env -u ATHENA_AGENT -u ATHENA_PLAN -u ATHENA_ROLE -u CLAUDE_CODE_ENTRYPOINT PATH="$WORK/bin:$PATH" ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID="$1" \
+    ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" python3 -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("hook", sys.argv[1]); hook = importlib.util.module_from_spec(spec); spec.loader.exec_module(hook)
+exec(sys.argv[2])' "$BODY/scripts/hooks/pane-session.py" "$2" 2>&1
 }
 
 echo "▶ 재현 — 백그라운드 나루 대화가 p2mk 번호로 입력을 받는다(앞 대화 p2mj 에 적힘 · derived-from)"
@@ -137,6 +150,66 @@ hook p2mk "$SHUNG"
 check "같은 대화는 그대로 적힘" "$(session_of p2mk)" "$SHUNG"
 check "위임 발신자 p2mk" "$(caller p2mk "$SHUNG")" "p2mk $SHUNG"
 check "대화 번호가 기록과 달라도 백그라운드가 아니면 환경 pane(지운 직후 등)" "$(caller p2mk "$NARU")" "p2mk $SHUNG"
+
+echo "▶ 백그라운드인데 대화 번호가 비었다 — 환경 pane(p2mk)이 아테나여도 위임을 막는다(자동 리뷰 1)"
+reset; touch "$WORK/bg"
+record p2mk "$SHUNG"
+check "위임 발신자 확인 실패" "$(caller p2mk "")" error
+
+echo "▶ Codex 는 환경 pane 기록과 맞아야 한다 — 다른 pane 기록과 같아도 그쪽으로 돌리지 않는다(자동 리뷰 2)"
+reset
+record p2mj "$NARU"; record p2mk "$SHUNG"
+check "기록과 다른 Codex 대화는 거부" "$(codex_caller p2mk "$NARU")" error
+check "기록과 같은 Codex 대화는 환경 pane" "$(codex_caller p2mk "$SHUNG")" "p2mk $SHUNG"
+
+echo "▶ 백그라운드인데 pane 목록을 못 읽는다 — 닫혔을 수 있는 p2mj 기록 · 계획서를 바꾸지 않는다(자동 리뷰 3)"
+reset; touch "$WORK/bg" "$WORK/nolist"
+record p2mj "$NARU_OLD"; record p2mk "$SHUNG"
+plan naru p2mj "$NARU_OLD"
+transcript "$WORK/naru.jsonl" "$NARU_OLD"
+hook p2mk "$NARU" "$WORK/naru.jsonl"
+check "p2mj 그대로" "$(session_of p2mj)" "$NARU_OLD"
+check "p2mk 그대로" "$(session_of p2mk)" "$SHUNG"
+check "계획서 Lead session 그대로" "$(plan_session naru)" "$NARU_OLD"
+
+echo "▶ 백그라운드 이벤트에 대화 번호가 없다 — 환경 pane 의 질문 · 알림을 건드리지 않게 소유자 없음(자동 리뷰 4)"
+reset; touch "$WORK/bg"
+record p2mk "$SHUNG"
+check "owner_pane 이 빈 소유자" "$(hookpy p2mk 'print(hook.owner_pane("p2mk", {"prompt": "네"}))')" "('', [], '')"
+rm -f "$WORK/bg"
+check "백그라운드가 아니면 옛 동작(환경 pane)" "$(hookpy p2mk 'print(hook.owner_pane("p2mk", {"prompt": "네"}))')" "('p2mk', [], '')"
+
+echo "▶ 환경 pane 에 이미 이 대화가 적혀 있으면 살아 있는 p2mj 의 앞 대화보다 먼저(자동 리뷰 5)"
+reset; touch "$WORK/bg"
+record p2mj "$NARU_OLD"; record p2mk "$NARU" 2026-12-20T07:00:00+00:00
+plan naru p2mj "$NARU_OLD"
+transcript "$WORK/naru.jsonl" "$NARU_OLD"
+hook p2mk "$NARU" "$WORK/naru.jsonl"
+check "p2mk 새로 적힘" "$([ "$(at_of p2mk)" != 2026-12-20T07:00:00+00:00 ] && echo yes)" yes
+check "p2mj 의 앞 대화 기록 그대로" "$(session_of p2mj)" "$NARU_OLD"
+check "p2mj 계획서 Lead session 그대로" "$(plan_session naru)" "$NARU_OLD"
+check "위임 발신자 p2mk" "$(caller p2mk "$NARU")" "p2mk $NARU"
+
+echo "▶ 고른 뒤 그 pane 에 새 대화가 먼저 적혔다 — 잠금 안에서 다시 보고 덮지 않는다(자동 리뷰 6)"
+reset; touch "$WORK/bg"
+NEWER=99999999-aaaa-bbbb-cccc-dddddddddddd
+record p2mj "$NEWER" 2026-12-20T07:00:00+00:00; record p2mk "$SHUNG"
+plan naru p2mj "$NEWER"
+hookpy p2mk "
+import io, json
+hook.owner_pane = lambda env, event: ('p2mj', ['$NARU_OLD'], '$NARU_OLD')   # 앞 대화로 p2mj 를 고른 때를 흉내
+sys.stdin = io.StringIO(json.dumps({'session_id': '$NARU', 'prompt': '계속', 'cwd': '$BODY'}))
+hook.main()" >/dev/null
+check "p2mj 의 새 대화 기록 그대로" "$(session_of p2mj)" "$NEWER"
+check "p2mj at 그대로" "$(at_of p2mj)" 2026-12-20T07:00:00+00:00
+check "계획서 Lead session 그대로" "$(plan_session naru)" "$NEWER"
+record p2mj "$NARU_OLD" 2026-12-20T07:00:00+00:00
+hookpy p2mk "
+import io, json
+hook.owner_pane = lambda env, event: ('p2mj', ['$NARU_OLD'], '$NARU_OLD')
+sys.stdin = io.StringIO(json.dumps({'session_id': '$NARU', 'prompt': '계속', 'cwd': '$BODY'}))
+hook.main()" >/dev/null
+check "근거가 그대로면 p2mj 를 이어진 대화로" "$(session_of p2mj)" "$NARU"
 
 echo "▶ derived-from 읽기 — 가까운 앞 대화부터 · 없는 파일 · 깨진 줄"
 python3 - "$BODY/scripts/lib" "$WORK" <<'PYTEST'

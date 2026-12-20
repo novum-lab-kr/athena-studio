@@ -126,15 +126,25 @@ def caller_lead() -> tuple[str, str]:
     if not PANE_ID.fullmatch(pane):
         raise ValueError('부른 pane ID 를 확인하지 못했다')
     thread = os.environ.get('CODEX_THREAD_ID') or ''
-    talk = thread or os.environ.get('CLAUDE_CODE_SESSION_ID') or ''
+    if thread:
+        # Codex 는 환경 pane 과 그 pane 기록이 맞아야 한다(옛 동작 그대로 — 다른 pane 으로 돌리지 않는다)
+        if not lead_pane(backend, pane):
+            raise ValueError('부른 pane 이 이 본체의 아테나가 아니다')
+        session = pane_session(pane)
+        if thread != session:
+            raise ValueError('부른 Codex 대화와 pane 기록이 일치하지 않는다')
+        return pane, session
+    talk = os.environ.get('CLAUDE_CODE_SESSION_ID') or ''
     # Claude Code 백그라운드 대화는 백그라운드 호스트를 띄운 다른 pane 의 번호를 물려받는다(2026-12-20 나루 p2mj 가 p2mk 로 위임 ·
-    # lib/pane_owner.py) — 환경 pane 은 남의 pane 이거나 이미 닫혔을 수 있으니 그 pane 을 검사하기 전에 이 대화가 적힌 아테나 pane 부터 찾는다
-    if talk and not thread and pane_owner.in_claude_background(os.getpid()):
-        owner = session_lead(backend, talk, pane)
-        if owner:
-            return owner, talk
-        if pane_session(pane) == talk and lead_pane(backend, pane):
-            return pane, talk
+    # lib/pane_owner.py) — 환경 pane 은 남의 pane 이거나 이미 닫혔을 수 있으니 그 pane 을 검사하기 전에 이 대화가 적힌 아테나 pane 부터 찾는다.
+    # 백그라운드인지는 대화 번호와 따로 가린다 — 번호가 없으면 어느 pane 인지 알 길이 없으니 위임을 막는다
+    if pane_owner.in_claude_background(os.getpid()):
+        if talk:
+            owner = session_lead(backend, talk, pane)
+            if owner:
+                return owner, talk
+            if pane_session(pane) == talk and lead_pane(backend, pane):
+                return pane, talk
         raise ValueError('백그라운드 대화가 어느 아테나 pane 인지 확인하지 못했다 — 백그라운드가 아닌 아테나 pane 에서 위임한다')
     if not lead_pane(backend, pane):
         raise ValueError('부른 pane 이 이 본체의 아테나가 아니다')
@@ -143,9 +153,7 @@ def caller_lead() -> tuple[str, str]:
         owner = session_lead(backend, talk, pane)
         if owner:
             return owner, talk
-        # Claude 는 그 밖의 어긋남(기록 전 · 옛 구조 본체 · 대화를 지운 직후)을 옛 동작대로 환경 pane 으로 둔다
-        if thread:
-            raise ValueError('부른 Codex 대화와 pane 기록이 일치하지 않는다')
+        # 그 밖의 어긋남(기록 전 · 옛 구조 본체 · 대화를 지운 직후)은 옛 동작대로 환경 pane 으로 둔다
     return pane, session
 
 
