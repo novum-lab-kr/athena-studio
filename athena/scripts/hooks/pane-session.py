@@ -175,7 +175,7 @@ def owner_pane(env_pane: str, event: dict) -> tuple:
     환경의 pane 번호(ATHENA_STUDIO_PANE_ID)는 Claude Code 백그라운드 호스트가 처음 띄운 pane 의 것을 물려준다(2026-12-20 나루 p2mj 가
     p2mk 번호로 p2mk 기록을 덮음 · lib/pane_owner.py). 그래서
     - 백그라운드 대화: 대화 번호 · 팩 데이터 · pane 목록 중 하나라도 없으면 '' — 그다음 ① 이 대화가 적힌 다른 살아 있는 pane
-      ② 환경 pane 에 이미 이 대화가 적혀 있으면 환경 pane(처음부터 그 pane 에서 백그라운드로 옮긴 대화)
+      ② 살아 있는 환경 pane 에 이미 이 대화가 적혀 있으면 환경 pane(처음부터 그 pane 에서 백그라운드로 옮긴 대화)
       ③ 이 대화가 어디에도 없을 때만 앞 대화(derived-from — fork · clear · compact)가 적힌 살아 있는 pane — 셋 다 아니면 ''
     - 그 밖: 환경 pane 에 다른 대화가 적혀 있고 이 대화가 다른 살아 있는 pane 에 적혀 있으면 그 pane(환경 pane 을 덮지 않는다)"""
     session = str(event.get('session_id') or '')
@@ -201,8 +201,8 @@ def owner_pane(env_pane: str, event: dict) -> tuple:
     parents = pane_owner.parent_sessions(str(event.get('transcript_path') or ''))
     if others:
         return others[0], parents, session
-    if recorded == session:
-        return env_pane, parents, session
+    if recorded == session and env_pane in living:
+        return env_pane, parents, session  # 닫힌 환경 pane 이면 그 기록을 갱신하지 않고 앞 대화로 계속 찾는다
     for parent in parents:
         found = [pane for pane in pane_owner.panes_of_session(state, parent) if pane in living]
         if found:

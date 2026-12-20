@@ -190,6 +190,17 @@ check "p2mj 의 앞 대화 기록 그대로" "$(session_of p2mj)" "$NARU_OLD"
 check "p2mj 계획서 Lead session 그대로" "$(plan_session naru)" "$NARU_OLD"
 check "위임 발신자 p2mk" "$(caller p2mk "$NARU")" "p2mk $NARU"
 
+echo "▶ 환경 pane(p2mk)이 닫혔으면 거기 적힌 이 대화보다 살아 있는 p2mj 의 앞 대화로(자동 리뷰 라운드 2)"
+reset; touch "$WORK/bg"; panes p2mj
+record p2mj "$NARU_OLD"; record p2mk "$NARU" 2026-12-20T07:00:00+00:00
+plan naru p2mj "$NARU_OLD"
+transcript "$WORK/naru.jsonl" "$NARU_OLD"
+hook p2mk "$NARU" "$WORK/naru.jsonl"
+check "닫힌 p2mk 기록은 건드리지 않는다(at 그대로)" "$(at_of p2mk)" 2026-12-20T07:00:00+00:00
+check "p2mj 가 이어진 대화로" "$(session_of p2mj)" "$NARU"
+check "p2mj 계획서 Lead session 도 이어진 대화로" "$(plan_session naru)" "$NARU"
+check "위임 발신자 p2mj" "$(caller p2mk "$NARU")" "p2mj $NARU"
+
 echo "▶ 고른 뒤 그 pane 에 새 대화가 먼저 적혔다 — 잠금 안에서 다시 보고 덮지 않는다(자동 리뷰 6)"
 reset; touch "$WORK/bg"
 NEWER=99999999-aaaa-bbbb-cccc-dddddddddddd
