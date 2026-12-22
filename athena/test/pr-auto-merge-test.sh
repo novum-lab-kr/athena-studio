@@ -73,6 +73,9 @@ json_case() { # <이름> <파일> <내용> <머지 여부> <계획서 줄>
 json_case "설정 값만 → 리뷰 생략" limits.json '{"maxJobs": 5}' yes '머지됨 — squash → main\(리뷰 생략'
 json_case "설정 키 교체 → 리뷰" limits.json '{"maxRetries": 3}' no '수정 필요.*라운드 1/'
 json_case "CLAUDE.md 가 싣는 문서 → 리뷰" 운영.md b no '수정 필요.*라운드 1/'
+# 싣는 문서를 지우면 HEAD 의 규칙 문서 목록에는 없다 — 갈라진 곳의 목록도 본다
+G -C "$WT_JSON" checkout -q -B feat/x origin/main; G -C "$WT_JSON" rm -q 운영.md && G -C "$WT_JSON" commit -q -m remove
+WT="$WT_JSON" SHA="$(git -C "$WT_JSON" rev-parse HEAD)" merge_case "CLAUDE.md 가 싣는 문서 삭제 → 리뷰" ', "autoMergeConfirm": false' no '수정 필요.*라운드 1/' FAKE_CODEX=changes
 } > "$GRP"; grp_end "리뷰 생략 — 문서만이면 리뷰어 없이 검증 뒤 머지 · 남은 지적이나 코드가 있으면 리뷰"
 # 머지 전 검사(docs/pr-auto.md "머지 전 검사") — 워크트리에 scripts/merge-gate.js 가 있으면 PR 제목으로 돌고, 실패면 머지하지 않는다
 mkdir -p "$WT/scripts"

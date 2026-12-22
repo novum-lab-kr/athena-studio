@@ -561,7 +561,7 @@ const handle = async (planArg, prArg, { dryRun = false, head = '' } = {}) => {
   }
 
   // 리뷰 생략 — 문서 · 문구 · 설정 값만 바뀐 PR 은 리뷰 끔과 같은 길(안 정한 결정 · 보안 · 같은 HEAD 검증 · 충돌)로 바로 간다(lib reviewSkipVerdict)
-  const skip = reviewSkipVerdict({ files: prFiles(ref.worktree, pr.baseRefName, sha), ruleDocs: prRuleDocs(config, repo, ref.worktree, sha), valueOnly: prValueOnly(ref.worktree, pr.baseRefName, sha), flagged: planRiskFlags(planText), marked: planWideMark(planText), known })
+  const skip = reviewSkipVerdict({ files: prFiles(ref.worktree, pr.baseRefName, sha), ruleDocs: prRuleDocs(config, repo, ref.worktree, pr.baseRefName, sha), valueOnly: prValueOnly(ref.worktree, pr.baseRefName, sha), flagged: planRiskFlags(planText), marked: planWideMark(planText), known })
   if (skip.skip) {
     console.log(`  ⏭ ${REVIEW_SKIPPED} — ${skip.why}`)
     if (dryRun) return console.log(`── 할 일: ${REVIEW_SKIPPED} — 리뷰 없이 같은 HEAD 검증(reuse.sh 엄격) · 충돌 확인 → 머지 단계\n(--dry-run — 계획서 · pane · 요청 · 머지 모두 하지 않았다)`)
@@ -1166,12 +1166,16 @@ const prFiles = (worktree, base, sha) => {
   const changed = git(worktree, ['-c', 'core.quotePath=false', 'diff', '--no-renames', '--numstat', `origin/${base}...${sha}`])
   return changed === null ? null : numstatFiles(changed)
 }
-// 이 레포에서 에이전트가 읽는 규칙 문서(PR HEAD 기준 · 관례 이름 + 팩 ruleDocs.add + CLAUDE.md 의 @ 참조) — 못 읽으면 null(그러면 리뷰한다)
-const prRuleDocs = (config, repoName, worktree, sha) => {
+// 이 레포에서 에이전트가 읽는 규칙 문서(PR 이 갈라진 곳 + PR HEAD — HEAD 만 보면 지운 문서가 빠진다 · 관례 이름 + 팩 ruleDocs.add + CLAUDE.md 의 @ 참조) — 한쪽이라도 못 읽으면 null(그러면 리뷰한다)
+const prRuleDocs = (config, repoName, worktree, base, sha) => {
   if (!worktree || !existsSync(worktree)) return null
+  const fork = git(worktree, ['merge-base', `origin/${base}`, sha])
+  if (!fork) return null
   const entry = (config?.repos ?? []).find((repo) => repo.name === repoName) ?? {}
-  const found = listRuleDocs(worktree, { ref: sha, dirs: ['', ...(entry.appDir ? [entry.appDir] : []), ...Object.keys(entry.apps ?? {}).map((app) => `apps/${app}`)], add: Array.isArray(entry.ruleDocs?.add) ? entry.ruleDocs.add : [] })
-  return found && ruleDocList(found)
+  const dirs = ['', ...(entry.appDir ? [entry.appDir] : []), ...Object.keys(entry.apps ?? {}).map((app) => `apps/${app}`)]
+  const add = Array.isArray(entry.ruleDocs?.add) ? entry.ruleDocs.add : []
+  const [before, after] = [fork, sha].map((ref) => listRuleDocs(worktree, { ref, dirs, add }))
+  return before && after ? [...new Set([...ruleDocList(before), ...ruleDocList(after)])] : null
 }
 // 설정 파일 하나가 값만 바뀌었나 — PR 이 갈라진 곳(merge-base)과 PR HEAD 의 글을 파싱해 견준다(prFiles 가 fetch 한 뒤 부른다)
 const prValueOnly = (worktree, base, sha) => (path) => {

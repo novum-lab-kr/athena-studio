@@ -1129,8 +1129,8 @@ const PLAIN_DOC_RE = /\.(md|markdown)$|(^|\/)(CHANGELOG|LICENSE|NOTICE)(\.txt)?$
 const LOCALE_TEXT_RE = /(^|\/)(i18n|locales?|translations?|changelog)\/.*\.json$/i
 // 설정 값 — json 만. base 와 HEAD 를 파싱해 키 · 타입 · 배열 길이가 같고 값만 다를 때. 파서가 없는 toml · ini 와 CI · 배포 명령이 들 수 있는 yaml 은 리뷰한다
 const SETTING_FILE_RE = /\.json$/i
-// 값 하나로 배포 · 접근 · 팩 동작이 바뀌는 설정 — 값만 바뀌어도 리뷰한다
-const SERVICE_SETTING_RE = /(^|\/)(deploy|infra)[^/]*\/|(^|\/)([^/]*(vercel|netlify|firebase|firestore|wrangler|cors|csp|firewall|iam|policy|access|deploy)[^/]*|pack|athena\.config)\.json$/i
+// 값 하나로 배포 · 접근 · 팩 동작이나 실행 명령이 바뀌는 설정 — 값만 바뀌어도, docs/ · 번역 폴더 안이어도 리뷰한다(docs/ 가 배포 루트인 사이트)
+const SERVICE_SETTING_RE = /(^|\/)(deploy|infra)[^/]*\/.*\.json$|(^|\/)([^/]*(vercel|netlify|firebase|firestore|wrangler|cors|csp|firewall|iam|policy|access|deploy)[^/]*|pack|athena\.config|eas|app|mcp|project)\.json$/i
 const shapeOf = (value) => {
   if (value === null) return 'null'
   return Array.isArray(value) ? 'array' : typeof value
@@ -1154,9 +1154,9 @@ export const isValueOnlyChange = (before, after) => {
 }
 /** @type {(path: string, valueOnly: (path: string) => boolean) => boolean} */
 const isTextOnlyChange = (path, valueOnly) => {
-  if (CONFIG_FILE_RE.test(path) || WIDE_SENSITIVE_RE.test(path) || AGENT_RULE_RE.test(path) || DOT_PATH_RE.test(path)) return false
+  if (CONFIG_FILE_RE.test(path) || WIDE_SENSITIVE_RE.test(path) || AGENT_RULE_RE.test(path) || DOT_PATH_RE.test(path) || SERVICE_SETTING_RE.test(path)) return false
   if (PLAIN_DOC_RE.test(path) || LOCALE_TEXT_RE.test(path)) return true
-  return SETTING_FILE_RE.test(path) && !SERVICE_SETTING_RE.test(path) && valueOnly(path)
+  return SETTING_FILE_RE.test(path) && valueOnly(path)
 }
 // 앞 라운드에 남은 지적이 없을 때만 생략한다 — 첫 HEAD · 승인 · 생략 · 검증 대기(리뷰를 지난 뒤에만 나온다). 수정 필요 · 멈춤 뒤는 고쳐졌는지 리뷰어가 본다
 export const wasReviewSkipped = (known) => [`${REVIEW_SKIPPED}(`, REVIEW_SKIP_WHY].some((mark) => String(known?.result ?? '').includes(mark))
