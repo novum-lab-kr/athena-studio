@@ -1,4 +1,5 @@
 {
+  "Lightweight tasks default to Opus 5.6": "軽量タスクの既定モデルを Opus 5.6 に変更",
   "Fix Athena background chats writing over another Athena pane's record and handoffs": "バックグラウンドに移したアテナの会話が、別のアテナ pane の記録・委任元を上書きする問題を修正",
   "Add fresh chat restart for agents before a second compaction — work continues from the plan": "エージェントの会話が2回目に圧縮される前に新しい会話へ引き継ぐ機能を追加 — 計画書が基準",
   "Fix checks re-running at review and merge for repos on the shared check script": "共用の検証を使うリポジトリで、レビュー・マージ時に検証が再実行される問題を修正",

@@ -16,7 +16,7 @@
 export const MODEL_ROLES = ['athena', 'agent', 'agentLight', 'reviewer', 'reviewerEscalated', 'prReview', 'prReviewSecond', 'learnReview']
 // 별칭 · 전체 이름 · 클라우드 이름(점 · 콜론 · @ · 슬래시) · 긴 문맥 표시([1m])까지 — 셸에 먹히는 글자와 공백은 안 된다
 // 경량 작업 코어 기본값 · 새 팩 값 — 파이썬 athena_config.DEFAULT_AGENT_LIGHT_MODEL 과 같은 값
-export const DEFAULT_AGENT_LIGHT_MODEL = 'claude-opus-5-5'
+export const DEFAULT_AGENT_LIGHT_MODEL = 'claude-opus-5-6'
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]*$/
 
 /** @param {{models?: unknown} | null | undefined} config @param {string} role @param {string} engine */

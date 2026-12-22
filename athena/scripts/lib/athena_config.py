@@ -246,7 +246,7 @@ MODEL_ROLES = ('athena', 'agent', 'agentLight', 'reviewer', 'reviewerEscalated',
 # fullmatch 로만 검사한다 — match 와 $ 는 끝 줄바꿈('sonnet\n')을 통과시켜 JS 판정과 갈린다
 _MODEL_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:@/\[\]-]*')
 # 경량 작업 코어 기본값 — 팩에 agentLight · agent 가 다 없을 때(scripts/lib/models.mjs DEFAULT_AGENT_LIGHT_MODEL 과 같은 값)
-DEFAULT_AGENT_LIGHT_MODEL = 'claude-opus-5-5'
+DEFAULT_AGENT_LIGHT_MODEL = 'claude-opus-5-6'
 
 
 def valid_model_name(name):

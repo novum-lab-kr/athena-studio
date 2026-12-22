@@ -272,8 +272,8 @@ export const initPack = ({ athenaRoot, company, repos, names = [], org = '', rep
       names: [...new Set([company, ...names])],
       ...(org ? { github: { org } } : {}),
       worktreeCopy: { include: ['.env', '.env.*', '.claude/settings.local.json'] },
-      // 역할마다 모델(docs/pack.md "pack.json" · scripts/lib/models.mjs) — 새 팩 기본은 배우기 검토 Sonnet(2026-10-26 결정 D1) · 경량 작업 Opus 5.5
-      models: { learnReview: 'sonnet', agentLight: DEFAULT_AGENT_LIGHT_MODEL },
+      // 역할마다 모델(docs/pack.md "pack.json" · scripts/lib/models.mjs) — 새 팩 기본은 배우기 검토 · 경량 작업 모두 Opus 5.6(2026-12-22 사용자 결정)
+      models: { learnReview: 'claude-opus-5-6', agentLight: DEFAULT_AGENT_LIGHT_MODEL },
       repos: entries,
       // 레포와 상관없는 역할 에이전트 — 레포가 없어도 팩은 등록된 것이다(첫 실행 판정 athena_config.py needs_first_run)
       roles: ROLES,
