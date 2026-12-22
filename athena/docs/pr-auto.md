@@ -40,9 +40,9 @@
 
 리뷰를 켠 레포라도 PR 이 문서 · 문구 · 설정 값만 바꿨으면 리뷰어를 부르지 않고 머지 단계로 간다(계획서 줄 `리뷰 생략(…) → …`). 전체 검증과 나머지 머지 조건은 그대로다. 판정은 `scripts/lib/pr-auto.mjs` `reviewSkipVerdict` — base 와 PR HEAD 사이의 바뀐 파일이 **모두** 아래일 때만.
 
-- 넘어가는 파일: md · CHANGELOG · LICENSE · 그림 · `docs/` 의 txt · json · csv · pdf · 번역 폴더의 json · 값만 바뀐 설정 파일(json · toml · ini 이고 더한 줄 수 = 지운 줄 수)
-- 리뷰하는 파일: 코드 · yaml · html · 점으로 시작하는 파일과 폴더 · 민감 경로 · 에이전트가 따르는 규칙 md(`AGENTS.md` · `CLAUDE.md` · 에이전트 프로필 · 스킬 · 틀)
-- 파일과 상관없이 리뷰: 계획서 1절의 위험 표시 · `- Wide change: yes` · 바뀐 파일을 못 읽음 · 앞 라운드가 `수정 필요` 나 `멈춤` 으로 끝남
+- 넘어가는 파일: md · CHANGELOG · LICENSE · `docs/` 의 그림 · txt · json · csv · pdf · 번역 폴더의 json · 값만 바뀐 설정 json(base 와 HEAD 를 파싱해 키 · 타입 · 배열 길이가 같을 때 — `isValueOnlyChange`)
+- 리뷰하는 파일: 코드 · yaml · toml · ini · html · `docs/` 밖의 그림 · 배포 · 접근 · 팩 설정 json(`vercel.json` · `cors.json` · `pack.json` 등) · 점으로 시작하는 파일과 폴더 · 민감 경로 · 에이전트가 따르는 글(`AGENTS.md` · `CLAUDE.md` · 에이전트 프로필 · 스킬 · 틀 · `knowledge/` · 코어 `athena/docs/` 의 md · 레포 규칙 문서 목록 `scripts/lib/rule_docs.py` — 팩 `ruleDocs.add` 와 `CLAUDE.md` 의 `@` 참조 포함)
+- 파일과 상관없이 리뷰: 계획서 1절의 위험 표시 · `- Wide change: yes` · 바뀐 파일이나 규칙 문서 목록을 못 읽음 · 앞 라운드가 `수정 필요` 나 `멈춤` 으로 끝남
 - 생략한 뒤 코드가 섞인 커밋이 올라오면 1라운드 전체 리뷰부터 한다
 
 자동 흐름을 끄면(`autoMerge` 없음) 다른 키는 남기되 뜻이 없다(다시 켜면 그 값으로).

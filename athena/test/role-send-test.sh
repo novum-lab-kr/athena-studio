@@ -165,6 +165,17 @@ has "4번째 — 아테나에 글" "$WORK/lead" "글: 네 번째 글"
 write tech '다른 역할'; PAIR_MAX=3 hook pm "$SEND/tech.md" > /dev/null
 check "다른 역할과는 따로 셈" "$(grep -c '' "$WORK/lead")" 1
 rm -rf "$OTHER" "$WORK/lead" "$WORK/delegate" "$SEND/sent"; rm -f "$BODY/plans/task/"*-tech-*
+# 두 번 주고받은 뒤 서로 다른 아이템에서 양쪽이 동시에 — 하나만 전한다(역할 쌍 잠금)
+ITEMS="$BODY/docs/knowledge/items"; mkdir -p "$SEND/sent"
+: > "$SEND/sent/$(stamp_ago 120)-pm-legal-00000001.md"; : > "$SEND/sent/$(stamp_ago 60)-legal-pm-00000002.md"
+for number in 1 2 3 4 5 6 7 8; do
+  from=pm to=legal; [ $((number % 2)) = 0 ] && from=legal to=pm
+  mkdir -p "$ITEMS/race-$number/send"; echo "동시 $number" > "$ITEMS/race-$number/send/$to.md"
+  ( PAIR_MAX=3 hook "$from" "$ITEMS/race-$number/send/$to.md" > /dev/null ) &
+done
+wait
+check "동시에 8건 — 직접 전함 1 · 아테나 7" "$(ls "$ITEMS"/race-*/send/sent | grep -cE -- '-[0-9a-f]{8}\.md$')/$(ls "$ITEMS"/race-*/send/sent | grep -c -- '\.lead\.md$')" 1/7
+rm -rf "$ITEMS"/race-* "$WORK/lead" "$WORK/delegate" "$SEND/sent"; rm -f "$BODY/plans/task/"*-race-*
 
 echo "▶ 아이템에 이어진 레포 칸 — 팩 repos[].items (아이템 tea-box → 레포 svc)"
 cp "$BODY/pack/pack.json" "$WORK/pack.bak"

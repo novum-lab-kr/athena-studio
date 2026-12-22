@@ -52,10 +52,11 @@ import { createLeadNotifier } from './lib/lead-notice.mjs'
 import { maskSecrets } from './lib/mask.mjs'
 import { modelArgs, modelOf } from './lib/models.mjs'
 import { claudeLimited, claudeTokens, codexReviewArgs, codexTokens, readCodexSettings, reviewToolState } from './lib/review-cli.mjs'
+import { listRuleDocs, ruleDocList } from './lib/rule-docs.mjs'
 import { shadowOn } from './lib/full-verify.mjs'
 import { HANDOFF_PREFIX, HANDOFF_WORKFLOW, WAITING as HANDOFF_WAITING, handoffFile, handoffOn } from './lib/handoff.mjs'
 import {
-  BASE_MERGED, FAST_LAST, FAST_MAX_ROUNDS, FAST_PATH, FAST_REVIEWS, PR_REVIEWERS, REVIEW_OFF, REVIEW_SKIPPED, reviewSkipVerdict, wasReviewSkipped, SHORT_REVIEW, SHORT_REVIEWERS, SHORT_REVIEW_LABEL, shortReviewOutcome, shortStopResult, repoFlow, REVIEW_SCHEMA, TAKEOVER, aggregate, autoDecisionLine, baseMergeRound, autoLines, autoMergeRepos, conflictNotice, decisionNotice, decisionsForConsole,
+  BASE_MERGED, FAST_LAST, FAST_MAX_ROUNDS, FAST_PATH, FAST_REVIEWS, PR_REVIEWERS, REVIEW_OFF, REVIEW_SKIPPED, reviewSkipVerdict, isValueOnlyChange, wasReviewSkipped, SHORT_REVIEW, SHORT_REVIEWERS, SHORT_REVIEW_LABEL, shortReviewOutcome, shortStopResult, repoFlow, REVIEW_SCHEMA, TAKEOVER, aggregate, autoDecisionLine, baseMergeRound, autoLines, autoMergeRepos, conflictNotice, decisionNotice, decisionsForConsole,
   PARTIAL_APPROVAL, ADVISORY_ISSUE_SUFFIX, advisoryIssue, fixInstruction, mergePartResults, packDiffParts, partForPrompt, grantsTakeover, omittedSection, partialApproval, partialCount, repoGeneratedPatterns, linguistGeneratedRules, missedFiles, inheritedResult, inheritedSlotIndex, isTakeoverRound, lineupNote, pendingDecisionLine, priorApproval, reviewerSlot, CLAUDE_LIMIT_REASON, takeoverEligible, withPendingDecisionLine, withoutPendingDecisionLine, mergeNotice, needsReview, nextRound, reviewComment, securityResumable, securityResumeOf, reviewerBrief, repoAgentShare, singleRepoPlan, singleRepoSkipReason, withAutoSkipLine, skipsMergeConfirm,
   validReview, withAutoLine, withDecisionLines, workRefOf, verifyFailNotice, verifyFailureOf, verifyTailNote,
   DIRECT_MERGED, directMergeDone, directMergeMessage, directMergeNotice, planTitleOf, prBaseOf, prMergeMethod, withDirectMergeLine,
@@ -560,7 +561,7 @@ const handle = async (planArg, prArg, { dryRun = false, head = '' } = {}) => {
   }
 
   // 리뷰 생략 — 문서 · 문구 · 설정 값만 바뀐 PR 은 리뷰 끔과 같은 길(안 정한 결정 · 보안 · 같은 HEAD 검증 · 충돌)로 바로 간다(lib reviewSkipVerdict)
-  const skip = reviewSkipVerdict({ files: prFiles(ref.worktree, pr.baseRefName, sha), flagged: planRiskFlags(planText), marked: planWideMark(planText), known })
+  const skip = reviewSkipVerdict({ files: prFiles(ref.worktree, pr.baseRefName, sha), ruleDocs: prRuleDocs(config, repo, ref.worktree, sha), valueOnly: prValueOnly(ref.worktree, pr.baseRefName, sha), flagged: planRiskFlags(planText), marked: planWideMark(planText), known })
   if (skip.skip) {
     console.log(`  ⏭ ${REVIEW_SKIPPED} — ${skip.why}`)
     if (dryRun) return console.log(`── 할 일: ${REVIEW_SKIPPED} — 리뷰 없이 같은 HEAD 검증(reuse.sh 엄격) · 충돌 확인 → 머지 단계\n(--dry-run — 계획서 · pane · 요청 · 머지 모두 하지 않았다)`)
@@ -1164,6 +1165,18 @@ const prFiles = (worktree, base, sha) => {
   if (!worktree || !existsSync(worktree) || git(worktree, ['fetch', '--quiet', 'origin', base]) === null) return null
   const changed = git(worktree, ['-c', 'core.quotePath=false', 'diff', '--no-renames', '--numstat', `origin/${base}...${sha}`])
   return changed === null ? null : numstatFiles(changed)
+}
+// 이 레포에서 에이전트가 읽는 규칙 문서(PR HEAD 기준 · 관례 이름 + 팩 ruleDocs.add + CLAUDE.md 의 @ 참조) — 못 읽으면 null(그러면 리뷰한다)
+const prRuleDocs = (config, repoName, worktree, sha) => {
+  if (!worktree || !existsSync(worktree)) return null
+  const entry = (config?.repos ?? []).find((repo) => repo.name === repoName) ?? {}
+  const found = listRuleDocs(worktree, { ref: sha, dirs: ['', ...(entry.appDir ? [entry.appDir] : []), ...Object.keys(entry.apps ?? {}).map((app) => `apps/${app}`)], add: Array.isArray(entry.ruleDocs?.add) ? entry.ruleDocs.add : [] })
+  return found && ruleDocList(found)
+}
+// 설정 파일 하나가 값만 바뀌었나 — PR 이 갈라진 곳(merge-base)과 PR HEAD 의 글을 파싱해 견준다(prFiles 가 fetch 한 뒤 부른다)
+const prValueOnly = (worktree, base, sha) => (path) => {
+  const fork = git(worktree, ['merge-base', `origin/${base}`, sha])
+  return fork !== null && isValueOnlyChange(git(worktree, ['show', `${fork}:${path}`]), git(worktree, ['show', `${sha}:${path}`]))
 }
 const reviewerPaneOf = (planText, branch) => String(planText ?? '').split('\n').filter((line) => line.startsWith('- Review:') && `${line} `.includes(`🌿 ${branch} `)).at(-1)?.match(/pane (\S+) \(reviewer\)/)?.[1] ?? ''
 const directReviewGate = async (job, planPath) => {

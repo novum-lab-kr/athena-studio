@@ -1121,29 +1121,56 @@ export const isCodeFile = (filePath) => {
 }
 // ── 리뷰 생략 — 문서 · 문구 · 설정 값만 바뀐 PR(2026-12-22 사용자 결정 "리뷰 빼고 검증은 그대로") ──────────────
 // isCodeFile 보다 좁다: 그쪽은 docs/ 아래를 모두(html · mjs 도) 문서로 치고 번역 json 은 코드로 센다. 여기서는 확실한 것만 고르고 나머지는 모두 리뷰한다
-// 에이전트가 따르는 글(규칙 · 프로필 · 스킬 · 틀)은 md 라도 동작을 바꾸니 리뷰한다
-const AGENT_RULE_RE = /(^|\/)(AGENTS|CLAUDE|GEMINI|SKILL)[^/]*\.md$|(^|\/)(agents|skills|rules|templates|prompts)\//i
+// 에이전트가 따르는 글(규칙 · 프로필 · 스킬 · 틀 · 지식 · 코어 athena/docs 의 운영 문서)은 md 라도 동작을 바꾸니 리뷰한다. 레포가 따로 정한 규칙 문서는 ruleDocs 로 받는다
+const AGENT_RULE_RE = /(^|\/)(AGENTS|CLAUDE|GEMINI|SKILL)[^/]*\.md$|(^|\/)(agents|skills|rules|templates|prompts|knowledge)\/|(^|\/)athena\/docs\/.*\.(md|markdown)$/i
 const DOT_PATH_RE = /(^|\/)\./
-const PLAIN_DOC_RE = /\.(md|markdown|png|jpe?g|gif|ico|webp)$|(^|\/)(CHANGELOG|LICENSE|NOTICE)(\.txt)?$|(^|\/)docs\/.*\.(txt|json|csv|pdf)$/i
+// 그림은 docs/ 아래만 문서 자료다 — 다른 자리(assets/ 등)의 그림은 앱이 쓸 수 있다
+const PLAIN_DOC_RE = /\.(md|markdown)$|(^|\/)(CHANGELOG|LICENSE|NOTICE)(\.txt)?$|(^|\/)docs\/.*\.(txt|json|csv|pdf|png|jpe?g|gif|ico|webp)$/i
 const LOCALE_TEXT_RE = /(^|\/)(i18n|locales?|translations?|changelog)\/.*\.json$/i
-// 설정 값 — 더한 줄과 지운 줄 수가 같을 때만(값만 바꿈). 칸을 더하거나 지우면 리뷰. yaml 은 CI · 배포 명령이 들어 있을 수 있어 뺀다
-const SETTING_FILE_RE = /\.(json|toml|ini)$/i
-const isTextOnlyChange = ({ path, added, deleted }) => {
+// 설정 값 — json 만. base 와 HEAD 를 파싱해 키 · 타입 · 배열 길이가 같고 값만 다를 때. 파서가 없는 toml · ini 와 CI · 배포 명령이 들 수 있는 yaml 은 리뷰한다
+const SETTING_FILE_RE = /\.json$/i
+// 값 하나로 배포 · 접근 · 팩 동작이 바뀌는 설정 — 값만 바뀌어도 리뷰한다
+const SERVICE_SETTING_RE = /(^|\/)(deploy|infra)[^/]*\/|(^|\/)([^/]*(vercel|netlify|firebase|firestore|wrangler|cors|csp|firewall|iam|policy|access|deploy)[^/]*|pack|athena\.config)\.json$/i
+const shapeOf = (value) => {
+  if (value === null) return 'null'
+  return Array.isArray(value) ? 'array' : typeof value
+}
+/** @type {(before: unknown, after: unknown) => boolean} */
+const sameShape = (before, after) => {
+  if (shapeOf(before) !== shapeOf(after)) return false
+  if (before === null || after === null || typeof before !== 'object' || typeof after !== 'object') return true
+  const beforeKeys = Object.keys(before)
+  return beforeKeys.length === Object.keys(after).length && beforeKeys.every((key) => Object.hasOwn(after, key) && sameShape(before[key], after[key]))
+}
+// 두 판의 json 글이 값만 다른가 — 한쪽이 없거나(새 파일 · 지운 파일 · 못 읽음) 파싱이 안 되면 false(리뷰한다)
+/** @param {string | null} before @param {string | null} after */
+export const isValueOnlyChange = (before, after) => {
+  if (before === null || after === null) return false
+  try {
+    return sameShape(JSON.parse(before), JSON.parse(after))
+  } catch {
+    return false
+  }
+}
+/** @type {(path: string, valueOnly: (path: string) => boolean) => boolean} */
+const isTextOnlyChange = (path, valueOnly) => {
   if (CONFIG_FILE_RE.test(path) || WIDE_SENSITIVE_RE.test(path) || AGENT_RULE_RE.test(path) || DOT_PATH_RE.test(path)) return false
   if (PLAIN_DOC_RE.test(path) || LOCALE_TEXT_RE.test(path)) return true
-  return SETTING_FILE_RE.test(path) && added > 0 && added === deleted
+  return SETTING_FILE_RE.test(path) && !SERVICE_SETTING_RE.test(path) && valueOnly(path)
 }
 // 앞 라운드에 남은 지적이 없을 때만 생략한다 — 첫 HEAD · 승인 · 생략 · 검증 대기(리뷰를 지난 뒤에만 나온다). 수정 필요 · 멈춤 뒤는 고쳐졌는지 리뷰어가 본다
 export const wasReviewSkipped = (known) => [`${REVIEW_SKIPPED}(`, REVIEW_SKIP_WHY].some((mark) => String(known?.result ?? '').includes(mark))
 const nothingLeft = (known) => !known || wasReviewSkipped(known) || ['승인', '검증 대기'].some((head) => known.result.startsWith(head))
 // 판정 — { skip, why }. files 는 git diff --no-renames --numstat(못 읽었으면 null) · flagged · marked 는 wideChangeVerdict 와 같다 · known = 이 PR 의 지금 "- Auto review:" 줄
-/** @param {{ files: { path: string, added: number, deleted: number }[] | null, flagged?: string[], marked?: string, known?: { result: string } | null }} input */
-export const reviewSkipVerdict = ({ files, flagged = [], marked = '', known = null }) => {
+// ruleDocs = 이 레포에서 에이전트가 읽는 규칙 문서 경로(못 읽었으면 null — 리뷰) · valueOnly = 그 설정 파일이 값만 바뀌었나(isValueOnlyChange — 안 주면 리뷰)
+/** @param {{ files: { path: string }[] | null, ruleDocs?: string[] | null, valueOnly?: (path: string) => boolean, flagged?: string[], marked?: string, known?: { result: string } | null }} input */
+export const reviewSkipVerdict = ({ files, ruleDocs = [], valueOnly = () => false, flagged = [], marked = '', known = null }) => {
   if (!files?.length) return { skip: false, why: '바뀐 파일을 읽지 못했거나 없음' }
   if (flagged.length) return { skip: false, why: `1절에 ${flagged.join(' · ')}` }
   if (marked) return { skip: false, why: `에이전트 표시(${oneLine(marked, 80)})` }
   if (!nothingLeft(known)) return { skip: false, why: '앞 리뷰 결과가 남아 있음' }
-  const other = files.find((file) => !isTextOnlyChange(file))
+  if (!ruleDocs) return { skip: false, why: '규칙 문서 목록을 읽지 못함' }
+  const other = files.find(({ path }) => ruleDocs.includes(path) || !isTextOnlyChange(path, valueOnly))
   if (other) return { skip: false, why: `리뷰할 파일 ${other.path}` }
   return { skip: true, why: `${REVIEW_SKIP_WHY} ${files.length}개` }
 }

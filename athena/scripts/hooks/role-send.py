@@ -6,7 +6,7 @@
 무엇을: 역할이 `docs/knowledge/items/<아이템>/send/<받는 역할>.md` 를 쓰면(Write) 그 글을 받는 역할에게 넘긴다.
   - 받는 이름이 같은 팩 roles 의 다른 역할이면 직접 — 역할이 아닌 이름(레포 담당 · reviewer · 아테나 · 팩 밖)이면 거절하지 않고
     보낸 쪽 계획서의 아테나 pane 에 그 글을 넘긴다(scripts/lead-send.py · 2026-12-22 사용자 결정 — 거절하면 같은 글을 되풀이해 보냈다)
-  - 같은 두 역할이 10분 안에 이미 3번 주고받았으면(두 방향 · 모든 아이템 합쳐 — sent/ 파일 이름으로 센다) 더 전하지 않고 아테나에 알린다(같은 결정).
+  - 같은 두 역할이 10분 안에 이미 3번 주고받았으면(두 방향 · 모든 아이템 합쳐 — sent/ 파일 이름으로 역할 쌍 잠금 안에서 센다) 더 전하지 않고 아테나에 알린다(같은 결정).
     아테나에 넘긴 글은 세지 않는다 — 원문을 sent/ 에 .lead.md 로 남긴다
   - 글만 넘긴다(명령 · 경로를 실행하지 않는다) — 머리 `[<보낸 역할> → <받는 역할>]` · 길면 앞부분과 원문 경로
   - 아이템 칸 = 이름이 아이템인 칸 · 팩 레포 "items" 에 그 아이템이 있으면 그 레포 칸(athena_config.item_space — delegate.sh 배치와 같은 규칙)
@@ -19,6 +19,7 @@
   - 아이템 · 받는 역할마다 잠금(sent/.<받는>.lock) — 받는 pane 찾기부터 새로 띄운 pane 이 목록에 잡힐 때까지 한 일꾼만(동시에 넘겨도 두 번 띄우지 않는다)
 배달(pane 찾기 · 띄우기)은 몇십 초 걸릴 수 있어 떼어 낸 일꾼(--deliver)이 하고, 훅은 접수만 알린다. 항상 exit 0.
 """
+import contextlib
 import datetime
 import fcntl
 import json
@@ -127,6 +128,15 @@ def pair_count(items: pathlib.Path, sender: str, receiver: str, now: datetime.da
         if (now - sent_at).total_seconds() < PAIR_WINDOW:
             count += 1
     return count
+
+
+@contextlib.contextmanager
+def pair_lock(items: pathlib.Path, sender: str, receiver: str):
+    """두 역할의 잠금 — 두 방향 · 모든 아이템이 같은 파일(items/.role-send-<역할>.<역할>.lock · 이름에 점이 없어 겹치지 않는다).
+    횟수를 세고 sent/ 파일을 남길 때까지 쥔다 — 따로 하면 동시에 보낸 둘이 같은 수를 읽고 모두 상한을 넘는다(2026-12-22 리뷰)"""
+    with open(items / f".role-send-{'.'.join(sorted((sender, receiver)))}.lock", 'a', encoding='utf-8') as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        yield
 
 
 def lead_reason(items: pathlib.Path, sender: str, receiver: str, roles: list, now: datetime.datetime) -> str:
@@ -528,19 +538,21 @@ def main() -> None:
     if not message:
         answer('넘기지 않았다 — 글이 비어 있다.')
         return
-    now = datetime.datetime.now()
-    lead = lead_reason(written.parent.parent.parent, sender, receiver, roles, now)
-    stamp = now.strftime('%Y%m%d-%H%M%S')
+    items = written.parent.parent.parent
     (written.parent / 'sent').mkdir(parents=True, exist_ok=True)
-    while True:  # 넘김마다 ID — 같은 초 · 같은 역할 쌍이어도 원문을 덮어쓰지 않는다(link 는 이미 있으면 실패)
-        send_id = secrets.token_hex(4)
-        sent = written.parent / 'sent' / f'{stamp}-{sender}-{receiver}-{send_id}{".lead" if lead else ""}.md'
-        try:
-            os.link(written, sent)
-            break
-        except FileExistsError:
-            continue
-    written.unlink()
+    with pair_lock(items, sender, receiver):
+        now = datetime.datetime.now()
+        lead = lead_reason(items, sender, receiver, roles, now)
+        stamp = now.strftime('%Y%m%d-%H%M%S')
+        while True:  # 넘김마다 ID — 같은 초 · 같은 역할 쌍이어도 원문을 덮어쓰지 않는다(link 는 이미 있으면 실패)
+            send_id = secrets.token_hex(4)
+            sent = written.parent / 'sent' / f'{stamp}-{sender}-{receiver}-{send_id}{".lead" if lead else ""}.md'
+            try:
+                os.link(written, sent)
+                break
+            except FileExistsError:
+                continue
+        written.unlink()
     if len(message) > TEXT_MAX:
         message = message[:TEXT_MAX].rstrip() + f'\n…(잘림 — 원문 {sent})'
     pane = workspace = ''

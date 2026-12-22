@@ -60,6 +60,19 @@ AUTO_LINE="- Auto review: web#7 @1234567 · 수정 필요 · 라운드 1/${FAST_
 echo 'export const a = 1' > "$WT_DOCS/a.mjs"; G -C "$WT_DOCS" add a.mjs && G -C "$WT_DOCS" commit -q -m code
 SHA_MIXED="$(git -C "$WT_DOCS" rev-parse HEAD)"
 AUTO_LINE="- Auto review: web#7 @${SHA_DOCS:0:7} · 리뷰 생략(리뷰 없이 검증만으로 머지) → 머지 확인 대기 · 라운드 1/${FAST_REVIEWS} · 2026-12-22 00:00" WT="$WT_DOCS" SHA="$SHA_MIXED" merge_case "생략 뒤 코드가 섞인 커밋 → 라운드 1 리뷰" ', "autoMergeConfirm": false' no "수정 필요.*라운드 1/" FAKE_CODEX=changes
+# 설정 json — 줄 수가 같아도(+1/−1) 키를 바꾸면 리뷰 · 값만 바꾸면 생략. base 에 설정 · 규칙 문서가 있는 따로 뜬 레포로 본다
+cp -R "$TMP/origin-confirm.git" "$TMP/origin-json.git"
+WT_JSON="$TMP/wt-json"; G clone -q "$TMP/origin-json.git" "$WT_JSON" 2>/dev/null
+echo '{"maxJobs": 3}' > "$WT_JSON/limits.json"; echo '@운영.md' > "$WT_JSON/CLAUDE.md"; echo a > "$WT_JSON/운영.md"
+G -C "$WT_JSON" add limits.json CLAUDE.md 운영.md && G -C "$WT_JSON" commit -q -m base && G -C "$WT_JSON" push -q origin HEAD:main
+json_case() { # <이름> <파일> <내용> <머지 여부> <계획서 줄>
+  G -C "$WT_JSON" checkout -q -B feat/x origin/main; printf '%s\n' "$3" > "$WT_JSON/$2"
+  G -C "$WT_JSON" add "$2" && G -C "$WT_JSON" commit -q -m change
+  WT="$WT_JSON" SHA="$(git -C "$WT_JSON" rev-parse HEAD)" merge_case "$1" ', "autoMergeConfirm": false' "$4" "$5" FAKE_CODEX=changes
+}
+json_case "설정 값만 → 리뷰 생략" limits.json '{"maxJobs": 5}' yes '머지됨 — squash → main\(리뷰 생략'
+json_case "설정 키 교체 → 리뷰" limits.json '{"maxRetries": 3}' no '수정 필요.*라운드 1/'
+json_case "CLAUDE.md 가 싣는 문서 → 리뷰" 운영.md b no '수정 필요.*라운드 1/'
 } > "$GRP"; grp_end "리뷰 생략 — 문서만이면 리뷰어 없이 검증 뒤 머지 · 남은 지적이나 코드가 있으면 리뷰"
 # 머지 전 검사(docs/pr-auto.md "머지 전 검사") — 워크트리에 scripts/merge-gate.js 가 있으면 PR 제목으로 돌고, 실패면 머지하지 않는다
 mkdir -p "$WT/scripts"
