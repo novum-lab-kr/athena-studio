@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 끝난 에이전트 pane 자동 닫기 — 진짜 현황판 서버(scripts/board/server.mjs closeFinishedPanes · scripts/board/pane-close.mjs) 한 주기.
 # 판정 함수는 board-auto-test.sh 가 보고 여기서는 서버가 화면에 넣는 것(pane close · 아테나 알림)을 본다. 임시 코어 사본 · 가짜 gh · 가짜 화면 CLI · 몇 초
-#   닫음: PR 머지 + 쉼 · 뒤 셸만 돌고 앞은 쉼 · 계획서는 안 끝났어도 자기 브랜치 PR 이 모두 머지(pane 여럿 한 계획서) / 안 닫음: 사용자가 봄 · 미커밋 · 앞이 일함 · PR 열림 · 남은 단계 칸 · 열린 요청 · 입력칸 초안 · 화면 못 읽음 · 닫기 직전에 초안이 생김 · 아테나 pane ·
+#   닫음: 계획서가 안 끝났어도 24시간 쉼(차례 기록) · PR 머지 + 쉼 · 뒤 셸만 돌고 앞은 쉼 · 계획서는 안 끝났어도 자기 브랜치 PR 이 모두 머지(pane 여럿 한 계획서) / 안 닫음: 사용자가 봄 · 미커밋 · 앞이 일함 · PR 열림 · 남은 단계 칸 · 열린 요청 · 입력칸 초안 · 화면 못 읽음 · 닫기 직전에 초안이 생김 · 아테나 pane ·
 #     자기 브랜치 PR 열림 · 자기 브랜치를 가리키는 빈 칸 · 자기 브랜치 PR 없음 · 브랜치를 못 읽음(떨어진 HEAD)
 #
 # 사용: test/board-pane-close-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
@@ -100,6 +100,17 @@ plan 20261112-asked p13 7 '- [x] 구현'
 plan 20261112-draft p14 7 '- [x] 구현'
 plan 20261112-unread p15 7 '- [x] 구현'
 plan 20261112-race p16 7 '- [x] 구현'
+# 오래 쉰 pane(2026-12-22) — PR 이 열려 있고 단계가 남아 계획서는 안 끝났다. 차례 기록의 ts 로만 갈린다
+for pane in p25 p26 p27 p28 p29 p30; do plan "20261222-rest-$pane" "$pane" 9 '- [ ] 2단계 조사'; done
+mkdir -p "$CORE/agent-turn"
+turn() { printf '{"pane":"%s","state":"%s","ts":%s,"background":%s}\n' "$1" "$2" "$(($(date +%s) - $3 * 3600))" "$4" > "$CORE/agent-turn/$1.json"; }
+turn p25 done 25 0
+turn p26 done 23 0
+turn p27 asking 25 0
+turn p28 done 25 1
+turn p29 done 25 0
+turn p30 done 25 0
+turn p1 done 25 0
 # 정식 계획서처럼 — 남은 단계 칸이 있어 계획서 전체는 안 끝났다. PR 줄은 ship.sh 모양 (<브랜치> → <base>, …) · p21 브랜치는 PR 7 줄에 있지만 HEAD 가 떨어졌다
 printf '%s\n' '# 여러 pane' '' '## Checkpoint' '- Status: in_progress' '- Agent: demo-fe' '- Lead pane: p1' \
   "- Work ref: $TMP/wt-a · 🌿 feat/multi-a · pane p17 (fe)" "- Work ref: $TMP/wt-b · 🌿 feat/multi-b · pane p18 (fe)" "- Work ref: $TMP/wt-c · 🌿 feat/multi-c · pane p19 (fe)" \
@@ -137,6 +148,9 @@ add('p13', {})
 add('p14', {})
 add('p15', {})
 add('p16', {})
+for (const id of ['p25', 'p26', 'p27', 'p28']) add(id, {})
+add('p29', { cwd: `${tmp}/dirty`, foreground_cwd: `${tmp}/dirty` })
+add('p30', { focused: true })
 for (const [id, name] of [['p17', 'a'], ['p18', 'b'], ['p19', 'c'], ['p20', 'd'], ['p21', 'e'], ['p22', 'f'], ['p23', 'g'], ['p24', 'h'], ['p1.', 'i']]) add(id, { cwd: `${tmp}/wt-${name}`, foreground_cwd: `${tmp}/wt-${name}` })
 fs.writeFileSync(file, JSON.stringify(fixture))
 FIXTURE
@@ -152,7 +166,7 @@ SERVER_PID=$!
 athena_test_guard "$SERVER_PID"
 # 두 주기 — 가짜 화면은 닫아도 pane 이 목록에 남으니 두 번째 주기에도 같은 판정을 한 번 더 본다
 for _ in $(seq 1 100); do
-  [ "$(grep -c '끝난 pane 닫음' "$TMP/server.log" 2>/dev/null)" -ge 10 ] && break
+  [ "$(grep -c '끝난 pane 닫음' "$TMP/server.log" 2>/dev/null)" -ge 12 ] && break
   sleep 0.2
 done
 
@@ -181,6 +195,10 @@ for (const [pane, why] of [['p18', '자기 브랜치 PR 열림'], ['p19', '자�
 check('자기 브랜치로 닫은 것도 Checkpoint 에 한 줄', /^- Pane closed: p17 — 자기 브랜치 feat\/multi-a PR 머지됨\(.+\)$/m.test(read(join(core, 'plans/task/20261130-multi.md'))), read(join(core, 'plans/task/20261130-multi.md')))
 check('브랜치 이름에 $& · $1 이 있어도 Pane closed 줄에 그 이름 그대로(p24)', closed.has('p24') && read(join(core, 'plans/task/20261130-multi.md')).split('\n').some((line) => /^- Pane closed: p24 — 자기 브랜치 /.test(line) && line.includes('자기 브랜치 feat/multi-$&$1 PR 머지됨(')), read(join(core, 'plans/task/20261130-multi.md')))
 check('pane id 의 정규식 특수문자가 다른 pane 의 Work ref 줄에 맞지 않는다(p1. — p18 미커밋 워크트리로 막히지 않음)', closed.has('p1.'), [...closed].join(' '))
+check('계획서가 안 끝났어도 24시간 쉰 pane 은 닫고 Checkpoint 에 한 줄(p25)', closed.has('p25') && /^- Pane closed: p25 — 24시간 쉼\(.+\)$/m.test(read(join(core, 'plans/task/20261222-rest-p25.md'))), log)
+for (const [pane, why] of [['p26', '23시간 쉼'], ['p27', '차례가 물음으로 멈춤'], ['p28', '백그라운드 명령이 남음'], ['p29', '24시간 쉬었지만 미커밋'], ['p30', '24시간 쉬었지만 사용자가 봄'], ['p11', '차례 기록 없음'], ['p1', '24시간 쉰 아테나 pane']]) {
+  check(`${why} → 안 닫음(${pane})`, !closed.has(pane), [...closed].join(' '))
+}
 check('닫기 직전에 다시 본다(p16 — 취소 기록)', /닫기 취소/.test(log) && log.includes('p16'), log)
 check('pane 안 프로그램을 끄는 키는 넣지 않는다(C-c 없음)', !calls.some((args) => args[2] === 'send-keys'), JSON.stringify(calls.filter((args) => args[2] === 'send-keys')))
 console.log()

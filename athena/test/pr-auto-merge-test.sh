@@ -41,6 +41,42 @@ no_comment "켬/끔/확인"
 merge_case "켬/끔/자동 → 검증 · 충돌 뒤 바로 squash" ', "autoReview": false, "autoMergeConfirm": false' yes '머지됨 — squash → main\(리뷰 끔'
 no_comment "켬/끔/자동"; no_request "켬/끔/자동"
 } > "$GRP"; grp_end "리뷰 끔 — 확인이면 요청만 · 자동이면 바로 squash(둘 다 리뷰 댓글 없음)"
+# 리뷰 생략 — 리뷰를 켠 레포라도 문서 · 문구만 바뀐 PR 은 리뷰어 없이 검증 뒤 머지 단계로. 코드가 섞이면 리뷰(라운드 1)
+G clone -q "$TMP/origin-confirm.git" "$TMP/wt-docs" 2>/dev/null
+WT_DOCS="$(cd "$TMP/wt-docs" && pwd -P)"
+G -C "$WT_DOCS" checkout -q -b feat/x && mkdir -p "$WT_DOCS/docs" && echo hi > "$WT_DOCS/docs/안내.md"
+G -C "$WT_DOCS" add docs && G -C "$WT_DOCS" commit -q -m docs
+SHA_DOCS="$(git -C "$WT_DOCS" rev-parse HEAD)"
+{
+VLOG="$TMP/verify-skip.log"; : > "$VLOG"
+WT="$WT_DOCS" SHA="$SHA_DOCS" merge_case "리뷰 생략 · 자동 → 검증 뒤 바로 squash" ', "autoMergeConfirm": false' yes '머지됨 — squash → main\(리뷰 생략' FAKE_CODEX=changes FAKE_VERIFY_LOG="$VLOG"
+no_comment "리뷰 생략 · 자동"
+grep -q verify-end "$VLOG" && echo "  ✔ 리뷰 생략 — 전체 검증은 돈다" || { echo "  ✖ 리뷰 생략인데 검증이 안 돌았다"; FAIL=1; }
+WT="$WT_DOCS" SHA="$SHA_DOCS" merge_case "리뷰 생략 · 확인 → 머지 확인 요청" '' no '리뷰 생략\(.*→ 머지 확인 대기 · 문서 · 문구 · 설정 값만 1개 · 라운드 1/' FAKE_CODEX=changes
+confirm_answer 머지; : > "$GH_LOG"; rm -f "$GH_LOG.views"; (SHA="$SHA_DOCS"; confirm_run)
+auto_line | grep -q '머지됨.*리뷰 생략' && grep -q '^pr merge 7' "$GH_LOG" && echo "  ✔ 확인 뒤 머지(설정 바뀜으로 거두지 않음)" || { echo "  ✖ 확인 뒤 — $(auto_line)"; sed 's/^/      /' "$TMP/merge.out"; FAIL=1; }
+WT="$WT_DOCS" SHA="$SHA_DOCS" merge_case "리뷰 생략 · 검증 실패 → 머지 안 함 · 줄에 생략 표시가 남음" ', "autoMergeConfirm": false' no '검증 대기.*문서 · 문구 · 설정 값만 1개' FAKE_VERIFY_FAIL=1
+AUTO_LINE="- Auto review: web#7 @1234567 · 수정 필요 · 라운드 1/${FAST_REVIEWS} · 2026-12-22 00:00" WT="$WT_DOCS" SHA="$SHA_DOCS" merge_case "앞 라운드 수정 필요 → 문서만이어도 리뷰" ', "autoMergeConfirm": false' no "수정 필요.*라운드 2/" FAKE_CODEX=changes
+echo 'export const a = 1' > "$WT_DOCS/a.mjs"; G -C "$WT_DOCS" add a.mjs && G -C "$WT_DOCS" commit -q -m code
+SHA_MIXED="$(git -C "$WT_DOCS" rev-parse HEAD)"
+AUTO_LINE="- Auto review: web#7 @${SHA_DOCS:0:7} · 리뷰 생략(리뷰 없이 검증만으로 머지) → 머지 확인 대기 · 라운드 1/${FAST_REVIEWS} · 2026-12-22 00:00" WT="$WT_DOCS" SHA="$SHA_MIXED" merge_case "생략 뒤 코드가 섞인 커밋 → 라운드 1 리뷰" ', "autoMergeConfirm": false' no "수정 필요.*라운드 1/" FAKE_CODEX=changes
+# 설정 json — 줄 수가 같아도(+1/−1) 키를 바꾸면 리뷰 · 값만 바꾸면 생략. base 에 설정 · 규칙 문서가 있는 따로 뜬 레포로 본다
+cp -R "$TMP/origin-confirm.git" "$TMP/origin-json.git"
+WT_JSON="$TMP/wt-json"; G clone -q "$TMP/origin-json.git" "$WT_JSON" 2>/dev/null
+echo '{"maxJobs": 3}' > "$WT_JSON/limits.json"; echo '@운영.md' > "$WT_JSON/CLAUDE.md"; echo a > "$WT_JSON/운영.md"
+G -C "$WT_JSON" add limits.json CLAUDE.md 운영.md && G -C "$WT_JSON" commit -q -m base && G -C "$WT_JSON" push -q origin HEAD:main
+json_case() { # <이름> <파일> <내용> <머지 여부> <계획서 줄>
+  G -C "$WT_JSON" checkout -q -B feat/x origin/main; printf '%s\n' "$3" > "$WT_JSON/$2"
+  G -C "$WT_JSON" add "$2" && G -C "$WT_JSON" commit -q -m change
+  WT="$WT_JSON" SHA="$(git -C "$WT_JSON" rev-parse HEAD)" merge_case "$1" ', "autoMergeConfirm": false' "$4" "$5" FAKE_CODEX=changes
+}
+json_case "설정 값만 → 리뷰 생략" limits.json '{"maxJobs": 5}' yes '머지됨 — squash → main\(리뷰 생략'
+json_case "설정 키 교체 → 리뷰" limits.json '{"maxRetries": 3}' no '수정 필요.*라운드 1/'
+json_case "CLAUDE.md 가 싣는 문서 → 리뷰" 운영.md b no '수정 필요.*라운드 1/'
+# 싣는 문서를 지우면 HEAD 의 규칙 문서 목록에는 없다 — 갈라진 곳의 목록도 본다
+G -C "$WT_JSON" checkout -q -B feat/x origin/main; G -C "$WT_JSON" rm -q 운영.md && G -C "$WT_JSON" commit -q -m remove
+WT="$WT_JSON" SHA="$(git -C "$WT_JSON" rev-parse HEAD)" merge_case "CLAUDE.md 가 싣는 문서 삭제 → 리뷰" ', "autoMergeConfirm": false' no '수정 필요.*라운드 1/' FAKE_CODEX=changes
+} > "$GRP"; grp_end "리뷰 생략 — 문서만이면 리뷰어 없이 검증 뒤 머지 · 남은 지적이나 코드가 있으면 리뷰"
 # 머지 전 검사(docs/pr-auto.md "머지 전 검사") — 워크트리에 scripts/merge-gate.js 가 있으면 PR 제목으로 돌고, 실패면 머지하지 않는다
 mkdir -p "$WT/scripts"
 cat > "$WT/scripts/merge-gate.js" <<'JS'

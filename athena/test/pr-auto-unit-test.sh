@@ -3,7 +3,7 @@
 . "$(dirname "$0")/_pr-auto-lib.sh"   # 공통 준비 — test/_pr-auto-lib.sh (이 경로 글을 보고 검증 범위가 헬퍼를 따라간다)
 
 node --input-type=module - <<'EOF' || FAIL=1
-import { codexModelArgs, codexUserSettings, aggregate, autoReviewAction, claimAutoReview, planStatusOf, autoReviewSkipReason, reopenedPlan, reopenNote, REOPEN_STATUS, baseMergeRound, BASE_MERGED, autoLines, autoMergeRepos, prFlow, directMergeRepos, inheritedResult, inheritedSlotIndex, CLAUDE_LIMIT_REASON, lineupNote, mergeNotice, needsReview, nextRound, priorApproval, reviewComment, reviewerBrief, reviewerSlot, singleRepoPlan, skipsMergeConfirm, validReview, withAutoLine, workRefOf, BODY_EDITED, PR_REVIEWERS, autoDecisionLine, conflictNotice, fixInstruction, grantsTakeover, isTakeoverRound, pendingDecisionLine, takeoverEligible, withPendingDecisionLine, withoutPendingDecisionLine, SHORT_REVIEW, SHORT_REVIEWERS, shortReviewOutcome, shortStopResult, withDecisionLines, TAKEOVER, FAST_PATH, FAST_MAX_ROUNDS, FAST_REVIEWS, FAST_LAST, LEGACY_FAST_SECOND, securityResumeOf, SECURITY_STOPPED, advisoryIssue, ADVISORY_ISSUE_SUFFIX, prMergeMethod, CONFIG_FILE_RE, planRiskFlags, verifyFailureOf, verifyTailNote, verifyFailNotice, VERIFY_NOTICE_SIZE } from './scripts/lib/pr-auto.mjs'
+import { codexModelArgs, codexUserSettings, aggregate, autoReviewAction, claimAutoReview, planStatusOf, autoReviewSkipReason, reopenedPlan, reopenNote, REOPEN_STATUS, baseMergeRound, BASE_MERGED, autoLines, autoMergeRepos, prFlow, directMergeRepos, inheritedResult, inheritedSlotIndex, CLAUDE_LIMIT_REASON, lineupNote, mergeNotice, needsReview, nextRound, priorApproval, reviewComment, reviewerBrief, reviewerSlot, singleRepoPlan, skipsMergeConfirm, validReview, withAutoLine, workRefOf, BODY_EDITED, PR_REVIEWERS, autoDecisionLine, conflictNotice, fixInstruction, grantsTakeover, isTakeoverRound, pendingDecisionLine, takeoverEligible, withPendingDecisionLine, withoutPendingDecisionLine, SHORT_REVIEW, SHORT_REVIEWERS, shortReviewOutcome, shortStopResult, withDecisionLines, TAKEOVER, FAST_PATH, FAST_MAX_ROUNDS, FAST_REVIEWS, FAST_LAST, LEGACY_FAST_SECOND, securityResumeOf, isValueOnlyChange, reviewSkipVerdict, wasReviewSkipped, REVIEW_SKIPPED, REVIEW_SKIP_WHY, SECURITY_STOPPED, advisoryIssue, ADVISORY_ISSUE_SUFFIX, prMergeMethod, CONFIG_FILE_RE, planRiskFlags, verifyFailureOf, verifyTailNote, verifyFailNotice, VERIFY_NOTICE_SIZE } from './scripts/lib/pr-auto.mjs'
 import { maskSecrets } from './scripts/lib/mask.mjs'
 import { claudeLimited, CLAUDE_LIMIT_ERROR } from './scripts/lib/review-cli.mjs'
 import { readFileSync } from 'node:fs'
@@ -383,6 +383,32 @@ group('C — 리뷰어 부족이면 이어받지 않음 · 리뷰어 하나 상�
 ])
 check('보안 멈춤 되살리기 — 새 3차 · 옛 2차 줄 모두 이어받은 HEAD 로 읽음',
   securityResumeOf(`${SECURITY_STOPPED} — ${FAST_LAST}(바뀐 부분 ${SHORT_REVIEW} 승인)`, true)?.takeover === true && securityResumeOf(`${SECURITY_STOPPED} — ${LEGACY_FAST_SECOND}(바뀐 부분 ${SHORT_REVIEW} 승인)`, true)?.takeover === true)
+// 리뷰 생략 — 문서 · 문구 · 설정 값만(2026-12-22)
+const changed = (path, added = 1, deleted = 1) => ({ path, added, deleted })
+const skips = (files, extra = {}) => reviewSkipVerdict({ files, ...extra }).skip
+const docsOnly = [changed('README.md', 9, 0)]
+const skipsSetting = (before, after) => skips([changed('src/limits.json')], { valueOnly: () => isValueOnlyChange(before, after) })
+group('리뷰 생략 판정 — 문서 · 번역 · 설정 값만이면 생략 · 코드가 섞이거나 규칙 · 민감 경로 · 남은 지적이면 리뷰', [
+  ['문서 · 번역 · 기록 · docs 자료', skips([changed('README.md', 9, 0), changed('docs/한글.md'), changed('CHANGELOG.md'), changed('src/i18n/ko.json', 5, 1), changed('src/changelog/ja.json', 1, 0), changed('docs/flow.workflow.json', 7, 2), changed('docs/images/a.png', 0, 0)])],
+  ['docs/ 밖의 그림은 앱이 쓸 수 있어 리뷰', ['assets/a.png', 'src/logo.webp', 'icon.ico'].every((path) => !skips([...docsOnly, changed(path, 0, 0)]))],
+  ['설정 값 — 값만 바꾸면 생략 · 줄 수가 같아도 키를 바꾸면 리뷰', skipsSetting('{"maxJobs": 3}', '{"maxJobs": 5}') && !skipsSetting('{"maxJobs": 3}', '{"maxRetries": 3}') && !skipsSetting('{"timeout": 30}', '{"retries": 3}')],
+  ['설정 구조 — 깊은 값만이면 생략 · 깊은 키 · 타입 · null · 배열 길이가 바뀌면 리뷰', skipsSetting('{"a":{"b":[1,"x"]}}', '{\n"a": {"b": [2, "y"]}}')
+    && [['{"a":{"b":1}}', '{"a":{"c":1}}'], ['{"a":1}', '{"a":"1"}'], ['{"a":{}}', '{"a":[]}'], ['{"a":{}}', '{"a":null}'], ['{"a":[1]}', '{"a":[1,2]}'], ['{"a":1}', '{"a":1,"b":2}'], ['{"toString":1}', '{"b":1}'], ['{"b":1}', '{"toString":1}']].every(([before, after]) => !skipsSetting(before, after))],
+  ['설정을 견줄 수 없으면 리뷰 — 새 파일 · 지운 파일 · 깨진 json · 확인 함수 없음 · toml · ini · yaml', !skipsSetting(null, '{}') && !skipsSetting('{}', null) && !skipsSetting('{', '{') && !skips([changed('src/limits.json')])
+    && ['a.toml', 'a.ini', 'deploy/app.yaml'].every((path) => !skips([changed(path)], { valueOnly: () => true }))],
+  ['배포 · 접근 · 팩 설정은 값만 바뀌어도 리뷰', ['vercel.json', 'src/cors.json', 'config/firewall.json', 'deploy/limits.json', 'pack.json', 'athena.config.json', 'eas.json', 'apps/mobile/app.json', 'mcp.json', 'apps/web/project.json'].every((path) => !skips([changed(path)], { valueOnly: () => true }))],
+  ['배포 · 접근 설정은 docs/ · 번역 폴더 안이어도 리뷰 · 그 밖의 docs/ json 은 생략', ['docs/vercel.json', 'docs/firebase.json', 'docs/deploy/site.json', 'src/i18n/cors.json'].every((path) => !skips([changed(path)], { valueOnly: () => true })) && skips([changed('docs/deploy/guide.md'), changed('docs/data.json')])],
+  ['에이전트가 읽는 운영 문서 · 지식 · 레포 규칙 문서 목록 · 목록을 못 읽음은 리뷰', ['athena/docs/team-lead.md', 'athena/docs/dispatch.md', 'docs/knowledge/always.md'].every((path) => !skips([changed(path)]))
+    && !skips([changed('docs/guide.md')], { ruleDocs: ['docs/guide.md'] }) && skips([changed('docs/guide.md')], { ruleDocs: ['docs/other.md'] }) && !skips(docsOnly, { ruleDocs: null })],
+  ['코드가 하나라도 섞이면 리뷰', ['src/a.mjs', 'docs/a.html', 'docs/build.mjs', 'CMakeLists.txt', 'src/logo.svg', 'docs/page.mdx', 'CHANGELOG.mjs'].every((path) => !skips([...docsOnly, changed(path)]))],
+  ['규칙 · 에이전트 글 · 민감 경로 · 점 파일은 리뷰', ['AGENTS.md', 'athena/CLAUDE.md', '.claude/agents/x.md', 'pack/agents/web.md', 'docs/templates/pack/role-common.md', 'package.json', 'scripts/hooks/a.md', '.eslintrc.json', 'src/auth.json'].every((path) => !skips([changed(path)]))],
+  ['목록을 못 읽음 · 빈 목록 · 1절 표시 · Wide change yes 는 리뷰', !skips(null) && !skips([]) && !skips(docsOnly, { flagged: ['보안'] }) && !skips(docsOnly, { marked: '구조 변경' })],
+  ['앞 라운드 — 수정 필요 · 결정 필요 · 멈춤 뒤는 리뷰 · 승인 · 검증 대기 · 생략 뒤는 생략',
+    ['수정 필요', '결정 필요 — 승인 1/1이지만', '멈춤 — 라운드 상한'].every((result) => !skips(docsOnly, { known: { result } }))
+    && ['승인 1/1 → 머지 확인 대기', '검증 대기 — 검증 실패', `결정 필요 — ${REVIEW_SKIPPED}(x)이지만`].every((result) => skips(docsOnly, { known: { result } }))],
+  ['생략한 줄 알아보기 — 검증 대기로 바뀌어도 메모로', wasReviewSkipped({ result: `검증 대기 — x · ${REVIEW_SKIP_WHY} 2개` }) && !wasReviewSkipped({ result: '승인 1/1' }) && !wasReviewSkipped(undefined)],
+  ['보안 멈춤 되살리기 — 생략', securityResumeOf(`${SECURITY_STOPPED} — ${REVIEW_SKIPPED}(x)이지만 y`, true)?.reviewSkipped === true],
+])
 // 머지 앞 검증 실패 — 출력(_lib.sh print_summary 모양)에서 실패 단계 · 원문 끝(2026-11-27)
 const verifyOut = ['## 검증 결과 — web (feat/x @ abc1234)', '', '| 단계 | 결과 | 소요 |', '|---|---|---|', '| `npm run check` | ✅ 통과 | 2s |', '| `npm test` | ❌ 실패 (exit 1) | 3s |', '| `tsc` | ❌ 건너뜀(엄격 모드) — 없음 | 0s |', '',
   '### ❌ npm test 로그 (마지막 40줄)', '```', 'ok 1 - a', '\u001b[31mnot ok 2 - 합계\u001b[0m\r\u0007', 'AssertionError: 3 !== 4 · 라운드 1/3', '```', '', '### ❌ tsc 로그 (마지막 40줄)', '```', '```', '', '⏳ 줄서기 3초', '전체 로그: /tmp/x'].join('\n')

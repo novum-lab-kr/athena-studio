@@ -174,13 +174,17 @@ check('다른 브랜치의 머지 줄만 있으면 완료 아님', directMergeSt
 check('merged-direct 표시도 자동 완료 표시로 인식(완료 → 재개 판정이 같은 길)', autoDoneMark(`- Auto done: 자동 — 시험 (${merged.mark})`) === merged.mark && autoDoneDone(`- Auto done: 자동 — 시험 (${merged.mark})`, merged.mark))
 
 // ── 끝난 에이전트 pane 자동 닫기 판정(scripts/board/pane-close.mjs · 2026-11-12) ──
-const { closeBlock, createCloseTimer, hasDraft, inputOf, paneIdle } = await import(modPath.replace('plan-bind.mjs', 'pane-close.mjs'))
+const { closeBlock, createCloseTimer, hasDraft, inputOf, paneIdle, REST_CLOSE_MS, restedLong } = await import(modPath.replace('plan-bind.mjs', 'pane-close.mjs'))
 const quiet = { plansDone: true, menu: false, draft: false, request: false, dirty: false }
 check('끝났고 쉬고 · 안 보고 · 창 · 요청 · 미커밋 없음 → 닫아도 된다', closeBlock({ raw: { agent_status: 'idle' }, ...quiet }) === '')
 check('뒤 셸만 돌면(agent_status working · foreground_status idle) 쉼으로 본다', paneIdle({ agent_status: 'working', foreground_status: 'idle' }) && closeBlock({ raw: { agent_status: 'working', foreground_status: 'idle' }, ...quiet }) === '')
 check('앞이 일하는 중 → 안 닫는다', closeBlock({ raw: { agent_status: 'working', foreground_status: 'working' }, ...quiet }) === 'working')
 check('선택 창(waiting) → 안 닫는다', closeBlock({ raw: { agent_status: 'waiting' }, ...quiet }) === 'working')
 check('묶인 계획서가 안 끝남 → 안 닫는다', closeBlock({ raw: { agent_status: 'idle' }, ...quiet, plansDone: false }) === 'plan-open')
+check('계획서가 안 끝나도 24시간 쉼 → 닫아도 된다 · 초안 · 요청 · 미커밋은 그대로 막는다', closeBlock({ raw: { agent_status: 'idle' }, ...quiet, plansDone: false, rested: true }) === '' && closeBlock({ raw: { agent_status: 'idle' }, ...quiet, plansDone: false, rested: true, draft: true }) === 'draft' && closeBlock({ raw: { agent_status: 'idle' }, ...quiet, plansDone: false, rested: true, request: true }) === 'request' && closeBlock({ raw: { agent_status: 'idle' }, ...quiet, plansDone: false, rested: true, dirty: true }) === 'dirty')
+const restNow = Date.now()
+const turnAgo = (ms, extra = {}) => ({ state: 'done', background: 0, ts: (restNow - ms) / 1000, ...extra })
+check('24시간 쉼 판정 — 넘으면 참 · 모자라거나 · 기록 없음 · 안 끝난 차례 · 백그라운드 명령이면 거짓', restedLong(turnAgo(REST_CLOSE_MS + 1000), restNow, REST_CLOSE_MS) && !restedLong(turnAgo(REST_CLOSE_MS - 1000), restNow, REST_CLOSE_MS) && !restedLong(null, restNow, REST_CLOSE_MS) && !restedLong({ state: 'done' }, restNow, REST_CLOSE_MS) && !restedLong(turnAgo(REST_CLOSE_MS * 2, { state: 'working' }), restNow, REST_CLOSE_MS) && !restedLong(turnAgo(REST_CLOSE_MS * 2, { background: 1 }), restNow, REST_CLOSE_MS))
 check('사용자가 보고 있음 → 안 닫는다', closeBlock({ raw: { agent_status: 'idle', focused: true }, ...quiet }) === 'focused')
 check('화면에 선택 창 → 안 닫는다', closeBlock({ raw: { agent_status: 'idle' }, ...quiet, menu: true }) === 'menu')
 check('입력칸에 보내지 않은 글 → 안 닫는다', closeBlock({ raw: { agent_status: 'idle' }, ...quiet, draft: true }) === 'draft')

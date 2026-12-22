@@ -21,6 +21,9 @@ export const TAKEOVER = '상한 뒤 이어받음'
 export const FAST_LAST = '3차'
 export const LEGACY_FAST_SECOND = '2차'
 export const REVIEW_OFF = '리뷰 끔'
+// 문서 · 문구 · 설정 값만 바뀐 PR(reviewSkipVerdict) — 레포는 리뷰를 켰지만 이 HEAD 만 리뷰어를 부르지 않는다. 전체 검증 · 충돌 · 보안 확인은 그대로
+export const REVIEW_SKIPPED = '리뷰 생략'
+export const REVIEW_SKIP_WHY = '문서 · 문구 · 설정 값만'
 export const isTakeoverRound = (round, max) => round > max
 // 상한 라운드가 이어받기를 허락했나 — 그 라운드가 쓴 줄('수정 필요 — 상한 뒤 이어받음…' · '결정 필요 — 상한 뒤 이어받음…' · 빠른 길은 '수정 필요 — 3차…' · '결정 필요 — 3차…' · 옛 '… — 2차…')로 시작할 때만.
 // 이어받은 HEAD 가 머지 단계로 간 뒤의 줄('상한 뒤 이어받음(…) → 머지 확인 대기' 등)은 아니다 — 그 뒤 온 커밋은 멈춘다(PR #20 자동 리뷰 지적)
@@ -488,12 +491,13 @@ export const securityResumable = (planText, known, headSha) => {
   if (!last) return false
   return Number(last.match(SECURITY_HEAD)?.[1]) === 0 && (last.match(STAMP)?.[0] ?? '') >= stopped
 }
-// 멈춘 줄의 통과 단계로 머지 단계 인자를 되살린다 — { summary, reviewOff, takeover } · 모르는 모양이면 null(이어 가지 않는다)
+// 멈춘 줄의 통과 단계로 머지 단계 인자를 되살린다 — { summary, reviewOff, reviewSkipped?, takeover } · 모르는 모양이면 null(이어 가지 않는다)
 export const securityResumeOf = (result, fast) => {
   const passed = String(result ?? '').startsWith(`${SECURITY_STOPPED} — `) ? String(result).slice(SECURITY_STOPPED.length + 3) : ''
   const approved = passed.match(/^승인 (\d+)\/\d+이지만/)
   if (approved) return { summary: { approvals: Number(approved[1]) }, reviewOff: false, takeover: false }
   if (passed.startsWith(`${REVIEW_OFF}(`)) return { summary: null, reviewOff: true, takeover: false }
+  if (passed.startsWith(`${REVIEW_SKIPPED}(`)) return { summary: null, reviewOff: false, reviewSkipped: true, takeover: false }
   if ((fast ? [FAST_LAST, LEGACY_FAST_SECOND] : [TAKEOVER]).some((label) => passed.startsWith(`${label}(`))) return { summary: { approvals: 1 }, reviewOff: false, takeover: true }
   return null
 }
@@ -1114,6 +1118,61 @@ export const isCodeFile = (filePath) => {
   if (/(^|\/)docs\//.test(path)) return false
   if (/(^|\/)(CHANGELOG|LICENSE|NOTICE)[^/]*$/i.test(path)) return false
   return !/\.(md|markdown|mdx|txt|png|jpe?g|gif|svg|ico|webp|pdf|csv)$/i.test(path)
+}
+// ── 리뷰 생략 — 문서 · 문구 · 설정 값만 바뀐 PR(2026-12-22 사용자 결정 "리뷰 빼고 검증은 그대로") ──────────────
+// isCodeFile 보다 좁다: 그쪽은 docs/ 아래를 모두(html · mjs 도) 문서로 치고 번역 json 은 코드로 센다. 여기서는 확실한 것만 고르고 나머지는 모두 리뷰한다
+// 에이전트가 따르는 글(규칙 · 프로필 · 스킬 · 틀 · 지식 · 코어 athena/docs 의 운영 문서)은 md 라도 동작을 바꾸니 리뷰한다. 레포가 따로 정한 규칙 문서는 ruleDocs 로 받는다
+const AGENT_RULE_RE = /(^|\/)(AGENTS|CLAUDE|GEMINI|SKILL)[^/]*\.md$|(^|\/)(agents|skills|rules|templates|prompts|knowledge)\/|(^|\/)athena\/docs\/.*\.(md|markdown)$/i
+const DOT_PATH_RE = /(^|\/)\./
+// 그림은 docs/ 아래만 문서 자료다 — 다른 자리(assets/ 등)의 그림은 앱이 쓸 수 있다
+const PLAIN_DOC_RE = /\.(md|markdown)$|(^|\/)(CHANGELOG|LICENSE|NOTICE)(\.txt)?$|(^|\/)docs\/.*\.(txt|json|csv|pdf|png|jpe?g|gif|ico|webp)$/i
+const LOCALE_TEXT_RE = /(^|\/)(i18n|locales?|translations?|changelog)\/.*\.json$/i
+// 설정 값 — json 만. base 와 HEAD 를 파싱해 키 · 타입 · 배열 길이가 같고 값만 다를 때. 파서가 없는 toml · ini 와 CI · 배포 명령이 들 수 있는 yaml 은 리뷰한다
+const SETTING_FILE_RE = /\.json$/i
+// 값 하나로 배포 · 접근 · 팩 동작이나 실행 명령이 바뀌는 설정 — 값만 바뀌어도, docs/ · 번역 폴더 안이어도 리뷰한다(docs/ 가 배포 루트인 사이트)
+const SERVICE_SETTING_RE = /(^|\/)(deploy|infra)[^/]*\/.*\.json$|(^|\/)([^/]*(vercel|netlify|firebase|firestore|wrangler|cors|csp|firewall|iam|policy|access|deploy)[^/]*|pack|athena\.config|eas|app|mcp|project)\.json$/i
+const shapeOf = (value) => {
+  if (value === null) return 'null'
+  return Array.isArray(value) ? 'array' : typeof value
+}
+/** @type {(before: unknown, after: unknown) => boolean} */
+const sameShape = (before, after) => {
+  if (shapeOf(before) !== shapeOf(after)) return false
+  if (before === null || after === null || typeof before !== 'object' || typeof after !== 'object') return true
+  const beforeKeys = Object.keys(before)
+  return beforeKeys.length === Object.keys(after).length && beforeKeys.every((key) => Object.hasOwn(after, key) && sameShape(before[key], after[key]))
+}
+// 두 판의 json 글이 값만 다른가 — 한쪽이 없거나(새 파일 · 지운 파일 · 못 읽음) 파싱이 안 되면 false(리뷰한다)
+/** @param {string | null} before @param {string | null} after */
+export const isValueOnlyChange = (before, after) => {
+  if (before === null || after === null) return false
+  try {
+    return sameShape(JSON.parse(before), JSON.parse(after))
+  } catch {
+    return false
+  }
+}
+/** @type {(path: string, valueOnly: (path: string) => boolean) => boolean} */
+const isTextOnlyChange = (path, valueOnly) => {
+  if (CONFIG_FILE_RE.test(path) || WIDE_SENSITIVE_RE.test(path) || AGENT_RULE_RE.test(path) || DOT_PATH_RE.test(path) || SERVICE_SETTING_RE.test(path)) return false
+  if (PLAIN_DOC_RE.test(path) || LOCALE_TEXT_RE.test(path)) return true
+  return SETTING_FILE_RE.test(path) && valueOnly(path)
+}
+// 앞 라운드에 남은 지적이 없을 때만 생략한다 — 첫 HEAD · 승인 · 생략 · 검증 대기(리뷰를 지난 뒤에만 나온다). 수정 필요 · 멈춤 뒤는 고쳐졌는지 리뷰어가 본다
+export const wasReviewSkipped = (known) => [`${REVIEW_SKIPPED}(`, REVIEW_SKIP_WHY].some((mark) => String(known?.result ?? '').includes(mark))
+const nothingLeft = (known) => !known || wasReviewSkipped(known) || ['승인', '검증 대기'].some((head) => known.result.startsWith(head))
+// 판정 — { skip, why }. files 는 git diff --no-renames --numstat(못 읽었으면 null) · flagged · marked 는 wideChangeVerdict 와 같다 · known = 이 PR 의 지금 "- Auto review:" 줄
+// ruleDocs = 이 레포에서 에이전트가 읽는 규칙 문서 경로(못 읽었으면 null — 리뷰) · valueOnly = 그 설정 파일이 값만 바뀌었나(isValueOnlyChange — 안 주면 리뷰)
+/** @param {{ files: { path: string }[] | null, ruleDocs?: string[] | null, valueOnly?: (path: string) => boolean, flagged?: string[], marked?: string, known?: { result: string } | null }} input */
+export const reviewSkipVerdict = ({ files, ruleDocs = [], valueOnly = () => false, flagged = [], marked = '', known = null }) => {
+  if (!files?.length) return { skip: false, why: '바뀐 파일을 읽지 못했거나 없음' }
+  if (flagged.length) return { skip: false, why: `1절에 ${flagged.join(' · ')}` }
+  if (marked) return { skip: false, why: `에이전트 표시(${oneLine(marked, 80)})` }
+  if (!nothingLeft(known)) return { skip: false, why: '앞 리뷰 결과가 남아 있음' }
+  if (!ruleDocs) return { skip: false, why: '규칙 문서 목록을 읽지 못함' }
+  const other = files.find(({ path }) => ruleDocs.includes(path) || !isTextOnlyChange(path, valueOnly))
+  if (other) return { skip: false, why: `리뷰할 파일 ${other.path}` }
+  return { skip: true, why: `${REVIEW_SKIP_WHY} ${files.length}개` }
 }
 // 판정 — { wide, why }. files = [{ path, added, deleted }](git diff --numstat origin/<base>...HEAD) · flagged = 계획서 1절 표시(planRiskFlags) · marked = 에이전트 표시 이유('' 이면 없음)
 // off = 에이전트가 끈 이유(planWideOff · '' 이면 없음) — 코드 파일 수 · 줄 수 기준만 건너뛴다. 민감 경로 · 1절 표시 · yes 표시는 off 여도 그대로 넓은 수정

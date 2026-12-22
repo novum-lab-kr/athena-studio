@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 역할끼리 직접 넘기기 시험 — scripts/hooks/role-send.py(넘김 파일 → 받는 역할 pane 에 넣기 · 없으면 같은 아이템 칸에 띄우기).
 # 가짜 화면 CLI · 가짜 delegate.sh · 임시 본체 사본으로 — 화면 · claude 를 부르지 않는다 · 몇 초
-#   거부: 팩 밖 이름 · 자기 자신 · 레포 담당 에이전트가 쓴 넘김 파일 · 넘김 자리 밖 파일(훅이 아무것도 안 함)
+#   아테나로: 역할이 아닌 이름 · 같은 두 역할이 10분 안에 3번을 넘긴 글(두 방향 · 아이템을 넘어 합침) — lead-send.py 인자까지
+#   거부: 자기 자신 · 레포 담당 에이전트가 쓴 넘김 파일 · 넘김 자리 밖 파일(훅이 아무것도 안 함)
 #   있으면: 같은 작업 공간의 받는 역할 pane 에 '[pm → legal] …' 한 줄(send-text --enter --wait-start) · 다른 작업 공간의 같은 역할은 고르지 않음
 #   없으면: 받는 역할 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 그대로) + delegate.sh <역할> --item <아이템>(임시 칸이면 --beside 보낸 pane)
 #   양쪽 계획서 Progress 줄 · 사건 기록 role-send · 원문은 send/sent/ 로 · 띄우기 실패는 보낸 쪽 Progress 에 ⚠️
@@ -81,7 +82,7 @@ hasnt() { if grep -qF -- "$3" "$2" 2>/dev/null; then echo "  ✖ $1 ($2 에 '$3'
 # 훅 한 번 — <보낸 역할> <쓴 파일> → 훅 출력(additionalContext)
 hook() {
   printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$2" | env ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID="${FROM_PANE:-p1}" ATHENA_STUDIO_WORKSPACE_ID=w1 \
-    ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" ATHENA_WAIT_START_SECONDS=0.2 ATHENA_ROLE_SEND_SYNC=1 ATHENA_ROLE_SEND_DRAFT_WAIT=0 ATHENA_ROLE_SEND_LAUNCH_WAIT="${LAUNCH_WAIT:-0}" \
+    ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" ATHENA_WAIT_START_SECONDS=0.2 ATHENA_ROLE_SEND_SYNC=1 ATHENA_ROLE_SEND_PAIR_MAX="${PAIR_MAX:-999}" ATHENA_ROLE_SEND_DRAFT_WAIT=0 ATHENA_ROLE_SEND_LAUNCH_WAIT="${LAUNCH_WAIT:-0}" \
     ATHENA_AGENT="$1" ATHENA_PLAN="$PM_PLAN" python3 "$BODY/scripts/hooks/role-send.py"
 }
 write() { mkdir -p "$SEND"; printf '%s\n' "$2" > "$SEND/$1.md"; }
@@ -89,10 +90,6 @@ progress() { awk '/^### Progress/{inside=1; next} /^#/{inside=0} inside' "$BODY/
 events() { grep -c "\"role-send\"" "$EVENTS" 2>/dev/null || echo 0; }
 
 echo "▶ 거부"
-write outsider '알아봐 줘'
-out="$(hook pm "$SEND/outsider.md")"
-case "$out" in *"넘기지 않았다"*"outsider"*"legal, tech"*) echo "  ✔ 팩 밖 이름 — 거부 · 받을 수 있는 역할 안내" ;; *) echo "  ✖ 팩 밖 이름 거부 ($out)"; FAIL=1 ;; esac
-check "팩 밖 이름 — 파일 그대로(옮기지 않음)" "$([ -f "$SEND/outsider.md" ] && echo y)" y
 write pm '나에게'
 case "$(hook pm "$SEND/pm.md")" in *"자기 자신"*) echo "  ✔ 자기 자신 — 거부" ;; *) echo "  ✖ 자기 자신 거부"; FAIL=1 ;; esac
 write legal '레포 담당이 보냄'
@@ -100,6 +97,30 @@ case "$(hook svc-fe "$SEND/legal.md")" in *"역할 에이전트가 아니라"*) 
 check "넘김 자리 밖 파일 — 아무것도 안 함" "$(hook pm "$BODY/docs/knowledge/items/tea-box/context.md")" ""
 check "거부는 화면을 부르지 않음" "$(grep -c 'pane run' "$WORK/log" 2>/dev/null || echo 0)" 0
 rm -f "$SEND"/*.md
+
+echo "▶ 역할이 아닌 이름 — 거절하지 않고 아테나에게"
+# 가짜 lead-send.py — 받은 인자를 적는다(lead-fail 이면 실패)
+cat > "$BODY/scripts/lead-send.py" <<'LEADEOF'
+import os, sys
+with open(os.environ['FAKE_DIR'] + '/lead', 'a', encoding='utf-8') as out:
+    out.write('\t'.join(sys.argv[1:]) + '\n')
+if os.path.exists(os.environ['FAKE_DIR'] + '/lead-fail'):
+    print('❌ 못 보냄'); sys.exit(1)
+print('✅ 아테나 pane p0 에 보냈다')
+LEADEOF
+write svc-fe "$(printf '버튼 색을\n바꿔 줘')"
+out="$(hook pm "$SEND/svc-fe.md")"
+case "$out" in *"아테나에게 넘긴다"*"다시 쓰지 않는다"*) echo "  ✔ 레포 담당 이름 — 아테나에게 넘긴다고 안내" ;; *) echo "  ✖ 아테나에게 넘긴다고 안내 ($out)"; FAIL=1 ;; esac
+has "Lead pane(p0)에 글 · 이유 · 보낸 pane" "$WORK/lead" "$(printf 'p0\t[pm → 아테나] svc-fe 에게 쓴 글을 직접 전하지 않았다(svc-fe 는 역할이 아니다) — 전할지 · 어떻게 풀지 정해 pm pane p1 에 알려 준다. 글: 버튼 색을 바꿔 줘 (아이템 tea-box')"
+has "보낸 쪽 계획서 · 받음 확인" "$WORK/lead" "$(printf -- '--plan\t%s\t--track' "$PM_PLAN")"
+has "보낸 쪽 Progress — 아테나에 넘김" <(progress "$PM_PLAN") "- [x] [pm → svc-fe] 버튼 색을 — svc-fe 는 역할이 아니다 · 아테나에 넘김: ✅"
+has "사건 기록 — lead" "$EVENTS" '"result":"lead"'
+check "원문은 .lead.md 로 남김 · 넘김 파일은 비움" "$(ls "$SEND/sent" | grep -cE -- '-pm-svc-fe-[0-9a-f]{8}\.lead\.md$')$([ -f "$SEND/svc-fe.md" ] && echo y || echo n)" 1n
+hasnt "pane 에 넣지 않음" "$WORK/log" "pane run"
+check "새로 띄우지도 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+touch "$WORK/lead-fail"; write outsider '실패 시험'; hook pm "$SEND/outsider.md" > /dev/null; rm -f "$WORK/lead-fail"
+has "아테나에 못 넘기면 ⚠️" <(progress "$PM_PLAN") "- [ ] [pm → outsider] 실패 시험 — ⚠️ 아테나에 넘기지 못함"
+rm -rf "$SEND/sent" "$WORK/lead"
 
 echo "▶ 받는 역할 pane 이 같은 칸에 있으면 그 pane 에"
 LEGAL_PANES='[{"id":"p1","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p7","workspace_id":"w2","agent":"claude","label":"🤖 legal · other"},{"id":"p2","workspace_id":"w1","agent":"claude","label":"🤖 legal · tea-box · 법"}]'
@@ -122,6 +143,39 @@ has "받는 쪽 Progress 줄" <(progress plans/task/20261208-legal-tea.md) "- [ 
 check "Progress 다음 절(Next)은 그대로" "$(grep -c '^### Next' "$BODY/$PM_PLAN")" 1
 has "사건 기록 role-send sent" "$EVENTS" '"result":"sent"'
 check "delegate 는 부르지 않음" "$([ -f "$WORK/delegate" ] && echo y || echo n)" n
+
+echo "▶ 같은 두 역할은 10분 안에 3번까지 — 그다음은 아테나에게"
+stamp_ago() { python3 -c 'import datetime,sys; print((datetime.datetime.now()-datetime.timedelta(seconds=int(sys.argv[1]))).strftime("%Y%m%d-%H%M%S"))' "$1"; }
+OTHER="$BODY/docs/knowledge/items/cake-box/send/sent"
+rm -rf "$SEND/sent"; mkdir -p "$SEND/sent" "$OTHER"
+: > "$SEND/sent/$(stamp_ago 120)-pm-legal-00000001.md"            # 센다
+: > "$OTHER/$(stamp_ago 60)-legal-pm-00000002.md"                 # 센다 — 반대 방향 · 다른 아이템
+: > "$SEND/sent/$(stamp_ago 660)-pm-legal-00000003.md"            # 11분 전
+: > "$SEND/sent/$(stamp_ago 60)-pm-legal-00000004.lead.md"        # 아테나에 넘긴 글
+: > "$SEND/sent/$(stamp_ago 60)-pm-tech-00000005.md"              # 다른 역할
+: > "$WORK/log"
+write legal '세 번째 글'; PAIR_MAX=3 hook pm "$SEND/legal.md" > /dev/null
+has "3번째 — 그대로 전함" "$WORK/log" "pane run p2 [pm → legal] 세 번째 글"
+check "3번째 — 아테나에 안 감" "$([ -f "$WORK/lead" ] && echo y || echo n)" n
+: > "$WORK/log"
+write legal '네 번째 글'; out="$(PAIR_MAX=3 hook pm "$SEND/legal.md")"
+hasnt "4번째 — 전하지 않음" "$WORK/log" "pane run p2"
+case "$out" in *"아테나에게 넘긴다"*"10분 안에 3번"*) echo "  ✔ 4번째 — 이유 안내" ;; *) echo "  ✖ 4번째 안내 ($out)"; FAIL=1 ;; esac
+has "4번째 — 아테나에 글" "$WORK/lead" "글: 네 번째 글"
+write tech '다른 역할'; PAIR_MAX=3 hook pm "$SEND/tech.md" > /dev/null
+check "다른 역할과는 따로 셈" "$(grep -c '' "$WORK/lead")" 1
+rm -rf "$OTHER" "$WORK/lead" "$WORK/delegate" "$SEND/sent"; rm -f "$BODY/plans/task/"*-tech-*
+# 두 번 주고받은 뒤 서로 다른 아이템에서 양쪽이 동시에 — 하나만 전한다(역할 쌍 잠금)
+ITEMS="$BODY/docs/knowledge/items"; mkdir -p "$SEND/sent"
+: > "$SEND/sent/$(stamp_ago 120)-pm-legal-00000001.md"; : > "$SEND/sent/$(stamp_ago 60)-legal-pm-00000002.md"
+for number in 1 2 3 4 5 6 7 8; do
+  from=pm to=legal; [ $((number % 2)) = 0 ] && from=legal to=pm
+  mkdir -p "$ITEMS/race-$number/send"; echo "동시 $number" > "$ITEMS/race-$number/send/$to.md"
+  ( PAIR_MAX=3 hook "$from" "$ITEMS/race-$number/send/$to.md" > /dev/null ) &
+done
+wait
+check "동시에 8건 — 직접 전함 1 · 아테나 7" "$(ls "$ITEMS"/race-*/send/sent | grep -cE -- '-[0-9a-f]{8}\.md$')/$(ls "$ITEMS"/race-*/send/sent | grep -c -- '\.lead\.md$')" 1/7
+rm -rf "$ITEMS"/race-* "$WORK/lead" "$WORK/delegate" "$SEND/sent"; rm -f "$BODY/plans/task/"*-race-*
 
 echo "▶ 아이템에 이어진 레포 칸 — 팩 repos[].items (아이템 tea-box → 레포 svc)"
 cp "$BODY/pack/pack.json" "$WORK/pack.bak"

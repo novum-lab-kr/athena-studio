@@ -16,9 +16,22 @@ import { isTemplatePlaceholder } from './plan-bind.mjs'
 //   모두 머지됐고 그 브랜치 · 워크트리를 가리키는 빈 칸이 없으면 그 계획서는 이 pane 몫이 끝난 것으로 본다(branchFinished).
 //   여러 레포 계획서는 레포까지 같아야 자기 PR 이다(다른 레포의 같은 이름 브랜치 PR 로 닫지 않는다 · PR #390 리뷰).
 //   자기 브랜치 PR 이 없거나 레포 · 브랜치를 못 읽으면 계획서 전체 기준 그대로(닫지 않는 쪽)
+//   오래 쉰 pane(2026-12-22 사용자 결정 — 머지할 PR 이 없는 조사 · 역할 논의 pane 이 계속 쌓였다): 계획서가 안 끝났어도 마지막 차례가 끝난 지
+//   REST_CLOSE_MS(24시간)가 넘으면 닫는다(restedLong). 나머지 조건(쉼 · 안 봄 · 선택 창 · 초안 · 요청 · 미커밋)은 그대로. 차례 기록이 없으면 닫지 않는다
 
 /** 끝나고 이만큼 계속 쉬어야 닫는다 — 머지 직후 아테나가 이어 시킬 틈(ATHENA_BOARD_PANE_CLOSE_MS 로 바꾼다 · 시험) */
 export const CLOSE_AFTER_MS = 10 * 60 * 1000
+
+/** 계획서가 안 끝났어도 이만큼 아무 차례가 없으면 닫는다(ATHENA_BOARD_PANE_REST_MS 로 바꾼다 · 시험) */
+export const REST_CLOSE_MS = 24 * 60 * 60 * 1000
+
+/** 마지막 차례가 끝난 지 restMs 가 넘었나 — 차례 상태 파일(scripts/lib/agent_turn.py)로 본다. 파일이라 현황판을 다시 켜도 이어 센다.
+ * 기록이 없거나 · 차례가 안 끝났거나(일하는 중 · 물음 · 권한 창) · 백그라운드 명령이 남았으면 false(닫지 않는 쪽)
+ * @param {{ state?: string, ts?: number, background?: number } | null} turn @param {number} now @param {number} restMs */
+export const restedLong = (turn, now, restMs) => {
+  const endedAt = Number(turn?.ts) * 1000
+  return turn?.state === 'done' && !turn.background && endedAt > 0 && now - endedAt >= restMs
+}
 
 /** pane 앞이 쉬는가 — 데몬 pane 모양(foreground_status 가 있으면 그것 · 없으면 agent_status)
  * @param {{ foreground_status?: string, agent_status?: string }} pane */
@@ -67,11 +80,11 @@ export const inputOf = (agent, text) => {
 export const hasDraft = (agent, text) => text === null || inputOf(agent, text) !== ''
 
 /** 지금 닫아도 되나 — '' 또는 막는 까닭(로그 · 시험용 한 낱말)
- * @param {{ raw: { foreground_status?: string, agent_status?: string, focused?: boolean } | undefined, plansDone: boolean, menu: boolean, draft: boolean, request: boolean, dirty: boolean }} input
- *   raw — 데몬 pane(pane list) · plansDone — 이 pane 이 묶인 계획서가 모두 끝남 · menu — 선택 창 · draft — 입력칸에 보내지 않은 글(또는 모름) · request — 이 pane 의 열린 요청 · dirty — 미커밋 변경(또는 모름) */
-export const closeBlock = ({ raw, plansDone, menu, draft, request, dirty }) => {
+ * @param {{ raw: { foreground_status?: string, agent_status?: string, focused?: boolean } | undefined, plansDone: boolean, rested?: boolean, menu: boolean, draft: boolean, request: boolean, dirty: boolean }} input
+ *   raw — 데몬 pane(pane list) · plansDone — 이 pane 이 묶인 계획서가 모두 끝남 · rested — 24시간 쉼(restedLong · 계획서가 안 끝났어도 닫는다) · menu — 선택 창 · draft — 입력칸에 보내지 않은 글(또는 모름) · request — 이 pane 의 열린 요청 · dirty — 미커밋 변경(또는 모름) */
+export const closeBlock = ({ raw, plansDone, rested = false, menu, draft, request, dirty }) => {
   if (!raw) return 'gone'
-  if (!plansDone) return 'plan-open'
+  if (!plansDone && !rested) return 'plan-open'
   if (!paneIdle(raw)) return 'working'
   if (raw.focused) return 'focused'
   if (menu) return 'menu'

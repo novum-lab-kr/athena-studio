@@ -1,4 +1,5 @@
 {
+  "Simplify agent flow — close panes idle for 24 hours, skip review for docs-only PRs": "简化 Agent 流程 — 关闭空闲 24 小时的 pane，仅改文档的 PR 跳过评审",
   "Lightweight tasks default to Opus 5.6": "轻量任务默认模型改为 Opus 5.6",
   "Fix Athena background chats writing over another Athena pane's record and handoffs": "修复移到后台的雅典娜对话覆盖其他雅典娜 pane 记录与委派来源的问题",
   "Add fresh chat restart for agents before a second compaction — work continues from the plan": "新增 Agent 对话在第二次压缩前转入新对话的功能 — 按计划书继续",

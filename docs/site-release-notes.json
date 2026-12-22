@@ -1,4 +1,13 @@
 {
+  "0.101": [
+    {
+      "tag": "new",
+      "en": "Simplify agent flow — close panes idle for 24 hours, skip review for docs-only PRs",
+      "ko": "에이전트 흐름 간소화 — 24시간 쉰 pane 닫기 · 문서만 바뀐 PR 리뷰 생략",
+      "ja": "エージェントの流れを簡素化 — 24時間休んだ pane を閉じ、文書だけの PR はレビューを省略",
+      "zh": "简化 Agent 流程 — 关闭空闲 24 小时的 pane，仅改文档的 PR 跳过评审"
+    }
+  ],
   "0.100": [
     {
       "tag": "new",
