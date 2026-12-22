@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add fresh chat restart for agents before a second compaction — work continues from the plan
 
+### Improved
+- Lightweight tasks default to Opus 5.6
+
 ### Fixed
 - Fix checks re-running at review and merge for repos on the shared check script
 - Fix Athena background chats writing over another Athena pane's record and handoffs

@@ -35,7 +35,7 @@ reviewer 닫기 감시는 명령 실행 그룹과 별도 세션으로 띄운다(
 
 ## 모델 — 작업 크기를 고른다(`--size small|normal`)
 
-모델은 팩 `models` · 프로필 `model:` 로 정해진다(`docs/pack.md` "pack.json"). 모델은 선택한 엔진의 값을 따른다. Claude 경량 작업의 기본은 Opus 5.5 다. 아테나가 레포 담당에게 맡길 때는 크기를 꼭 고른다 — 진짜 단순한 수정은 `--size small`(Sonnet), 그 밖은 `--size normal`(위에서 정한 모델 그대로). 안 고르면 `delegate.sh` 가 띄우지 않는다(끄기 `ATHENA_SKIP_SIZE_CHECK=1` · 2026-12-17 사용자 승인 — 글로만 두니 지켜지지 않았다). 지시 없는 `/call` · 역할 에이전트 · reviewer · `--resume` · 현황판 · 자동 리뷰는 검사하지 않는다
+모델은 팩 `models` · 프로필 `model:` 로 정해진다(`docs/pack.md` "pack.json"). 모델은 선택한 엔진의 값을 따른다. Claude 경량 작업의 기본은 Opus 5.6 다. 아테나가 레포 담당에게 맡길 때는 크기를 꼭 고른다 — 진짜 단순한 수정은 `--size small`(Sonnet), 그 밖은 `--size normal`(위에서 정한 모델 그대로). 안 고르면 `delegate.sh` 가 띄우지 않는다(끄기 `ATHENA_SKIP_SIZE_CHECK=1` · 2026-12-17 사용자 승인 — 글로만 두니 지켜지지 않았다). 지시 없는 `/call` · 역할 에이전트 · reviewer · `--resume` · 현황판 · 자동 리뷰는 검사하지 않는다
 
 - **진짜 단순한 수정** = 문구 · 스타일 국소 수정이나 그와 같은 크기의 일로, 로직 · 데이터 · 권한 · 외부 계약에 닿지 않고 원인 조사가 필요 없는 것. 애매하면 `--size normal`
 - `--model` 은 이번 한 번 띄울 때만 쓰고 `--size small` · 팩 값 · 프로필보다 먼저다(크기는 그래도 고른다). 이름이 이상하면 띄우지 않는다

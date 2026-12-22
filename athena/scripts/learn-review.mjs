@@ -18,7 +18,7 @@
  *   - 출력·이슈에 대화 원문을 옮기지 않는다(LLM 이 쓴 규칙·근거 한 줄만)
  *   - 같은 계획서·같은 HEAD 는 한 번만(계획서 Checkpoint "- Learn review:" 줄)
  *
- * 모델: 팩 pack.json "models.learnReview"(docs/pack.md "pack.json" · 새 팩 기본 sonnet) — 없으면 기본 모델. learn-reviewer.md 의 frontmatter model: 은 보지 않는다
+ * 모델: 팩 pack.json "models.learnReview"(docs/pack.md "pack.json" · 새 팩 기본 claude-opus-5-6) — 없으면 기본 모델. learn-reviewer.md 의 frontmatter model: 은 보지 않는다
  */
 import { closeSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
