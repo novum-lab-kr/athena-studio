@@ -55,7 +55,7 @@ import { claudeLimited, claudeTokens, codexReviewArgs, codexTokens, readCodexSet
 import { shadowOn } from './lib/full-verify.mjs'
 import { HANDOFF_PREFIX, HANDOFF_WORKFLOW, WAITING as HANDOFF_WAITING, handoffFile, handoffOn } from './lib/handoff.mjs'
 import {
-  BASE_MERGED, FAST_LAST, FAST_MAX_ROUNDS, FAST_PATH, FAST_REVIEWS, PR_REVIEWERS, REVIEW_OFF, SHORT_REVIEW, SHORT_REVIEWERS, SHORT_REVIEW_LABEL, shortReviewOutcome, shortStopResult, repoFlow, REVIEW_SCHEMA, TAKEOVER, aggregate, autoDecisionLine, baseMergeRound, autoLines, autoMergeRepos, conflictNotice, decisionNotice, decisionsForConsole,
+  BASE_MERGED, FAST_LAST, FAST_MAX_ROUNDS, FAST_PATH, FAST_REVIEWS, PR_REVIEWERS, REVIEW_OFF, REVIEW_SKIPPED, reviewSkipVerdict, wasReviewSkipped, SHORT_REVIEW, SHORT_REVIEWERS, SHORT_REVIEW_LABEL, shortReviewOutcome, shortStopResult, repoFlow, REVIEW_SCHEMA, TAKEOVER, aggregate, autoDecisionLine, baseMergeRound, autoLines, autoMergeRepos, conflictNotice, decisionNotice, decisionsForConsole,
   PARTIAL_APPROVAL, ADVISORY_ISSUE_SUFFIX, advisoryIssue, fixInstruction, mergePartResults, packDiffParts, partForPrompt, grantsTakeover, omittedSection, partialApproval, partialCount, repoGeneratedPatterns, linguistGeneratedRules, missedFiles, inheritedResult, inheritedSlotIndex, isTakeoverRound, lineupNote, pendingDecisionLine, priorApproval, reviewerSlot, CLAUDE_LIMIT_REASON, takeoverEligible, withPendingDecisionLine, withoutPendingDecisionLine, mergeNotice, needsReview, nextRound, reviewComment, securityResumable, securityResumeOf, reviewerBrief, repoAgentShare, singleRepoPlan, singleRepoSkipReason, withAutoSkipLine, skipsMergeConfirm,
   validReview, withAutoLine, withDecisionLines, workRefOf, verifyFailNotice, verifyFailureOf, verifyTailNote,
   DIRECT_MERGED, directMergeDone, directMergeMessage, directMergeNotice, planTitleOf, prBaseOf, prMergeMethod, withDirectMergeLine,
@@ -535,7 +535,8 @@ const handle = async (planArg, prArg, { dryRun = false, head = '' } = {}) => {
   const ref = { ...workRef, worktree: prWorktree(repo, pr.headRefName, workRef.worktree) }
   if (ref.worktree !== workRef.worktree) console.log(`  ↪ PR 브랜치 ${pr.headRefName} 의 워크트리 ${ref.worktree}(Work ref 는 ${workRef.worktree || '없음'})`)
   const baseMerge = Boolean(known) && !String(sha).startsWith(known.sha) && isBaseMerge(ref.worktree, known.sha, sha, pr.baseRefName)
-  const round = baseMergeRound(known, nextRound(known, sha), baseMerge)
+  // 리뷰 생략한 HEAD 뒤의 새 커밋은 라운드 1 — 아직 아무도 리뷰하지 않았으니 리뷰 횟수를 쓰지 않는다
+  const round = wasReviewSkipped(known) ? 1 : baseMergeRound(known, nextRound(known, sha), baseMerge)
   const flow = repoFlow(config, repo)
   // ⚡ 빠른 길 — 리뷰를 켠 모든 PR(2026-11-08 #267 46분 · 2026-11-25 사용자 지시로 PR 크기와 상관없이 최대 3번: 1차 전체 → 고친 커밋 2차 · 3차 바뀐 부분 리뷰 → 남으면 멈춤).
   // 레포 "fastPath" 키 · 계획서 "- Fast path:" 줄은 읽지 않는다(2026-11-25 옵션 없앰 — 옛 팩에 있어도 무시). 리뷰 끔 레포는 어차피 리뷰어를 부르지 않는다
@@ -549,13 +550,21 @@ const handle = async (planArg, prArg, { dryRun = false, head = '' } = {}) => {
   if (resume) {
     console.log(`  ↪ 보안 검토 결과가 남았다 — 리뷰는 다시 하지 않고 라운드 ${known.round} 그대로 머지 단계를 이어 간다`)
     if (dryRun) return console.log('── 할 일: 머지 단계 이어 가기(보안 검토 결과 뒤)\n(--dry-run — 계획서 · pane · 요청 · 머지 모두 하지 않았다)')
-    return prepareMerge({ planPath, planFile, repo, number, sha, round: known.round, ref, pr, org, summary: resume.summary, reviewOff: resume.reviewOff, takeover: resume.takeover, config, reviewers: resume.takeover ? SHORT_REVIEWERS : limits.reviewers, fast })
+    return prepareMerge({ planPath, planFile, repo, number, sha, round: known.round, ref, pr, org, summary: resume.summary, reviewOff: resume.reviewOff, reviewSkipped: resume.reviewSkipped, takeover: resume.takeover, config, reviewers: resume.takeover ? SHORT_REVIEWERS : limits.reviewers, fast })
   }
 
   // 리뷰 끔 — 리뷰어를 부르지 않고 안 정한 결정 · 같은 HEAD 검증 · 충돌만 본 뒤 머지 단계로. 라운드를 쓰지 않는다(리뷰를 다시 켜도 상한에 걸리지 않게)
   if (!flow.review) {
     if (dryRun) return console.log(`── 할 일: ${REVIEW_OFF} — 리뷰 없이 같은 HEAD 검증(reuse.sh 엄격) · 충돌 확인 → 머지 단계\n(--dry-run — 계획서 · pane · 요청 · 머지 모두 하지 않았다)`)
     return prepareMerge({ planPath, planFile, repo, number, sha, round: 1, ref, pr, org, summary: null, reviewOff: true, config })
+  }
+
+  // 리뷰 생략 — 문서 · 문구 · 설정 값만 바뀐 PR 은 리뷰 끔과 같은 길(안 정한 결정 · 보안 · 같은 HEAD 검증 · 충돌)로 바로 간다(lib reviewSkipVerdict)
+  const skip = reviewSkipVerdict({ files: prFiles(ref.worktree, pr.baseRefName, sha), flagged: planRiskFlags(planText), marked: planWideMark(planText), known })
+  if (skip.skip) {
+    console.log(`  ⏭ ${REVIEW_SKIPPED} — ${skip.why}`)
+    if (dryRun) return console.log(`── 할 일: ${REVIEW_SKIPPED} — 리뷰 없이 같은 HEAD 검증(reuse.sh 엄격) · 충돌 확인 → 머지 단계\n(--dry-run — 계획서 · pane · 요청 · 머지 모두 하지 않았다)`)
+    return prepareMerge({ planPath, planFile, repo, number, sha, round, note: skip.why, ref, pr, org, summary: null, reviewSkipped: true, config, fast })
   }
 
   // base 합침은 상한을 넘은 라운드여도 멈추거나 이어받지 않고 한 번 리뷰한다
@@ -803,6 +812,7 @@ const reviewLegacyTakeover = async (job, line) => {
 
 const unreviewedNote = (job) => {
   if (job.takeover) return `(${job.fast ? `${FAST_PATH} · ` : ''}${FAST_LAST} — 바뀐 부분 ${SHORT_REVIEW} 후 머지)`
+  if (job.reviewSkipped) return `(${REVIEW_SKIPPED} — 리뷰 없이 검증만으로 머지)`
   return job.reviewOff ? `(${REVIEW_OFF} — 리뷰 없이 검증만으로 머지)` : ''
 }
 
@@ -928,13 +938,14 @@ const settledMergeable = async (org, repo, number, current) => {
 }
 const RETRY_HINT = '원인을 해결한 뒤 계획서의 "- Auto review:" 줄을 지우면 다시 돈다(같은 HEAD 는 다시 감지하지 않는다).'
 
-// summary 가 null 이면 리뷰 없이 온 HEAD — 레포가 리뷰 끔(reviewOff). takeover 는 상한 뒤 이어받은 HEAD 의 짧은 리뷰 승인(summary 있음 · 결정 C → 결정 1).
+// summary 가 null 이면 리뷰 없이 온 HEAD — 레포가 리뷰 끔(reviewOff)이거나 문서 · 문구 · 설정 값만 바뀐 PR(reviewSkipped). takeover 는 상한 뒤 이어받은 HEAD 의 짧은 리뷰 승인(summary 있음 · 결정 C → 결정 1).
 // 같은 길 · 줄 · 요청 글만 다르다. reviewers · fast — 리뷰를 켠 PR 이면 1 · true(사건 · 머지 job 에 남긴다) · 상한은 FAST_MAX_ROUNDS
-const prepareMerge = async ({ planPath, planFile, repo, number, sha, round, note = '', ref, pr, org, summary, reviewOff = false, takeover = false, config, reviewers = PR_REVIEWERS, fast = false }) => {
+const prepareMerge = async ({ planPath, planFile, repo, number, sha, round, note = '', ref, pr, org, summary, reviewOff = false, reviewSkipped = false, takeover = false, config, reviewers = PR_REVIEWERS, fast = false }) => {
   const max = FAST_MAX_ROUNDS
   const line = { repo, number, sha, round, note }
   const unreviewed = summary === null
   const stagedApproval = () => {
+    if (reviewSkipped) return { stage: REVIEW_SKIPPED, passed: `${REVIEW_SKIPPED}(리뷰 없이 검증만으로 머지)`, reason: `${note || '문서 · 문구 · 설정 값만'} 바뀌어 리뷰 없이`, brief: '문서 · 문구 · 설정 값만 바뀌어 리뷰를 생략' }
     if (unreviewed) return { stage: REVIEW_OFF, passed: `${REVIEW_OFF}(리뷰 없이 검증만으로 머지)`, reason: '레포가 리뷰 끔이라 리뷰 없이', brief: '레포가 리뷰 끔(리뷰 없음)' }
     if (takeover) return { stage: FAST_LAST, passed: `${FAST_LAST}(바뀐 부분 ${SHORT_REVIEW} 후 머지)`, reason: `${TAKEOVER} — 리뷰 상한(${max}) 뒤 고친 커밋을 바뀐 부분만 ${SHORT_REVIEW} 승인(${note}) ·`, brief: `리뷰 상한 뒤 이어받은 커밋의 ${SHORT_REVIEW}는 승인` }
     return { stage: '승인', passed: `승인 ${summary.approvals}/${reviewers}`, reason: `자동 리뷰 승인 ${summary.approvals}/${reviewers}(${note || '리뷰어 하나'}) ·`, brief: `리뷰는 승인(${summary.approvals}/${reviewers})` }
@@ -1002,7 +1013,7 @@ const prepareMerge = async ({ planPath, planFile, repo, number, sha, round, note
     console.log(`  측정: ${measureLine(measurePr(readEvents(ROOT), { repo, pr: number }))} · 이 처리의 검증 실행 ${verifyStats.runs}번(${Math.round(verifyStats.ms / 1000)}초 · 재사용은 0초)`)
     return
   }
-  const job = { plan: planFile, repo, number, sha, round, note, worktree: ref.worktree, base: pr.baseRefName, root: REAL_ROOT, packId: BOOT_PATHS.packId, ...(takeover ? { takeover: true, shortReviewed: sha } : {}), ...(reviewOff ? { reviewOff: true } : {}), ...(fast ? { fast: true } : {}) }
+  const job = { plan: planFile, repo, number, sha, round, note, worktree: ref.worktree, base: pr.baseRefName, root: REAL_ROOT, packId: BOOT_PATHS.packId, ...(takeover ? { takeover: true, shortReviewed: sha } : {}), ...(reviewOff ? { reviewOff: true } : {}), ...(reviewSkipped ? { reviewSkipped: true } : {}), ...(fast ? { fast: true } : {}) }
   if (skipsMergeConfirm(config, repo)) {
     // 레포가 "autoMergeConfirm": false — 머지 확인 요청을 열지 않고, [머지] 를 고른 것과 같은 경로(다시 확인 → draft 풀기 → squash · PR 안에 merge 커밋이 있으면 merge 커밋)로 바로.
     // 확인 대기와 같은 confirm/ 파일로 둔다 — GitHub 가 계산 중(UNKNOWN)이면 처리기가 30초마다 다시 본다(--kick 도 이 파일로 처리기를 띄운다)
@@ -1148,6 +1159,12 @@ const numstatFiles = (text) => String(text ?? '').split('\n').filter(Boolean).ma
   const [added, deleted, ...rest] = row.split('\t')
   return { path: rest.join('\t'), added: Number(added) || 0, deleted: Number(deleted) || 0 }
 })
+// PR 이 base 에서 바꾼 파일 — 못 읽으면 null(그러면 리뷰한다). 워크트리 HEAD 가 아니라 PR HEAD(sha)로 센다. 이름 바꾸기는 지움 + 더함으로(코드 → 문서로 옮긴 것이 문서로 보이지 않게)
+const prFiles = (worktree, base, sha) => {
+  if (!worktree || !existsSync(worktree) || git(worktree, ['fetch', '--quiet', 'origin', base]) === null) return null
+  const changed = git(worktree, ['-c', 'core.quotePath=false', 'diff', '--no-renames', '--numstat', `origin/${base}...${sha}`])
+  return changed === null ? null : numstatFiles(changed)
+}
 const reviewerPaneOf = (planText, branch) => String(planText ?? '').split('\n').filter((line) => line.startsWith('- Review:') && `${line} `.includes(`🌿 ${branch} `)).at(-1)?.match(/pane (\S+) \(reviewer\)/)?.[1] ?? ''
 const directReviewGate = async (job, planPath) => {
   const { repo, branch, sha, base, worktree, plan: planFile } = job

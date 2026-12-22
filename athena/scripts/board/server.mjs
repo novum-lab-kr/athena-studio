@@ -67,19 +67,21 @@ import { codexMemorySources } from './codex-memory.mjs'
 import { createGithubIssueWatch, GITHUB_ISSUES_EVERY_MS, watchedRepos } from './github-issues.mjs'
 import { frontValue } from '../lib/front-value.mjs'
 import { cleanupWorktree, withCleanupLine, worktreePathsOf } from './worktree-cleanup.mjs'
-import { branchFinished, CLOSE_AFTER_MS, closeBlock, createCloseTimer, hasDraft, openStepsFor, paneIdle, prBranchesOf } from './pane-close.mjs'
+import { branchFinished, CLOSE_AFTER_MS, closeBlock, createCloseTimer, hasDraft, openStepsFor, paneIdle, prBranchesOf, REST_CLOSE_MS, restedLong } from './pane-close.mjs'
 import { languageOf, readDictionaries, translate } from './i18n.mjs'
 import { autoDoneDone, autoReopenedFor, clearReopened, needsAutoReopen, reopenLines, boardPaneOf, boundPaneIds, checkpointOf, DONE_KEEP_DAYS, field, followUpDue, followUpIssue, hasOpenSteps, issueLinksOf, nextPaneWatch, plain, TEMPLATE_PLACEHOLDER_LINES, planFiles, planRefs, progressOf, PROTECTED_BRANCH, readPaneSessions, statusOf } from './plan-bind.mjs'
 
-// 묶인 pane 의 마지막 차례 시각(ms) — 차례 상태 파일(scripts/lib/agent_turn.py)의 ts(초). 없거나 못 읽으면 0
-const paneTurnAt = (paneId) => {
-  if (!BOOT_PATHS.state) return 0
+// pane 의 차례 상태 파일(scripts/lib/agent_turn.py) — 없거나 못 읽으면 null
+const paneTurn = (paneId) => {
+  if (!BOOT_PATHS.state) return null
   try {
-    return (Number(JSON.parse(readFileSync(join(BOOT_PATHS.state, 'agent-turn', `${paneId}.json`), 'utf8')).ts) || 0) * 1000
+    return JSON.parse(readFileSync(join(BOOT_PATHS.state, 'agent-turn', `${paneId}.json`), 'utf8'))
   } catch {
-    return 0
+    return null
   }
 }
+// 묶인 pane 의 마지막 차례 시각(ms) — 차례 상태 파일의 ts(초). 없으면 0
+const paneTurnAt = (paneId) => (Number(paneTurn(paneId)?.ts) || 0) * 1000
 // 자동 리뷰 대기열에 든 계획서(*.json — 기다림 · *.json.working — 처리기가 리뷰하는 중). 자리는 scripts/pr-auto.mjs QUEUE_DIR 와 같은 규칙.
 // 대기열 파일의 plan 은 넣은 쪽에 따라 절대 경로일 수 있어 plans/ 뒤로 맞춘다. 못 읽으면 빈 목록(진행 칸에서 'review' 만 빠진다)
 const queuedPlans = () => {
@@ -535,9 +537,13 @@ const autoDonePlans = async (plans, panesAvailable) => {
 
 // ── 끝난 에이전트 pane 자동 닫기(pane-close.mjs · 2026-11-12 사용자 요청) ──
 // 묶인 계획서가 모두 끝나고(planFinished — 안 끝난 계획서는 그 pane 자기 브랜치 몫이 끝났으면 끝난 것으로 · paneBranchDone) 쉬는 상태가 CLOSE_AFTER_MS 이어지면 scripts/screen pane close 로 닫는다(pane 안 프로그램을 끄지 않는다).
+// 계획서가 안 끝났어도 24시간 쉰 pane 은 닫는다(restedLong · 2026-12-22 사용자 결정) — 계획서는 그대로 남고, 1시간 뒤 이어 갈 이슈가 생긴다(followUpClosedPlans).
 // 닫히면 다음 수집에 자동 완료 → 보관 · 워크트리 정리가 이어진다. 닫은 것은 묶인 계획서 Checkpoint 의 `- Pane closed:` 줄에만 적는다 — 아테나 pane 에는 넣지 않는다(할 일 없는 알림 · 2026-11-26)
 const closeAfterEnv = Number(process.env.ATHENA_BOARD_PANE_CLOSE_MS)
 const closeTimer = createCloseTimer(process.env.ATHENA_BOARD_PANE_CLOSE_MS && closeAfterEnv >= 0 ? closeAfterEnv : CLOSE_AFTER_MS)
+const restCloseEnv = Number(process.env.ATHENA_BOARD_PANE_REST_MS)
+const restCloseMs = process.env.ATHENA_BOARD_PANE_REST_MS && restCloseEnv >= 0 ? restCloseEnv : REST_CLOSE_MS
+const paneRested = (paneId) => restedLong(paneTurn(paneId), Date.now(), restCloseMs)
 // 자동 완료 앞의 조건과 같다(autoDonePlans) — PR 이 모두 머지(머지 없이 닫힌 것은 빼고 하나 이상) · 바로 머지 끝 · 남은 단계 칸 없음 · 사람이 되돌린 것 아님. Status done 이면 끝
 const planFinished = async (plan) => {
   if (plan.archived || hasOpenSteps(plan.progress)) return false
@@ -601,13 +607,14 @@ const paneBranchDone = async (open, raw) => {
 }
 // 닫기 직전 다시 보기 — pane 목록 · 화면을 새로 읽어 앞이 쉬는지 · 보고 있지 않은지 · 선택 창 · 입력칸 초안을 다시 판정한다.
 // '' 이면 닫아도 된다 · 그 밖에는 막는 까닭(목록을 못 읽으면 'unread')
-const recheckPane = async (paneId) => {
+// plansDone — 맡은 일이 끝나 닫는 것인가. 아니면(오래 쉼) 그 사이 새 차례가 돌았는지도 다시 본다
+const recheckPane = async (paneId, plansDone) => {
   const listed = await screen(['pane', 'list', '--agent-only'])
   if (!Array.isArray(listed?.panes)) return 'unread'
   const raw = listed.panes.find((pane) => pane.id === paneId)
   if (!raw) return 'gone'
   const text = await screenText(['pane', 'read', paneId, '--lines', '40'])
-  return closeBlock({ raw, plansDone: true, menu: menuOpen(text, raw.agent_status), draft: hasDraft(raw.agent, text), request: false, dirty: false })
+  return closeBlock({ raw, plansDone, rested: paneRested(paneId), menu: menuOpen(text, raw.agent_status), draft: hasDraft(raw.agent, text), request: false, dirty: false })
 }
 const closeFinishedPanes = async (plans, rawPanes) => {
   const live = plans.filter((plan) => !plan.archived && plan.agents.length)
@@ -623,8 +630,9 @@ const closeFinishedPanes = async (plans, rawPanes) => {
     const open = bound.filter((plan) => !finished.get(plan.id))
     const own = !plansDone && raw && paneIdle(raw) && !raw.focused ? await paneBranchDone(open, raw) : null
     if (own) plansDone = true
+    const rested = !plansDone && paneRested(paneId)
     // 싼 판정부터 — 끝나지 않았거나 일하는 pane 은 화면 · git · 요청을 읽지 않는다
-    let block = closeBlock({ raw, plansDone, menu: false, draft: false, request: false, dirty: false })
+    let block = closeBlock({ raw, plansDone, rested, menu: false, draft: false, request: false, dirty: false })
     if (!block) {
       if (requests === null) {
         try { requests = listRequests(ROOT).requests } catch { requests = undefined }
@@ -636,6 +644,7 @@ const closeFinishedPanes = async (plans, rawPanes) => {
       block = closeBlock({
         raw,
         plansDone,
+        rested,
         menu: menuOpen(text, raw.agent_status),
         // 입력칸에 보내지 않은 글 — 못 읽으면 모르니 닫지 않는다(쉼 시계도 처음부터)
         draft: hasDraft(raw.agent, text),
@@ -647,7 +656,7 @@ const closeFinishedPanes = async (plans, rawPanes) => {
     if (!closeTimer.due(paneId, !block, Date.now())) continue
     // 닫기 직전에 다시 본다 — 위에서 읽은 뒤(git · 요청 검사 동안) 사용자가 이 pane 으로 오거나 입력칸에 쓰기 시작했을 수 있다(PR #293 리뷰).
     // 바뀌었거나 못 읽으면 닫지 않고 쉼 시계를 처음부터
-    const again = await recheckPane(paneId)
+    const again = await recheckPane(paneId, plansDone)
     if (again) {
       closeTimer.forget(paneId)
       console.log(`↩️ 끝난 pane ${paneId} 닫기 취소 — 닫기 직전에 다시 보니 ${again}`)
@@ -657,8 +666,11 @@ const closeFinishedPanes = async (plans, rawPanes) => {
     closeTimer.forget(paneId)
     for (const plan of plans) plan.agents = plan.agents.filter((id) => id !== paneId)
     const ids = bound.map((plan) => plan.id).join(' · ')
-    console.log(`🚪 끝난 pane 닫음 ${paneId} — ${ids}${own ? ` · 자기 브랜치 ${own.branch}` : ''}`)
-    const closedLine = own ? `- Pane closed: ${paneId} — 자기 브랜치 ${own.branch} PR 머지됨(${stamp()})` : `- Pane closed: ${paneId} — 맡은 일이 끝남(${stamp()})`
+    console.log(`🚪 끝난 pane 닫음 ${paneId} — ${ids}${own ? ` · 자기 브랜치 ${own.branch}` : ''}${rested ? ' · 오래 쉼' : ''}`)
+    let reason = '맡은 일이 끝남'
+    if (own) reason = `자기 브랜치 ${own.branch} PR 머지됨`
+    else if (rested) reason = '24시간 쉼'
+    const closedLine = `- Pane closed: ${paneId} — ${reason}(${stamp()})`
     for (const plan of bound) {
       try {
         updatePlan(join(ROOT, plan.id), (text) => (/^- Work ref:.*$/m.test(text) ? text.replace(/^(- Work ref:.*)$/m, (line) => `${line}\n${closedLine}`) : text.replace(/^(- Status:.*)$/m, (line) => `${line}\n${closedLine}`)))

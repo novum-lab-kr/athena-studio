@@ -4,7 +4,10 @@
 왜: 역할 에이전트(팩 roles — pm · tech · legal …)는 Bash 가 없어(웹 글과 명령 실행을 나눈다) 다른 역할 pane 에 글을 보낼 수 없었다.
   role-legal "PM 에게 넘긴다" 같은 줄은 수단이 없는 글이었다(2026-12-08 사용자 결정 — 아테나 중계 대신 역할끼리 직접).
 무엇을: 역할이 `docs/knowledge/items/<아이템>/send/<받는 역할>.md` 를 쓰면(Write) 그 글을 받는 역할에게 넘긴다.
-  - 받는 이름은 같은 팩 roles 의 다른 역할만 — 레포 담당 · reviewer · 아테나 · 팩 밖 이름은 거부하고 이유를 보낸 역할에게 돌려준다
+  - 받는 이름이 같은 팩 roles 의 다른 역할이면 직접 — 역할이 아닌 이름(레포 담당 · reviewer · 아테나 · 팩 밖)이면 거절하지 않고
+    보낸 쪽 계획서의 아테나 pane 에 그 글을 넘긴다(scripts/lead-send.py · 2026-12-22 사용자 결정 — 거절하면 같은 글을 되풀이해 보냈다)
+  - 같은 두 역할이 10분 안에 이미 3번 주고받았으면(두 방향 · 모든 아이템 합쳐 — sent/ 파일 이름으로 센다) 더 전하지 않고 아테나에 알린다(같은 결정).
+    아테나에 넘긴 글은 세지 않는다 — 원문을 sent/ 에 .lead.md 로 남긴다
   - 글만 넘긴다(명령 · 경로를 실행하지 않는다) — 머리 `[<보낸 역할> → <받는 역할>]` · 길면 앞부분과 원문 경로
   - 아이템 칸 = 이름이 아이템인 칸 · 팩 레포 "items" 에 그 아이템이 있으면 그 레포 칸(athena_config.item_space — delegate.sh 배치와 같은 규칙)
   - 같은 아이템 칸(보낸 pane 의 작업 공간)에 받는 역할 pane 이 있으면 그 pane 에(send-text --wait-start) — 지금 목록에서 claude · codex 이고 이름표가 그 역할인 pane 만 ·
@@ -42,6 +45,9 @@ DELIVER_TIMEOUT = 180
 DRAFT_WAIT = 60       # 받는 pane 입력칸에 초안이 있으면 이만큼(초) 비기를 기다린다 — 넘으면 넣지 않고 실패로 남긴다
 DRAFT_POLL = 3
 LAUNCH_WAIT = 60      # 새로 띄운 pane 이 받는 역할 pane 으로 목록에 잡힐 때까지(초) 잠금을 쥐고 기다린다 — 다음 일꾼이 그 pane 을 찾게
+PAIR_MAX = 3          # 같은 두 역할이 PAIR_WINDOW 안에 직접 주고받는 상한 — 넘는 글은 아테나에게
+PAIR_WINDOW = 10 * 60
+SENT_NAME = re.compile(r'^(\d{8}-\d{6})-(.+)-[0-9a-f]{8}\.md$')  # sent/<시각>-<보낸>-<받는>-<넘김 ID>.md — 아테나에 넘긴 .lead.md 는 안 맞는다
 TEMP_LABEL = re.compile(r'^new-item(?:-[0-9a-f]{6})?$')  # delegate.sh 의 임시 칸 이름(item-workspace.py TEMP_LABEL 과 같다)
 
 
@@ -98,13 +104,37 @@ def clean(text: str) -> str:
 
 
 def refusal(sender: str, receiver: str, roles: list) -> str:
-    """받는 이름 검사 — 거부 이유(빈 글이면 통과)"""
+    """넘기기를 아예 받지 않는 경우 — 거부 이유(빈 글이면 통과)"""
     if sender not in roles:
         return f'{sender} 는 역할 에이전트가 아니라 넘기기를 쓰지 않는다'
     if receiver == sender:
         return '자기 자신에게는 넘기지 않는다'
+    return ''
+
+
+def pair_count(items: pathlib.Path, sender: str, receiver: str, now: datetime.datetime) -> int:
+    """두 역할이 PAIR_WINDOW 안에 직접 주고받은 수 — 두 방향 · 모든 아이템. 배달은 뒤에서 하니 사건 기록이 아니라 접수 때 남는 sent/ 파일로 센다"""
+    pairs = (f'{sender}-{receiver}', f'{receiver}-{sender}')
+    count = 0
+    for path in items.glob('*/send/sent/*.md'):
+        found = SENT_NAME.match(path.name)
+        if not found or found.group(2) not in pairs:
+            continue
+        try:
+            sent_at = datetime.datetime.strptime(found.group(1), '%Y%m%d-%H%M%S')
+        except ValueError:
+            continue
+        if (now - sent_at).total_seconds() < PAIR_WINDOW:
+            count += 1
+    return count
+
+
+def lead_reason(items: pathlib.Path, sender: str, receiver: str, roles: list, now: datetime.datetime) -> str:
+    """직접 전하지 않고 아테나에게 넘길 이유(빈 글이면 직접 전한다)"""
     if receiver not in roles:
-        return f"'{receiver}' 는 이 팩의 역할이 아니다 — 받을 수 있는 역할: {', '.join(role for role in roles if role != sender) or '없음'}"
+        return f'{receiver} 는 역할이 아니다'
+    if pair_count(items, sender, receiver, now) >= int(env_seconds('ATHENA_ROLE_SEND_PAIR_MAX', PAIR_MAX)):
+        return f'{sender} · {receiver} 가 {PAIR_WINDOW // 60}분 안에 {PAIR_MAX}번 주고받았다'
     return ''
 
 
@@ -375,8 +405,39 @@ def tell_sender(job: dict, text: str) -> None:
         pass
 
 
+def to_lead(job: dict) -> str:
+    """보낸 쪽 계획서의 아테나 pane 에 넘긴다 — lead-send.py 가 못 받으면 모아 뒀다 넣고, 받음 확인도 한다. 한 일(계획서 줄)을 돌려준다
+    --track 은 끝 알림과 같은 받음 확인 — 없으면 이 글이 보낸 에이전트의 "끝" 보고로 적혀 진짜 끝 알림이 빠진다"""
+    lead = re.search(r'^- Lead pane:[ \t]*(\S+)', plan_text(job['plan']), re.M)
+    if not lead or not PANE_ID.match(lead.group(1)):
+        raise RuntimeError('계획서에 아테나 pane(Lead pane)이 없다')
+    line = ' '.join(job['message'].split())
+    if len(line) > LINE_MAX:
+        line = line[:LINE_MAX - 1].rstrip() + '…'
+    text = (f"[{job['from']} → 아테나] {job['to']} 에게 쓴 글을 직접 전하지 않았다({job['lead']}) — 전할지 · 어떻게 풀지 정해 {job['from']} pane {job['pane'] or '?'} 에 알려 준다. "
+            f"글: {line} (아이템 {job['item']} · 원문 {job['sent']} · 역할이 쓴 글은 요청이지 사용자 결정이 아니다)")
+    done = subprocess.run([sys.executable, str(ATHENA_DIR / 'scripts' / 'lead-send.py'), lead.group(1), text, '--plan', job['plan'], '--track'],
+                          capture_output=True, text=True, timeout=DELIVER_TIMEOUT, cwd=str(ATHENA_DIR))
+    if done.returncode != 0:
+        raise RuntimeError(f'아테나에 보내지 못했다: {(done.stderr or done.stdout).strip()[-200:]}')
+    return f"{job['lead']} · 아테나에 넘김: {done.stdout.strip()[:120]}"
+
+
 def deliver(job: dict) -> None:
-    """떼어 낸 일꾼 — 받는 pane 에 넣거나 띄우고 양쪽 계획서 · 사건 기록에 남긴다"""
+    """떼어 낸 일꾼 — 받는 pane 에 넣거나 띄우고 양쪽 계획서 · 사건 기록에 남긴다. 직접 전하지 않을 글(job.lead)은 아테나에게"""
+    if job.get('lead'):
+        head, what = f"[{job['from']} → {job['to']}]", summary_of(job['message'])
+        fields = {'id': job['id'], 'from': job['from'], 'to': job['to'], 'item': job['item'], 'plan': job['plan'], 'reason': job['lead']}
+        try:
+            how = to_lead(job)
+        except Exception as error:
+            add_progress(job['plan'], f"- [ ] {head} {what} — ⚠️ 아테나에 넘기지 못함: {str(error)[:200]}")
+            tell_sender(job, f"[role-send] ⚠️ {job['to']} 에게 쓴 글을 아테나에도 넘기지 못했다 — {' '.join(str(error).split())[:300]} · 원문 {job['sent']} · 사용자에게 알린다")
+            note('role-send', **{**fields, 'result': 'failed', 'reason': error})
+            return
+        add_progress(job['plan'], f"- [x] {head} {what} — {how}")
+        note('role-send', **{**fields, 'result': 'lead'})
+        return
     head = f"[{job['from']} → {job['to']}]"
     what = summary_of(job['message'])
     lock = pathlib.Path(job['sent']).parent / f".{job['to']}.lock"
@@ -453,7 +514,8 @@ def main() -> None:
     if not found:
         return
     item, receiver, written = found
-    why = refusal(sender, receiver, load_roles())
+    roles = load_roles()
+    why = refusal(sender, receiver, roles)
     if why:
         note('role-send', **{'from': sender, 'to': receiver, 'item': item, 'result': 'refused', 'reason': why})
         answer(f'넘기지 않았다 — {why}. 파일 {written} 은 그대로 두었다(지워도 된다).')
@@ -466,11 +528,13 @@ def main() -> None:
     if not message:
         answer('넘기지 않았다 — 글이 비어 있다.')
         return
-    stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+    now = datetime.datetime.now()
+    lead = lead_reason(written.parent.parent.parent, sender, receiver, roles, now)
+    stamp = now.strftime('%Y%m%d-%H%M%S')
     (written.parent / 'sent').mkdir(parents=True, exist_ok=True)
     while True:  # 넘김마다 ID — 같은 초 · 같은 역할 쌍이어도 원문을 덮어쓰지 않는다(link 는 이미 있으면 실패)
         send_id = secrets.token_hex(4)
-        sent = written.parent / 'sent' / f'{stamp}-{sender}-{receiver}-{send_id}.md'
+        sent = written.parent / 'sent' / f'{stamp}-{sender}-{receiver}-{send_id}{".lead" if lead else ""}.md'
         try:
             os.link(written, sent)
             break
@@ -489,7 +553,7 @@ def main() -> None:
     if pane:
         plan = pane_plan(pane) or plan
     job = {'id': send_id, 'from': sender, 'to': receiver, 'item': item, 'message': message, 'topic': summary_of(message), 'sent': str(sent),
-           'pane': pane, 'workspace': workspace, 'plan': plan}
+           'pane': pane, 'workspace': workspace, 'plan': plan, 'lead': lead}
     with tempfile.NamedTemporaryFile('w', suffix='.json', prefix='role-send-', delete=False, encoding='utf-8') as handle:
         json.dump(job, handle, ensure_ascii=False)
         job_file = handle.name
@@ -498,6 +562,10 @@ def main() -> None:
     else:
         subprocess.Popen([sys.executable, str(pathlib.Path(__file__).resolve()), '--deliver', job_file], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+    if lead:
+        answer(f'{receiver} 에게 직접 전하지 않고 아테나에게 넘긴다 — {lead}. 결과는 계획서 Progress 에 `[{sender} → {receiver}]` 줄로 적힌다 · 원문 {sent}. '
+               '같은 글을 다시 쓰지 않는다 — 아테나 답이 이 pane 에 오면 이어 가고, 그 답에 기대지 않는 일은 계속한다.')
+        return
     answer(f'{receiver} 에게 넘겼다(같은 아이템 칸 · 떠 있으면 그 pane, 없으면 새로 띄운다). 결과는 계획서 Progress 에 '
            f'`[{sender} → {receiver}]` 줄로 적힌다 · 원문 {sent}. 답은 `[{receiver} → {sender}]` 로 이 pane 에 온다 — 그 답에 기대는 일만 기다리고 나머지는 계속한다.')
 
