@@ -1,5 +1,6 @@
 {
   "Improve Board issue list — three columns: Action required, In progress, Backlog": "이슈 목록 UI 개편 — Action required · In progress · Backlog",
+  "Fix agents shutting down a simulator in use by another pane — different temp folders per pane": "다른 pane 이 쓰는 시뮬레이터를 에이전트가 끌 수 있던 문제 수정 — pane 마다 임시 폴더가 다를 때",
   "Fix agents sometimes unable to shut down a simulator they started on a busy Mac": "맥이 바쁠 때 에이전트가 직접 켠 시뮬레이터를 못 끄던 문제 수정",
   "Fix late replies to shell startup prompts in new Athena panes — none after 10 seconds": "새 아테나 pane 의 셸 시작 질문에 늦게 답하던 문제 수정 — 10초가 지나면 답하지 않음",
   "Fix finished work staying on the board when its learning review kept failing": "배우기 검토가 계속 실패하면 끝난 작업이 현황판에서 안 빠지던 문제 수정",

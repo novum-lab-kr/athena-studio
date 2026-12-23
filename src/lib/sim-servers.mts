@@ -5,8 +5,8 @@
 // 실제 sim.mjs 호출은 창 쪽(src/main/simulator.mts)이 넘긴다(창마다 본체가 다르다)
 
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
+import { serveStateFile, serveTemps, simUsesFolder } from '../../athena/scripts/lib/sim-temp.mjs'
 
 export type ServeReply = { ok: boolean; url?: unknown }
 
@@ -22,16 +22,26 @@ export type SimServers = {
 }
 
 // 이 앱이 그 기기를 보는 중이라는 표시 — 에이전트의 sim.mjs shutdown 이 읽고 끄지 않는다(앱이 죽으면 pid 가 없어 무시된다).
-// 자리 · 이름은 코어 athena/scripts/lib/sim-owner.mjs 의 사용 표시와 같아야 한다(test/sim.test.js 가 함께 본다)
+// 자리는 코어와 같은 파일(sim-temp.mjs)이 정하고, 이름은 athena/scripts/lib/sim-owner.mjs 의 사용 표시와 같아야 한다(test/sim.test.js 가 함께 본다)
 export function markSimUse(udid: string, using: boolean): void {
-  const folder = path.join(os.tmpdir(), 'athena-sim', `${encodeURIComponent(udid)}.uses`)
-  const file = path.join(folder, `pid-${process.pid}`)
   try {
+    const folder = simUsesFolder(udid)
+    const file = path.join(folder, `pid-${process.pid}`)
     if (!using) return fs.rmSync(file, { force: true })
     fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
     fs.writeFileSync(file, '')
   } catch (error) {
     console.error(`[sim] 사용 표시를 바꾸지 못했다: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+// 그 기기 서버의 상태 파일이 이미 있나 — 있으면 다른 쪽(에이전트 · 다른 창)이 켠 서버라 끄지 않는다. 자리를 못 알아내도 있는 것으로 본다(남의 서버를 끄지 않게)
+export function hasServeState(udid: string): boolean {
+  try {
+    return serveTemps().some((temp) => fs.existsSync(serveStateFile(temp, udid)))
+  } catch (error) {
+    console.error(`[sim] 서버 상태 자리를 못 알아냈다: ${error instanceof Error ? error.message : error}`)
+    return true
   }
 }
 

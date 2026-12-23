@@ -419,16 +419,22 @@ echo '{"pane":{"id":"'"$3"'"}}'
 `,
     { mode: 0o755 },
   )
+  // 부르는 쪽마다 TMPDIR 이 다르다 — 그래도 기록은 한 자리(ATHENA_SIM_TEMP — 시험이 진짜 사용자 폴더를 쓰지 않게)
+  const envOf = (caller) => {
+    const temp = path.join(root, `tmp-${caller || 'outside'}`)
+    fs.mkdirSync(temp, { recursive: true })
+    return { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: temp, ATHENA_SIM_TEMP: root }
+  }
   const callOn = (socket, pane, ...args) => {
     const inPane = pane ? { ATHENA_STUDIO: '1', ATHENA_STUDIO_SOCKET: socket, ATHENA_STUDIO_PANE_ID: pane, ATHENA_STUDIO_CLI: path.join(bin, 'athena-studio-cli') } : {}
     const done = spawnSync(process.execPath, [CLI, ...args, '--json'], {
       encoding: 'utf8',
-      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: root, ATHENA_HEAVY_HELD: '1', ...inPane },
+      env: { ...envOf(pane), ATHENA_HEAVY_HELD: '1', ...inPane },
     })
     return { code: done.status, ...JSON.parse(done.stdout.trim().split('\n').at(-1) || '{}') }
   }
   const call = (pane, ...args) => callOn('/tmp/one.sock', pane, ...args)
-  return { root, call, callOn, state: () => fs.readFileSync(path.join(root, 'state'), 'utf8') }
+  return { root, call, callOn, envOf, state: () => fs.readFileSync(path.join(root, 'state'), 'utf8') }
 }
 
 test('CLI(가짜 simctl): shutdown — 켠 pane 만 끄고 다른 pane · pane 밖은 이유와 함께 거절', (t) => {
@@ -525,11 +531,11 @@ test('CLI(가짜 simctl): shutdown — pane 번호가 같아도 데몬이 다르
 
 test('Studio 칸이 iOS 기기를 보는 동안(앱의 사용 표시) shutdown 이 끄지 않고, 모든 창이 놓으면 끈다', (t) => {
   const { root, call, state } = fakeSimulator(t)
-  const { TMPDIR } = process.env
-  process.env.TMPDIR = root // 앱과 sim.mjs 가 같은 임시 폴더를 본다
+  const { ATHENA_SIM_TEMP } = process.env
+  process.env.ATHENA_SIM_TEMP = root // 앱의 TMPDIR 은 pane 과 다르다
   t.after(() => {
-    if (TMPDIR === undefined) delete process.env.TMPDIR
-    else process.env.TMPDIR = TMPDIR
+    if (ATHENA_SIM_TEMP === undefined) delete process.env.ATHENA_SIM_TEMP
+    else process.env.ATHENA_SIM_TEMP = ATHENA_SIM_TEMP
   })
   call('pa', 'boot', 'U1')
   const servers = createSimServers(() => true, markSimUse) // 서버는 에이전트가 켠 것
@@ -572,7 +578,7 @@ sleep 0.5
 })
 
 test('CLI(가짜 simctl): serve — pane 밖에서 서버를 준비하는 동안 shutdown 이 끄지 않고, 실패해 끝나면 끈다', async (t) => {
-  const { root, call, state } = fakeSimulator(t)
+  const { root, call, envOf, state } = fakeSimulator(t)
   call('pa', 'boot', 'U1')
   // 서버 준비가 오래 걸리다 실패한다 — 상태 파일은 아직 없다
   fs.writeFileSync(
@@ -585,7 +591,7 @@ exit 1
     { mode: 0o755 },
   )
   const proc = spawn(process.execPath, [CLI, 'serve', '--device', 'U1', '--json'], {
-    env: { PATH: `${path.join(root, 'bin')}:/usr/bin:/bin`, HOME: root, TMPDIR: root },
+    env: envOf(''),
     stdio: 'ignore',
   })
   t.after(() => proc.kill())
@@ -598,6 +604,83 @@ exit 1
   fs.writeFileSync(path.join(root, 'finish'), '')
   assert.equal(await closed, 1)
   assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+})
+
+test('CLI(가짜 simctl): serve · unserve — TMPDIR 이 다른 pane 이 켠 서버도 shutdown 이 알아보고, 끄면 끈다', (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  call('pa', 'boot', 'U1')
+  // serve-sim 은 상태 파일을 $TMPDIR/serve-sim 에 둔다(0.1.49 src/state.ts)
+  fs.writeFileSync(
+    path.join(root, 'bin', 'npx'),
+    `#!/bin/sh
+case "$*" in
+  *--kill*) rm -f "$TMPDIR/serve-sim/server-U1.json" ;;
+  *) mkdir -p "$TMPDIR/serve-sim"; echo '{"pid":${process.pid}}' > "$TMPDIR/serve-sim/server-U1.json"; echo '{"url":"http://127.0.0.1:3100"}' ;;
+esac
+`,
+    { mode: 0o755 },
+  )
+  assert.equal(call('', 'serve', '--device', 'U1').ok, true)
+  assert.match(call('pa', 'shutdown', 'U1').error ?? '껐다', /serve-sim 서버/)
+  assert.equal(state(), 'Booted')
+  // 직접 부르라고 알려 주는 쓸기 명령도 같은 서버를 찾는다
+  const swipe = call('pb', 'swipe', '0', '0', '1', '1', '--device', 'U1').error ?? ''
+  assert.ok(swipe.includes(`TMPDIR='${root}' npx -y serve-sim@`), swipe)
+  assert.equal(call('pb', 'unserve', '--device', 'U1').ok, true)
+  call('pb', 'shutdown', 'U1')
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+})
+
+test('CLI(가짜 simctl): serve 가 다른 TMPDIR 에 이미 뜬 서버를 다시 쓰면 — 끝난 뒤에도 그 서버가 살아 있는 동안 shutdown 이 끄지 않는다', async (t) => {
+  const { root, call, envOf, state } = fakeSimulator(t)
+  call('pa', 'boot', 'U1')
+  // pane 밖 터미널이 serve-sim 을 직접 띄웠다 — 상태 파일은 그 TMPDIR 에만 있다
+  const server = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+  t.after(() => server.kill())
+  const folder = path.join(envOf('').TMPDIR, 'serve-sim')
+  fs.mkdirSync(folder)
+  fs.writeFileSync(path.join(folder, 'server-U1.json'), JSON.stringify({ pid: server.pid }))
+  fs.writeFileSync(
+    path.join(root, 'bin', 'npx'),
+    `#!/bin/sh
+[ -f "$TMPDIR/serve-sim/server-U1.json" ] || exit 1
+echo '{"url":"http://127.0.0.1:3100"}'
+`,
+    { mode: 0o755 },
+  )
+  assert.equal(call('', 'serve', '--device', 'U1').ok, true)
+  assert.match(call('pa', 'shutdown', 'U1').error ?? '껐다', /쓰고 있다/)
+  assert.equal(state(), 'Booted')
+  const closed = new Promise((resolve) => server.on('close', resolve))
+  server.kill()
+  await closed
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+  assert.equal(state(), 'Shutdown')
+})
+
+test('CLI(가짜 simctl): 기록 자리가 링크면 켜기 전에 멈춘다 · 남이 읽을 수 있는 폴더면 권한을 좁힌다', (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  const folder = path.join(root, 'athena-sim')
+  const elsewhere = path.join(root, 'elsewhere')
+  fs.mkdirSync(elsewhere)
+  fs.symlinkSync(elsewhere, folder)
+  assert.match(call('pa', 'boot', 'U1').error ?? '켰다', /기록 폴더/)
+  assert.equal(state(), 'Shutdown')
+  assert.deepEqual(fs.readdirSync(elsewhere), [])
+  fs.rmSync(folder)
+  fs.mkdirSync(folder)
+  fs.chmodSync(folder, 0o755)
+  assert.equal(call('pa', 'boot', 'U1').ok, true)
+  assert.equal(fs.statSync(folder).mode & 0o777, 0o700)
+})
+
+test('시뮬레이터 기록 자리는 TMPDIR 과 무관하다(macOS 사용자 임시 폴더)', { skip: process.platform !== 'darwin' }, () => {
+  const lib = path.join(__dirname, '..', 'athena', 'scripts', 'lib', 'sim-temp.mjs')
+  const tempWith = (env) => spawnSync(process.execPath, ['--input-type=module', '-e', `import { simTemp } from ${JSON.stringify(lib)}; console.log(simTemp())`], { encoding: 'utf8', env }).stdout.trim()
+  const plain = tempWith({})
+  assert.ok(path.isAbsolute(plain), plain)
+  assert.equal(tempWith({ TMPDIR: '/tmp/somewhere-else' }), plain)
+  assert.equal(fs.statSync(plain).uid, process.getuid())
 })
 
 test('CLI(가짜 simctl): boot — heavy 를 기다리는 사이 다른 pane 이 켰으면 쓰는 쪽으로 적는다', (t) => {
@@ -634,7 +717,9 @@ case "$*" in
   *"emu avd name"*) [ -f '${root}/no-name' ] || printf 'Pixel\\nOK\\n' ;;
   *sys.boot_completed*) echo 1 ;;
   *"emu kill"*) echo "$2" > '${root}/kill' ;;
-  *exec-out*) echo exec-out >> '${root}/recorded' ;;
+  *exec-out*)
+    echo exec-out >> '${root}/recorded'
+    while [ -f '${root}/recording' ]; do sleep 0.1; done ;;
   *" shell") exec /bin/sh ;;
 esac
 exit 0
@@ -686,10 +771,10 @@ test('CLI(가짜 adb · emulator): stream — 에뮬레이터 이름을 못 읽�
 })
 
 test('CLI(가짜 adb · emulator): input 이 붙어 있는 동안 shutdown 이 끄지 않고, 끝나면 끈다', async (t) => {
-  const { root, bin, call, serial } = fakeEmulator(t)
+  const { call, envOf, serial } = fakeEmulator(t)
   call('pa', 'boot', 'Pixel')
   const proc = spawn(process.execPath, [CLI, 'input', '--platform', 'android', '--device', serial(), '--size', '100x100', '--watch-stdin'], {
-    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: root },
+    env: envOf('pb'),
   })
   t.after(() => proc.kill())
   const closed = new Promise((resolve) => proc.on('close', resolve))
@@ -699,6 +784,26 @@ test('CLI(가짜 adb · emulator): input 이 붙어 있는 동안 shutdown 이 �
   })
   assert.match(call('pa', 'shutdown', serial()).error, /입력 명령이 쓰고/)
   proc.stdin.end()
+  await closed
+  assert.equal(call('pa', 'shutdown', serial()).ok, true)
+})
+
+test('CLI(가짜 adb · emulator): stream 으로 화면을 받는 동안 TMPDIR 이 다른 pane 의 shutdown 이 끄지 않고, 끝나면 끈다', async (t) => {
+  const { root, call, envOf, has, serial } = fakeEmulator(t)
+  call('pa', 'boot', 'Pixel')
+  const recording = path.join(root, 'recording')
+  fs.writeFileSync(recording, '')
+  t.after(() => fs.rmSync(recording, { force: true }))
+  const proc = spawn(process.execPath, [CLI, 'stream', '--platform', 'android', '--device', serial()], { env: envOf(''), stdio: 'ignore' })
+  t.after(() => proc.kill())
+  const closed = new Promise((resolve) => proc.on('close', resolve))
+  const deadline = Date.now() + 15_000
+  while (!has('recorded') && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.ok(has('recorded'), '화면 받기가 시작되지 않았다')
+  assert.match(call('pa', 'shutdown', serial()).error ?? '껐다', /화면 받기/)
+  assert.equal(has('kill'), false)
+  fs.rmSync(recording)
+  proc.kill('SIGTERM')
   await closed
   assert.equal(call('pa', 'shutdown', serial()).ok, true)
 })
