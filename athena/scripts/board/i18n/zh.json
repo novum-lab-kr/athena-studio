@@ -557,7 +557,7 @@
   "issues.col.action": "Action required",
   "issues.col.action.note": "等待输入 · Blocked · Actions 失败 · 可以完成",
   "issues.col.doing": "In progress",
-  "issues.col.doing.note": "已关联计划书",
+  "issues.col.doing.note": "已关联计划书 · 已开始",
   "issues.col.todo": "Backlog",
   "issues.col.todo.note": "未开始",
   "issues.noRepo": "无仓库",

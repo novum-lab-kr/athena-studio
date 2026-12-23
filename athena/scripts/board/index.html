@@ -2829,7 +2829,11 @@
     const bucket = bucketOf(card);
     if (bucket === 'done') return `<span>${esc(CHIP_STATUS[card.status])}</span>`;
     const reason = actionReason(card);
-    if (reason) return `<span class="why ${reason[0]}">${esc(reason[1])}</span>`;
+    if (reason) {
+      // 다른 이유로 들어온 줄도 완료 가능이면 같이 보인다
+      const words = reason[0] !== 'ok' && doneReady(card) ? [reason, ['ok', t('issue.doneReady')]] : [reason];
+      return words.map(([tone, word]) => `<span class="why ${tone}">${esc(word)}</span>`).join('');
+    }
     if (bucket === 'doing') {
       const wait = card.linkedPlan ? waitOf(card.linkedPlan) : null;
       const handoff = card.linkedPlan?.handoff || card.handoff;
@@ -2862,7 +2866,8 @@
   const emptyRow = () => `<div class="empty">${t('issues.emptyFiltered')}</div>`;
   const openRepos = new Set(); // 펼친 레포(처음에는 모두 접어 레포별 개수부터 보인다)
   const issueColumns = (buckets, stale, panes) => {
-    const rows = (cards) => cards.map((card) => issueLine(card, panes, true)).join('') || emptyRow();
+    const lines = (cards) => cards.map((card) => issueLine(card, panes, true)).join('');
+    const rows = (cards) => lines(cards) || emptyRow();
     const column = (kind, title, note, count, body) => `<section class="col ${kind}"><div class="col-head"><b>${esc(title)}</b><span class="n">${count}</span>${note ? `<small>${esc(note)}</small>` : ''}</div><div class="scroll" data-scroll="${kind}">${body}</div></section>`;
     if (issueFilter === 'done') return `<div class="issue-cols one">${column('done', t('issues.filter.done'), '', buckets.done.length, rows(buckets.done))}</div>`;
     if (!stale.length && !['action', 'doing', 'todo'].some((kind) => buckets[kind].length)) return `<div class="empty">${t('issues.empty')}</div>`;
@@ -2873,11 +2878,11 @@
     }).join('') || emptyRow();
     return `<div class="issue-cols">
       ${column('action', t('issues.col.action'), t('issues.col.action.note'), buckets.action.length, rows(buckets.action))}
-      ${column('doing', t('issues.col.doing'), t('issues.col.doing.note'), buckets.doing.length, rows(buckets.doing) + staleGroup(stale))}
+      ${column('doing', t('issues.col.doing'), t('issues.col.doing.note'), buckets.doing.length, (lines(buckets.doing) + staleGroup(stale)) || emptyRow())}
       ${column('todo', t('issues.col.todo'), t('issues.col.todo.note'), buckets.todo.length, todo)}
     </div>`;
   };
-  // 실시간으로 다시 그려도 칸마다 보던 자리를 지킨다
+  // 실시간으로 다시 그려도 칸마다 보던 자리와 레포 버튼의 포커스를 지킨다
   const drawIssues = (issues, stale, panes) => {
     const buckets = { action: [], doing: [], todo: [], done: [] };
     for (const card of issues) if (!stale.includes(card)) buckets[bucketOf(card)].push(card);
@@ -2885,8 +2890,10 @@
     document.getElementById('issue-count').textContent = count ? String(count) : '';
     const box = document.getElementById('issues');
     const tops = new Map([...box.querySelectorAll('[data-scroll]')].map((element) => [element.dataset.scroll, element.scrollTop]));
+    const focusedRepo = box.contains(document.activeElement) ? document.activeElement.dataset.fold : undefined;
     box.innerHTML = issueColumns(buckets, stale, panes);
     box.querySelectorAll('[data-scroll]').forEach((element) => { element.scrollTop = tops.get(element.dataset.scroll) || 0; });
+    if (focusedRepo !== undefined) box.querySelector(`[data-fold="${CSS.escape(focusedRepo)}"]`)?.focus({ preventScroll: true });
     box.querySelectorAll('[data-fold]').forEach((button) => {
       button.onclick = () => {
         const repo = button.dataset.fold;

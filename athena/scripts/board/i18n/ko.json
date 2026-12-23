@@ -557,7 +557,7 @@
   "issues.col.action": "Action required",
   "issues.col.action.note": "입력 대기 · Blocked · Actions 실패 · 완료 가능",
   "issues.col.doing": "In progress",
-  "issues.col.doing.note": "계획서 연결됨",
+  "issues.col.doing.note": "계획서 연결됨 · 작업 시작됨",
   "issues.col.todo": "Backlog",
   "issues.col.todo.note": "미착수",
   "issues.noRepo": "레포 없음",

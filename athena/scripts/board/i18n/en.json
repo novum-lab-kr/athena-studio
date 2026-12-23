@@ -557,7 +557,7 @@
   "issues.col.action": "Action required",
   "issues.col.action.note": "Waiting for input · Blocked · Actions failed · Ready to close",
   "issues.col.doing": "In progress",
-  "issues.col.doing.note": "Plan linked",
+  "issues.col.doing.note": "Plan linked · Started",
   "issues.col.todo": "Backlog",
   "issues.col.todo.note": "Not started",
   "issues.noRepo": "No repo",

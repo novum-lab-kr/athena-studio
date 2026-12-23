@@ -557,7 +557,7 @@
   "issues.col.action": "Action required",
   "issues.col.action.note": "入力待ち · Blocked · Actions 失敗 · 完了できます",
   "issues.col.doing": "In progress",
-  "issues.col.doing.note": "計画書あり",
+  "issues.col.doing.note": "計画書あり · 着手済み",
   "issues.col.todo": "Backlog",
   "issues.col.todo.note": "未着手",
   "issues.noRepo": "リポジトリなし",
