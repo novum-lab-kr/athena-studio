@@ -553,6 +553,35 @@ sleep 0.5
   assert.equal(call('pa', 'open', 'exp://127.0.0.1:8081').ok, true)
 })
 
+test('CLI(가짜 simctl): serve — pane 밖에서 서버를 준비하는 동안 shutdown 이 끄지 않고, 실패해 끝나면 끈다', async (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  call('pa', 'boot', 'U1')
+  // 서버 준비가 오래 걸리다 실패한다 — 상태 파일은 아직 없다
+  fs.writeFileSync(
+    path.join(root, 'bin', 'npx'),
+    `#!/bin/sh
+: > '${root}/serving'
+for turn in $(seq 300); do [ -f '${root}/finish' ] && break; sleep 0.1; done
+exit 1
+`,
+    { mode: 0o755 },
+  )
+  const proc = spawn(process.execPath, [CLI, 'serve', '--device', 'U1', '--json'], {
+    env: { PATH: `${path.join(root, 'bin')}:/usr/bin:/bin`, HOME: root, TMPDIR: root },
+    stdio: 'ignore',
+  })
+  t.after(() => proc.kill())
+  const closed = new Promise((resolve) => proc.on('close', resolve))
+  const deadline = Date.now() + 15_000
+  while (!fs.existsSync(path.join(root, 'serving')) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.ok(fs.existsSync(path.join(root, 'serving')), '서버 준비가 시작되지 않았다')
+  assert.match(call('pa', 'shutdown', 'U1').error ?? '껐다', /서버 켜기/)
+  assert.equal(state(), 'Booted')
+  fs.writeFileSync(path.join(root, 'finish'), '')
+  assert.equal(await closed, 1)
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+})
+
 test('CLI(가짜 simctl): boot — heavy 를 기다리는 사이 다른 pane 이 켰으면 쓰는 쪽으로 적는다', (t) => {
   const { call } = fakeSimulator(t)
   call('pa', 'boot', 'U1')

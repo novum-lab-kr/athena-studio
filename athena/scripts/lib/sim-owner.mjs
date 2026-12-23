@@ -3,7 +3,7 @@
 // 자리는 맥 임시 폴더(serve-sim 상태 파일과 같은 곳) — 기기는 본체 · 팩과 상관없이 맥 전체가 같이 쓴다. 기록이 지워지면 끄지 않는 쪽이 된다.
 //   <임시>/athena-sim/<기기>.json            켠 기록 { pane: "<id>@<데몬>", token(iOS) | pid · started · serial(Android) }
 //   <임시>/athena-sim/<기기>.uses/pane-<id>@<데몬>   켠 pane 말고 이 기기를 쓴 pane(그 pane 이 shutdown 을 부르면 지운다)
-//   <임시>/athena-sim/<기기>.uses/pid-<pid>   도는 동안만 쓰는 프로세스(stream 명령 · iOS 기기를 연 Studio 앱 — 앱 src/lib/sim-servers.mts 가 적는다. 자리 · 이름을 같이 바꾼다)
+//   <임시>/athena-sim/<기기>.uses/pid-<pid>   도는 동안만 쓰는 프로세스(stream · input · serve 명령 · iOS 기기를 연 Studio 앱 — 앱 src/lib/sim-servers.mts 가 적는다. 자리 · 이름을 같이 바꾼다)
 //   <임시>/athena-sim/<기기>.lock/            켜기 · 끄기 · 사용 등록을 한 줄로 세우는 잠금(lib/lock.mjs) · %port.lock 은 에뮬레이터 포트 고르기
 //   <임시>/athena-sim/<기기>.off              끄는 중 { pid, serial? } · 껐음 { …, done: 시각 } — 새 사용이 꺼질 기기를 열지 않게
 // 기기 열쇠 = iOS UDID · Android AVD 이름. pane 밖(사용자 터미널 · Studio 칸)에서 켠 기기는 기록하지 않는다 — 에이전트가 끌 수 없다

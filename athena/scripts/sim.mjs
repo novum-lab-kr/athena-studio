@@ -263,16 +263,19 @@ async function noteUse(picked) {
   await registerUse(key, serial, () => addPaneUse(key, serial))
 }
 
+/** 이 명령이 도는 동안의 사용 표시 — 끝나면(실패해도) 지운다(잠금 안에서 부른다) @param {string} key @param {string} serial */
+function addProcessUse(key, serial) {
+  if (!bootOf(key, serial)) return
+  addUse(key, `pid-${process.pid}`)
+  process.on('exit', () => dropUse(key, `pid-${process.pid}`))
+}
+
 /** 도는 동안만 쓰는 명령(stream · input)을 적는다 — 끝나면 지운다 @param {string} adb @param {string} serial */
 async function noteRunning(adb, serial) {
   if (!serial.startsWith('emulator-')) return
   const key = await avdName(adb, serial)
   if (!key) return needAvdName(serial)
-  await registerUse(key, serial, () => {
-    if (!bootOf(key, serial)) return
-    addUse(key, `pid-${process.pid}`)
-    process.on('exit', () => dropUse(key, `pid-${process.pid}`))
-  })
+  await registerUse(key, serial, () => addProcessUse(key, serial))
 }
 
 /** 닫힌 pane 인가 — 같은 데몬에서 없다는 답을 받은 때만(다른 데몬 · 못 물었으면 열린 것으로 본다) @param {string} owner @returns {Promise<boolean>} */
@@ -298,7 +301,7 @@ async function keepReason(picked, key, pane) {
   if (picked.platform === 'ios' && hasServer(key)) return 'serve-sim 서버가 떠 있다(Studio 시뮬레이터 칸 등) — 내가 켠 서버면 먼저 unserve'
   for (const use of listUses(key)) {
     if (use.startsWith('pid-')) {
-      if (isAlive(Number(use.slice(4)))) return 'Studio 시뮬레이터 칸이나 화면을 받는 명령 · 입력 명령이 쓰고 있다'
+      if (isAlive(Number(use.slice(4)))) return 'Studio 시뮬레이터 칸이나 화면 받기 · 서버 켜기 · 입력 명령이 쓰고 있다'
     } else if (!(await paneClosed(use.slice(5)))) return `${paneLabel(use.slice(5))}이 쓰고 있다`
     dropUse(key, use)
   }
@@ -895,6 +898,8 @@ async function serve() {
   if (picked.platform !== 'ios') throw new SimError('serve 는 iOS 만 — Android 는 shot · tap 으로', 2)
   needBooted(picked)
   await noteUse(picked)
+  // 서버 상태 파일이 생기기 전에는 이 표시로 끄기를 막는다 — pane 밖에서 부르면 pane 표시가 없다
+  await registerUse(picked.device.id, '', () => addProcessUse(picked.device.id, ''))
   // --detach 는 같은 기기에 켜진 서버가 있으면 그것을 돌려준다. --exit-on-simulator-shutdown 은 넘기지 않아 시뮬레이터가 꺼져도 서버는 남는다 — 끄는 것은 unserve
   const text = await run('npx', ['-y', SERVE_SIM, '--detach', '-q', picked.device.id], { timeout: 180_000 })
   const line = text.trim().split('\n').reverse().find((row) => row.startsWith('{'))
