@@ -204,12 +204,17 @@ ln -s "$TASK_TMP/docs" plans/linked
 ln -s "$TASK_TMP/docs/outside.md" plans/task/linked.md
 printf '{"plan":"plans/linked/outside.md","head":"merged-9","attempts":2}' > "$QUEUE/0-linkdir.json"
 printf '{"plan":"plans/task/linked.md","head":"merged-9","attempts":2}' > "$QUEUE/0-linkfile.json"
-learn_env() { env HOME="$LEARN_HOME" CODEX_HOME="$TASK_TMP/none" ATHENA_LEARN_QUEUE="$QUEUE" PATH="$TASK_TMP/bin:/usr/bin:/bin" "$@"; }
-learn_env FAKE_CLAUDE=killed "$TASK_NODE" scripts/learn-review.mjs --watch > "$TASK_TMP/watch.log" 2>&1 &
+# 뒤에서 띄울 때는 learn_exec 를 바로 부른다 — 그래야 $! 가 셸이 아니라 감시기 pid 다(bash 3.2 는 learn_env & 의 $! 가 셸이라 끄면 감시기가 남는다)
+learn_exec() { exec env HOME="$LEARN_HOME" CODEX_HOME="$TASK_TMP/none" ATHENA_LEARN_QUEUE="$QUEUE" PATH="$TASK_TMP/bin:/usr/bin:/bin" "$@"; }
+learn_env() { (learn_exec "$@"); }
+learn_exec FAKE_CLAUDE=killed "$TASK_NODE" scripts/learn-review.mjs --watch > "$TASK_TMP/watch.log" 2>&1 &
 WATCH_PID=$!
 trap 'kill "$WATCH_PID" 2>/dev/null || true; wait "$WATCH_PID" 2>/dev/null || true; rm -rf "$TASK_TMP"' EXIT
 for _ in $(seq 1 150); do sed -n '/giveup.md @/,$p' "$TASK_TMP/watch.log" | grep -q '대기 중' && break; sleep 0.2; done
+WATCHER="$(cat "$QUEUE/.watcher.lock/pid")" # 감시기가 스스로 적은 pid
 kill "$WATCH_PID" 2>/dev/null || true; wait "$WATCH_PID" 2>/dev/null || true
+if kill -0 "$WATCHER" 2>/dev/null; then kill "$WATCHER"; echo "  ✖ 시험이 띄운 감시기가 남음(pid $WATCHER · \$! $WATCH_PID)"; exit 1; fi
+echo '  ✔ 시험이 띄운 감시기는 끄면 사라진다'
 trap 'rm -rf "$TASK_TMP"' EXIT # 끈 프로세스의 pid 를 끝에서 다시 끄지 않는다
 grep -q '^- Learn review:' plans/task/retry.md && { echo '  ✖ 다시 해 볼 일인데 계획서에 줄이 생김'; exit 1; }
 ls "$QUEUE"/*-retry1.json >/dev/null
