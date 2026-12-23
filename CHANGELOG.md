@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Simplify agent flow — close panes idle for 24 hours, skip review for docs-only PRs
 
+### Fixed
+- Fix slow phone list while the worklist starts — shows it is starting, then refreshes
+
 ## 0.100 (v0.100.0 – · Dec 17, 2026)
 
 ### New
