@@ -14,10 +14,13 @@ const ERASE_SCROLLBACK = 3
 export function redrawChangedRowsOnly(term: SyncTerminal): void {
   // 지난 기록 지우기(CSI 3 J)는 보는 자리를 옮기면서 바뀐 줄을 알리지 않는다(스크롤 이벤트도 없다) — 있었으면 이번만 전체 다시 그리기에 맡긴다
   let scrollbackErased = false
-  term.parser.registerCsiHandler({ final: 'J' }, (params) => {
+  const noteScrollbackErase = (params: (number | number[])[]): boolean => {
     if (params[0] === ERASE_SCROLLBACK) scrollbackErased = true
     return false
-  })
+  }
+  // xterm 은 CSI ? 3 J 로도 지난 기록을 지운다
+  term.parser.registerCsiHandler({ final: 'J' }, noteScrollbackErase)
+  term.parser.registerCsiHandler({ prefix: '?', final: 'J' }, noteScrollbackErase)
   term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => {
     if (params.length !== 1 || params[0] !== SYNC_OUTPUT_MODE) return false
     const { cursorY, baseY, viewportY } = term.buffer.active

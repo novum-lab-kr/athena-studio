@@ -44,13 +44,16 @@ test('끝 신호가 따로 와도 다시 그리기를 요청한다(모아 둔 �
   assert.ok(requests.length > 0)
 })
 
-test('위로 올려 본 채 지난 기록을 지우면(3J) 전체를 다시 그린다 — 보는 자리가 바뀐다', async () => {
-  const { term, write, requests } = await terminal()
-  term.scrollLines(-5)
-  requests.length = 0
-  await write('\x1b[?2026h\x1b[3J\x1b[?2026l')
-  assert.ok(requests.some(([start, end]) => start === 0 && end === ROWS - 1), JSON.stringify(requests))
-})
+for (const erase of ['\x1b[3J', '\x1b[?3J']) {
+  test(`위로 올려 본 채 지난 기록을 지우면(${erase.slice(1)}) 전체를 다시 그린다 — 보는 자리가 바뀐다`, async () => {
+    const { term, write, requests } = await terminal()
+    term.scrollLines(-5)
+    requests.length = 0
+    await write(`\x1b[?2026h${erase}\x1b[?2026l`)
+    assert.equal(term.buffer.active.baseY, 0)
+    assert.ok(requests.some(([start, end]) => start === 0 && end === ROWS - 1), JSON.stringify(requests))
+  })
+}
 
 test('위로 올려 본 동안에는 전체를 다시 그린다 — 출력이 밀리면 줄 번호가 어긋난다', async () => {
   const { term, write, requests } = await terminal()
@@ -69,6 +72,6 @@ test('다른 모드 끄기 · 여러 모드를 함께 끄는 신호는 xterm 그
 
 test('xterm 안쪽을 못 찾으면 손대지 않는다', () => {
   let handler
-  redrawChangedRowsOnly({ parser: { registerCsiHandler: (id, callback) => { if (id.prefix === '?') handler = callback } }, buffer: { active: { cursorY: 0, baseY: 0, viewportY: 0 } }, refresh: () => assert.fail('부르면 안 된다') })
+  redrawChangedRowsOnly({ parser: { registerCsiHandler: (id, callback) => { if (id.final === 'l') handler = callback } }, buffer: { active: { cursorY: 0, baseY: 0, viewportY: 0 } }, refresh: () => assert.fail('부르면 안 된다') })
   assert.equal(handler([2026]), false)
 })
