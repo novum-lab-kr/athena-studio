@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### Improved
 - Improve Board issue list — three columns: Action required, In progress, Backlog
 
+### Fixed
+- Fix high CPU use while agents work in visible panes — only changed lines are redrawn
+
 ## 0.102 (v0.102.0 – · Dec 23, 2026)
 
 ### New

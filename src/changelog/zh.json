@@ -376,5 +376,6 @@
   "Add writing rules for agents — they follow a log of your copy edits": "新增代理写作规则 — 遵循文案修改记录",
   "Fix agent questions showing up one card each — several questions now arrive as one card in Work": "修复代理问题逐个单独显示为卡片 — 多个问题合并为 [工作] 中的一张卡片",
   "Add reasons in Work Action required — Question, Prompt or Blocked with why it is blocked": "[工作] Action required 新增原因 — Question、Prompt、Blocked",
-  "Improve the Work button in the top bar — icon only, name in the tooltip": "改进顶部 [工作] 按钮 — 只显示图标,名称在提示中"
+  "Improve the Work button in the top bar — icon only, name in the tooltip": "改进顶部 [工作] 按钮 — 只显示图标,名称在提示中",
+  "Fix high CPU use while agents work in visible panes — only changed lines are redrawn": "修复可见 pane 中代理工作时 CPU 占用过高的问题 — 只重绘变化的行"
 }

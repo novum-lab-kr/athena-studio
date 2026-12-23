@@ -6,6 +6,7 @@ import * as WebLinksAddon from '@xterm/addon-web-links'
 import * as Unicode11Addon from '@xterm/addon-unicode11'
 import * as StudioPaneKeys from '../lib/pane-keys.mts'
 import { dropText } from '../lib/drop-paths.mts'
+import { redrawChangedRowsOnly } from '../lib/sync-output.mts'
 import { $ } from './core.ts'
 import { focusPane, paneMenu, reattach, reattachOnKey } from './screen.ts'
 import { paneDetailButton } from './detail.ts'
@@ -63,6 +64,7 @@ function makeTerminal(): { term: Terminal; fit: FitAddon.FitAddon } {
   // 이모지(🤖 🧭)를 두 칸으로 — 데몬의 화면 버퍼와 같은 규칙
   term.loadAddon(new Unicode11Addon.Unicode11Addon())
   term.unicode.activeVersion = '11'
+  redrawChangedRowsOnly(term)
   return { term, fit }
 }
 
