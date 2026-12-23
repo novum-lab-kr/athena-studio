@@ -31,6 +31,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -56,11 +57,13 @@ import {
   touchCommand,
 } from './lib/sim.mjs'
 import { SCREEN, screenSync } from './lib/screen.mjs'
-import { addUse, clearBoot, dropUse, hasServer, isAlive, listUses, readBoot, writeBoot } from './lib/sim-owner.mjs'
+import { addUse, clearBoot, clearOff, deviceLock, dropUse, hasServer, isAlive, isGoingOff, listUses, portLock, readBoot, tryLock, writeBoot, writeOff } from './lib/sim-owner.mjs'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const HEAVY = join(ROOT, 'scripts', 'heavy.sh')
 
+// 이 명령이 시작한 때 — 그 뒤에 꺼진 기기는 앞서 읽은 목록에 켜져 있어도 쓰지 않는다
+const COMMAND_START = Date.now()
 const argv = process.argv.slice(2)
 const command = argv[0] ?? ''
 /** @param {string} name */
@@ -117,6 +120,9 @@ async function iosList() {
   }
 }
 
+/** 에뮬레이터의 AVD 이름 — 못 읽으면 '' @param {string} adb @param {string} serial */
+const avdName = async (adb, serial) => parseAvdName(await run(adb, ['-s', serial, 'emu', 'avd', 'name'], { timeout: 5_000 }).catch(() => ''))
+
 async function androidList() {
   const tools = findAndroidTools(process.env)
   if (!tools.adb) return { ok: false, reason: 'no-sdk', devices: [], tools }
@@ -124,7 +130,7 @@ async function androidList() {
   const running = await Promise.all(
     rows.map(async (row) => ({
       ...row,
-      avd: row.serial.startsWith('emulator-') ? parseAvdName(await run(tools.adb, ['-s', row.serial, 'emu', 'avd', 'name'], { timeout: 5_000 }).catch(() => '')) : '',
+      avd: row.serial.startsWith('emulator-') ? await avdName(tools.adb, row.serial) : '',
     })),
   )
   const avds = tools.emulator ? parseAvdList(await run(tools.emulator, ['-list-avds'], { timeout: 15_000 }).catch(() => '')) : []
@@ -192,21 +198,81 @@ function deviceKey(/** @type {import('./lib/sim.mjs').Target} */ picked) {
 /** 프로세스 시작 시각 — 같은 pid 를 다른 프로세스가 물려받았는지 가른다. 없으면 '' */
 const startedAt = async (/** @type {number} */ pid) => (await run('ps', ['-o', 'lstart=', '-p', String(pid)], { timeout: 5_000 }).catch(() => '')).trim()
 
-/** 다른 pane 이 켠 기기를 이 pane 이 쓴다고 적는다(켠 pane 이 끄지 않게) */
-function noteUse(/** @type {import('./lib/sim.mjs').Target} */ picked) {
-  const key = deviceKey(picked)
-  const record = key ? readBoot(key) : null
+// 끄기(최대 2분) · 켜기 시작(최대 2분)이 잠금을 쥔다 — 그보다 조금 더 기다린다
+const LOCK_WAIT_MS = 150_000
+
+/**
+ * 잠금을 쥔 채로 task 를 돌린다. guard 는 기다리는 동안과 잡은 뒤에 불려, 던지면 멈춘다
+ * @template Result
+ * @param {string} dir
+ * @param {() => Result | Promise<Result>} task
+ * @param {() => void} [guard]
+ * @returns {Promise<Result>}
+ */
+async function withLock(dir, task, guard = () => {}) {
+  const deadline = Date.now() + LOCK_WAIT_MS
+  guard()
+  let release = tryLock(dir, `sim.mjs ${command}`)
+  while (!release) {
+    if (Date.now() >= deadline) throw new SimError('다른 명령이 이 기기를 켜거나 끄는 중이라 기다리다 멈췄다 — 잠시 뒤 다시')
+    await sleep(100)
+    guard()
+    release = tryLock(dir, `sim.mjs ${command}`)
+  }
+  try {
+    guard()
+    return await task()
+  } finally {
+    release()
+  }
+}
+
+/** 사용 등록 — 끄기와 겹치지 않게 잠금 안에서. 꺼지는 기기면 열기 전에 멈춘다 @param {string} key @param {string} serial @param {() => void} register */
+const registerUse = (key, serial, register) =>
+  withLock(deviceLock(key), register, () => {
+    if (isGoingOff(key, serial, COMMAND_START)) throw new SimError('다른 pane 이 이 기기를 끄는 중이거나 방금 껐다 — 쓰려면 먼저 boot')
+  })
+
+/** 켠 기록이 있는 그 기기인가 — 같은 AVD 를 따로 띄운 에뮬레이터는 일련번호가 다르다 @param {string} key @param {string} serial */
+function bootOf(key, serial) {
+  const record = readBoot(key)
+  return record && (!record.serial || record.serial === serial) ? record : null
+}
+
+/** 다른 pane 이 켠 기기면 이 pane 의 사용 표시를 남긴다(잠금 안에서 부른다) @param {string} key @param {string} serial */
+function addPaneUse(key, serial) {
+  const record = bootOf(key, serial)
   if (!record) return
   const pane = callerPane()
   if (pane && pane !== record.pane) addUse(key, `pane-${pane}`)
 }
 
-/** 도는 동안만 쓰는 명령(stream)을 적는다 — 끝나면 지운다 */
-async function noteRunning(/** @type {string} */ adb, /** @type {string} */ serial) {
-  const key = parseAvdName(await run(adb, ['-s', serial, 'emu', 'avd', 'name'], { timeout: 5_000 }).catch(() => ''))
-  if (!key || !readBoot(key)) return
-  addUse(key, `pid-${process.pid}`)
-  process.on('exit', () => dropUse(key, `pid-${process.pid}`))
+/** 에뮬레이터인데 AVD 이름을 못 읽었다 — 쓰는 중이라고 적을 수 없으니 시작하지 않는다(실제 폰은 끄는 대상이 아니라 통과) @param {string} serial */
+function needAvdName(serial) {
+  if (serial.startsWith('emulator-')) throw new SimError(`에뮬레이터 이름을 못 읽어 사용 중 표시를 남길 수 없다: ${serial} — 잠시 뒤 다시`)
+}
+
+/** Android 일련번호 — iOS 는 '' @param {import('./lib/sim.mjs').Target} picked */
+const serialOf = (picked) => (picked.platform === 'android' ? picked.device.id : '')
+
+/** 다른 pane 이 켠 기기를 이 pane 이 쓴다고 적는다(켠 pane 이 끄지 않게) @param {import('./lib/sim.mjs').Target} picked */
+async function noteUse(picked) {
+  const key = deviceKey(picked)
+  const serial = serialOf(picked)
+  if (!key) return needAvdName(serial)
+  await registerUse(key, serial, () => addPaneUse(key, serial))
+}
+
+/** 도는 동안만 쓰는 명령(stream · input)을 적는다 — 끝나면 지운다 @param {string} adb @param {string} serial */
+async function noteRunning(adb, serial) {
+  if (!serial.startsWith('emulator-')) return
+  const key = await avdName(adb, serial)
+  if (!key) return needAvdName(serial)
+  await registerUse(key, serial, () => {
+    if (!bootOf(key, serial)) return
+    addUse(key, `pid-${process.pid}`)
+    process.on('exit', () => dropUse(key, `pid-${process.pid}`))
+  })
 }
 
 /** 닫힌 pane 인가 — 같은 데몬에서 없다는 답을 받은 때만(다른 데몬 · 못 물었으면 열린 것으로 본다) @param {string} owner @returns {Promise<boolean>} */
@@ -223,6 +289,7 @@ async function keepReason(picked, key, pane) {
   if (!record) return 'sim.mjs boot 로 켠 기록이 없다(사용자나 Studio 칸이 켰거나 원래 켜져 있던 기기)'
   if (!pane) return 'pane 밖에서 불러 켠 쪽인지 확인할 수 없다'
   if (record.pane !== pane) return `${paneLabel(record.pane)}이 켠 기기다`
+  if (picked.platform === 'android' && record.serial !== picked.device.id) return `이 pane 이 켠 에뮬레이터는 ${record.serial || '(일련번호 모름)'} 이다`
   const same =
     picked.platform === 'ios'
       ? Boolean(record.token) && (await run('xcrun', ['simctl', 'spawn', key, 'launchctl', 'getenv', BOOT_MARK], { timeout: 30_000 }).catch(() => '')).trim() === record.token
@@ -231,7 +298,7 @@ async function keepReason(picked, key, pane) {
   if (picked.platform === 'ios' && hasServer(key)) return 'serve-sim 서버가 떠 있다(Studio 시뮬레이터 칸 등) — 내가 켠 서버면 먼저 unserve'
   for (const use of listUses(key)) {
     if (use.startsWith('pid-')) {
-      if (isAlive(Number(use.slice(4)))) return 'Studio 시뮬레이터 칸이나 화면을 받는 명령이 쓰고 있다'
+      if (isAlive(Number(use.slice(4)))) return 'Studio 시뮬레이터 칸이나 화면을 받는 명령 · 입력 명령이 쓰고 있다'
     } else if (!(await paneClosed(use.slice(5)))) return `${paneLabel(use.slice(5))}이 쓰고 있다`
     dropUse(key, use)
   }
@@ -243,25 +310,37 @@ async function shutdown() {
   const { target: picked, adb } = await target()
   const { device, platform } = picked
   const key = deviceKey(picked)
-  if (!device.booted) {
-    if (key) clearBoot(key)
-    return say(`이미 꺼져 있다: ${device.name}`, { id: device.id, booted: false })
-  }
+  // 켠 기록은 지우지 않는다 — 그사이 다른 pane 이 켜는 중일 수 있다(낡은 기록은 표시 · pid 가 안 맞아 쓰이지 않는다)
+  if (!device.booted) return say(`이미 꺼져 있다: ${device.name}`, { id: device.id, booted: false })
   const pane = callerPane()
-  // 이 pane 은 다 썼다 — 켠 pane 이 나중에 끌 수 있게 사용 표시를 지운다
-  if (key && pane) dropUse(key, `pane-${pane}`)
-  const reason = await keepReason(picked, key, pane)
-  if (reason) throw new SimError(`끄지 않았다: ${device.name} — ${reason}`)
-  if (platform === 'ios') await run('xcrun', ['simctl', 'shutdown', key], { timeout: 120_000 })
-  else {
-    const pid = readBoot(key)?.pid ?? 0
-    await run(adb, ['-s', device.id, 'emu', 'kill'], { timeout: 30_000 })
-    const deadline = Date.now() + 60_000
-    while (isAlive(pid) && Date.now() < deadline) await sleep(500)
-    if (isAlive(pid)) throw new SimError(`끄라고 했지만 60초 안에 꺼지지 않았다: ${device.name}`)
-  }
-  clearBoot(key)
+  const serial = serialOf(picked)
+  // 확인부터 끄기까지 잠금을 쥔다 — 그사이 다른 pane 이 쓰기 시작하면 그쪽이 열기 전에 멈춘다
+  await withLock(deviceLock(key || device.id), async () => {
+    // 이 pane 은 다 썼다 — 켠 pane 이 나중에 끌 수 있게 사용 표시를 지운다
+    if (key && pane && bootOf(key, serial)) dropUse(key, `pane-${pane}`)
+    const reason = await keepReason(picked, key, pane)
+    if (reason) throw new SimError(`끄지 않았다: ${device.name} — ${reason}`)
+    const off = { pid: process.pid, ...(serial ? { serial } : {}) }
+    writeOff(key, off)
+    try {
+      if (platform === 'ios') await run('xcrun', ['simctl', 'shutdown', key], { timeout: 120_000 })
+      else await killEmulator(adb, serial, readBoot(key)?.pid ?? 0)
+    } catch (error) {
+      clearOff(key)
+      throw error
+    }
+    clearBoot(key)
+    writeOff(key, { ...off, done: Date.now() })
+  })
   return say(`껐다: ${device.name}`, { id: device.id, booted: false })
+}
+
+/** @param {string} adb @param {string} serial @param {number} pid */
+async function killEmulator(adb, serial, pid) {
+  await run(adb, ['-s', serial, 'emu', 'kill'], { timeout: 30_000 })
+  const deadline = Date.now() + 60_000
+  while (isAlive(pid) && Date.now() < deadline) await sleep(500)
+  if (isAlive(pid)) throw new SimError(`끄라고 했지만 60초 안에 꺼지지 않았다: ${serial}`)
 }
 
 // ── 켜기 ─────────────────────────────────────────────────
@@ -277,7 +356,7 @@ function underHeavy(/** @type {string[]} */ args) {
 async function boot() {
   const { target: picked, adb, emulator } = await target()
   if (picked.device.booted) {
-    noteUse(picked)
+    await noteUse(picked)
     return say(`이미 켜져 있다: ${picked.device.name}`, { id: picked.device.id, booted: true })
   }
   if (!process.env.ATHENA_HEAVY_HELD) {
@@ -288,15 +367,24 @@ async function boot() {
   return say(`켰다: ${picked.device.name}`, { id: picked.device.id, booted: true })
 }
 
-/** 기기 안에 켠 표시를 넣는다(켠 기록의 token 과 짝) — 못 넣으면 기록도 지운다 @param {string} key @param {string} token */
-async function markIosBoot(key, token) {
-  try {
-    await run('xcrun', ['simctl', 'spawn', key, 'launchctl', 'setenv', BOOT_MARK, token], { timeout: 30_000 })
-  } catch (error) {
-    clearBoot(key)
-    console.error(`⚠️ 켠 기록을 남기지 못했다 — shutdown 으로 끌 수 없다: ${error instanceof Error ? error.message : error}`)
-  }
+/** 켜기를 시작했다 — 켠 pane 을 적는다. pane 밖이면 지난 기록만 지운다 @param {string} key @param {string} pane @param {Omit<import('./lib/sim-owner.mjs').BootRecord, 'pane'>} proof */
+function recordBoot(key, pane, proof) {
+  if (pane) return writeBoot(key, { pane, ...proof })
+  clearBoot(key)
+  clearOff(key)
 }
+
+/** 기기 안에 켠 표시를 넣는다(켠 기록의 token 과 짝) — 못 넣으면 기록도 지운다 @param {string} key @param {string} token */
+const markIosBoot = (key, token) =>
+  withLock(deviceLock(key), async () => {
+    if (readBoot(key)?.token !== token) return // 기다리는 사이 꺼졌거나 다른 쪽이 다시 켰다
+    try {
+      await run('xcrun', ['simctl', 'spawn', key, 'launchctl', 'setenv', BOOT_MARK, token], { timeout: 30_000 })
+    } catch (error) {
+      clearBoot(key)
+      console.error(`⚠️ 켠 기록을 남기지 못했다 — shutdown 으로 끌 수 없다: ${error instanceof Error ? error.message : error}`)
+    }
+  })
 
 /**
  * heavy.sh 안에서 — 켜기를 시작하고 다 켜질 때까지 기다린다
@@ -306,56 +394,138 @@ async function markIosBoot(key, token) {
  * @param {string} emulator
  */
 async function bootInside(platform, key, adb, emulator) {
-  if (platform === 'ios') {
-    let mine = true
-    const pane = callerPane()
-    const token = randomUUID()
-    await run('xcrun', ['simctl', 'boot', key], { timeout: 120_000 }).catch((error) => {
-      // 그사이 다른 쪽이 켰으면 괜찮다 — 내가 켠 것은 아니다
-      if (!/current state: Booted/i.test(String(error.message))) throw error
-      mine = false
-    })
-    // 켜지는 동안 다른 pane 이 쓰기 시작하면 사용 표시가 남도록 기록은 바로 적는다(기기 안 표시는 다 켜진 뒤에 들어간다)
-    if (mine && pane) writeBoot(key, { pane, token })
-    else if (mine) clearBoot(key)
-    /** @type {unknown} */
-    let failure = null
-    await run('xcrun', ['simctl', 'bootstatus', key, '-b'], { timeout: 300_000 }).catch((error) => (failure = error))
-    // 다 켜지지 않았어도 켠 표시는 남긴다 — 켠 쪽이 끌 수 있게
-    if (mine && pane) await markIosBoot(key, token)
-    if (failure) throw failure
-    return
-  }
+  if (platform === 'ios') return bootIos(key)
   if (!emulator) throw new SimError('emulator 를 못 찾았다 — Android SDK 의 emulator 패키지', 3)
-  // 에뮬레이터는 오래 산다 — 떼어 띄우고(이 스크립트가 끝나도 남는다) 다 켜질 때까지만 기다린다.
-  // 출력은 임시 로그로 — 켜지다 꺼지면(시스템 이미지 없음 등) 5분 기다리지 않고 그 이유 줄로 멈춘다
+  return bootAndroid(key, adb, emulator)
+}
+
+/** @param {string} key */
+async function bootIos(key) {
+  const pane = callerPane()
+  const token = randomUUID()
+  // 켜지는 동안 다른 pane 이 쓰기 시작하면 사용 표시가 남도록 기록은 바로 적는다(기기 안 표시는 다 켜진 뒤에 들어간다)
+  const mine = await withLock(deviceLock(key), async () => {
+    try {
+      await run('xcrun', ['simctl', 'boot', key], { timeout: 120_000 })
+    } catch (error) {
+      // 그사이 다른 쪽이 켰으면 괜찮다 — 내가 켠 것이 아니니 쓰는 쪽으로 적는다
+      if (!/current state: Booted/i.test(error instanceof Error ? error.message : '')) throw error
+      addPaneUse(key, '')
+      return false
+    }
+    recordBoot(key, pane, { token })
+    return true
+  })
+  /** @type {unknown} */
+  let failure = null
+  await run('xcrun', ['simctl', 'bootstatus', key, '-b'], { timeout: 300_000 }).catch((error) => (failure = error))
+  // 다 켜지지 않았어도 켠 표시는 남긴다 — 켠 쪽이 끌 수 있게
+  if (mine && pane) await markIosBoot(key, token)
+  if (failure) throw failure
+}
+
+/** 이 포트를 아무도 듣지 않나 @param {number} port @returns {Promise<boolean>} */
+const portFree = (port) =>
+  new Promise((done) => {
+    const server = createServer()
+    server.once('error', () => done(false))
+    server.listen({ port, host: '127.0.0.1', exclusive: true }, () => server.close(() => done(true)))
+  })
+
+/** adb 가 아는 일련번호(아직 offline 인 것까지) @param {string} adb @returns {Promise<string[]>} */
+const adbSerials = async (adb) => (await run(adb, ['devices', '-l'], { timeout: 10_000 }).catch(() => '')).split('\n').map((line) => line.split(/\s+/)[0] ?? '')
+
+/** 에뮬레이터에 줄 빈 포트(짝수 — 다음 홀수는 adb). 일련번호가 emulator-<포트> 라 띄운 프로세스와 이어진다 @param {string} adb */
+async function pickPort(adb) {
+  const serials = await adbSerials(adb)
+  for (let port = 5554; port <= 5584; port += 2) {
+    if (!serials.includes(`emulator-${port}`) && (await portFree(port)) && (await portFree(port + 1))) return port
+  }
+  throw new SimError('에뮬레이터에 줄 빈 포트가 없다(5554~5585)')
+}
+
+/** 이미 떠 있는 이 AVD 의 일련번호 — 없으면 ''. 켜지는 중이라 adb 가 이름을 못 읽으면 켠 기록의 프로세스로 본다 @param {string} adb @param {string} key */
+async function runningSerial(adb, key) {
+  const record = readBoot(key)
+  if (record?.serial && record.pid && record.started && (await startedAt(record.pid)) === record.started) return record.serial
+  const rows = parseAdbDevices(await run(adb, ['devices', '-l'], { timeout: 10_000 }).catch(() => ''))
+  for (const { serial } of rows) {
+    if (serial.startsWith('emulator-') && (await avdName(adb, serial)) === key) return serial
+  }
+  return ''
+}
+
+/**
+ * 에뮬레이터를 떼어 띄운다(이 스크립트가 끝나도 남는다). 출력은 임시 로그로 — 켜지다 꺼지면(시스템 이미지 없음 등) 그 이유 줄로 멈춘다
+ * @param {string} emulator
+ * @param {string} key
+ * @param {number} port
+ */
+function launchEmulator(emulator, key, port) {
   const log = join(tmpdir(), `athena-sim-emulator-${key}.log`)
   const logFd = openSync(log, 'w')
-  const child = spawn(emulator, ['-avd', key], { detached: true, stdio: ['ignore', logFd, logFd] })
+  const child = spawn(emulator, ['-avd', key, '-port', String(port)], { detached: true, stdio: ['ignore', logFd, logFd] })
   closeSync(logFd)
   /** @type {number | null} */
   let exitCode = null
+  child.on('error', () => (exitCode = -1))
   child.on('exit', (code) => (exitCode = code ?? -1))
   child.unref()
-  clearBoot(key)
+  return {
+    child,
+    pid: child.pid ?? 0,
+    serial: `emulator-${port}`,
+    /** 꺼졌으면 이유, 살아 있으면 null */
+    failure: () => {
+      if (exitCode === null) return null
+      const reason = readFileSync(log, 'utf8').split('\n').reverse().find((line) => /\b(FATAL|ERROR)\b/.test(line)) || `종료 ${exitCode}`
+      return new SimError(`에뮬레이터가 켜지다 꺼졌다: ${reason.trim()} (로그 ${log})`)
+    },
+  }
+}
+
+/** 띄우고 adb 에 그 일련번호가 보일 때까지 — 시작을 확인하기 전에는 켠 기록을 건드리지 않는다 @param {string} emulator @param {string} key @param {string} adb */
+async function startEmulator(emulator, key, adb) {
+  const started = launchEmulator(emulator, key, await pickPort(adb))
+  const deadline = Date.now() + 120_000
+  while (Date.now() < deadline) {
+    await sleep(500)
+    const failure = started.failure()
+    if (failure) throw failure
+    if ((await adbSerials(adb)).includes(started.serial) && !started.failure()) return started
+  }
+  started.child.kill()
+  throw new SimError(`에뮬레이터가 2분 안에 adb 에 나타나지 않아 껐다: ${key}`)
+}
+
+/** @param {string} key @param {string} adb @param {string} emulator */
+async function bootAndroid(key, adb, emulator) {
   const pane = callerPane()
-  if (pane && child.pid) writeBoot(key, { pane, pid: child.pid, started: await startedAt(child.pid) })
+  const { serial, started } = await withLock(deviceLock(key), async () => {
+    // heavy 자리를 기다리는 사이 다른 쪽이 켰을 수 있다 — 떠 있으면 쓰는 쪽으로만 적는다
+    const running = await runningSerial(adb, key)
+    if (running) {
+      addPaneUse(key, running)
+      return { serial: running, started: null }
+    }
+    // 다른 AVD 를 동시에 켜며 같은 포트를 고르지 않게
+    const mine = await withLock(portLock(), () => startEmulator(emulator, key, adb))
+    recordBoot(key, pane, { pid: mine.pid, started: await startedAt(mine.pid), serial: mine.serial })
+    return { serial: mine.serial, started: mine }
+  })
   const deadline = Date.now() + 300_000
   while (Date.now() < deadline) {
+    const failure = started?.failure()
+    if (failure) {
+      await withLock(deviceLock(key), () => {
+        if (readBoot(key)?.pid === started?.pid) clearBoot(key) // 남의 기록은 지우지 않는다
+      })
+      throw failure
+    }
+    const booted = (await run(adb, ['-s', serial, 'shell', 'getprop', 'sys.boot_completed'], { timeout: 10_000 }).catch(() => '')).trim()
+    if (booted === '1') return
+    if (!started && !(await adbSerials(adb)).includes(serial)) throw new SimError(`켜지던 에뮬레이터가 꺼졌다: ${key}`)
     await sleep(3000)
-    if (exitCode !== null) {
-      clearBoot(key)
-      const text = readFileSync(log, 'utf8')
-      const reason = text.split('\n').reverse().find((line) => /\b(FATAL|ERROR)\b/.test(line)) || `종료 ${exitCode}`
-      throw new SimError(`에뮬레이터가 켜지다 꺼졌다: ${reason.trim()} (로그 ${log})`)
-    }
-    const rows = parseAdbDevices(await run(adb, ['devices', '-l'], { timeout: 10_000 }).catch(() => ''))
-    for (const row of rows.filter((item) => item.serial.startsWith('emulator-'))) {
-      const name = parseAvdName(await run(adb, ['-s', row.serial, 'emu', 'avd', 'name'], { timeout: 5_000 }).catch(() => ''))
-      if (name !== key) continue
-      const booted = (await run(adb, ['-s', row.serial, 'shell', 'getprop', 'sys.boot_completed'], { timeout: 10_000 }).catch(() => '')).trim()
-      if (booted === '1') return
-    }
   }
   throw new SimError(`에뮬레이터가 5분 안에 다 켜지지 않았다: ${key}`)
 }
@@ -371,7 +541,7 @@ async function openUrl() {
   if (!/^[a-z][a-z0-9+.-]*:\S+$/i.test(url)) throw new SimError('사용: node scripts/sim.mjs open <URL> [--device <기기>]', 2)
   const { target: picked, adb } = await target()
   needBooted(picked)
-  noteUse(picked)
+  await noteUse(picked)
   if (picked.platform === 'ios') await run('xcrun', ['simctl', 'openurl', picked.device.id, url])
   // adb shell 은 기기 셸이 다시 읽는다 — URL 의 ; & | 가 명령이 되지 않게 감싼다
   else await run(adb, ['-s', picked.device.id, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', deviceShellQuote(url)])
@@ -385,7 +555,7 @@ async function shot() {
   if (!out && !plan && !dir) throw new SimError('사용: node scripts/sim.mjs shot (--out <파일.png> | --plan <계획서> | --dir <폴더>) [--device <기기>]', 2)
   const { target: picked, adb } = await target()
   needBooted(picked)
-  noteUse(picked)
+  await noteUse(picked)
   const folder = dir ? resolve(dir) : planShotsDir(isAbsolute(plan) ? plan : resolve(plan))
   const file = out ? resolve(out) : join(folder, shotName(new Date(), picked.platform, picked.device.name))
   mkdirSync(dirname(file), { recursive: true })
@@ -415,7 +585,7 @@ async function tapOrSwipe() {
   const known = await knownAndroid()
   const { target: picked, adb } = known || (await target())
   needBooted(picked)
-  noteUse(picked)
+  if (!known) await noteUse(picked)
   if (picked.platform === 'ios') {
     if (swipe) throw new SimError('iOS 쓸기는 serve-sim 으로: npx -y ' + SERVE_SIM + " gesture '<json>' -d <UDID>", 2)
     await run('npx', ['-y', SERVE_SIM, 'tap', String(x1), String(y1), '-d', picked.device.id], { timeout: 120_000 })
@@ -470,6 +640,7 @@ async function input() {
   if (!adb) throw new SimError('adb 를 찾지 못했다(Android SDK)', 3)
   /** @type {{ width: number, height: number } | null} */
   let size = parseSizeOption(option('size'))
+  await noteRunning(adb, serial)
   const shell = spawn(adb, ['-s', serial, 'shell'], { stdio: ['pipe', 'pipe', 'pipe'] })
   /** @type {string[]} */
   const queue = []
@@ -590,7 +761,7 @@ async function stream() {
   if (picked.platform !== 'android') throw new SimError('stream 은 Android 만 — iOS 는 serve', 2)
   needBooted(picked)
   const serial = picked.device.id
-  void noteRunning(adb, serial)
+  await noteRunning(adb, serial) // 화면을 받기 전에 — 켠 pane 이 그사이 끄지 않게
   // 길이 제한 없애기는 v1.4 쯤부터 — 도움말로 가른다(없으면 180초마다 다시 켠다)
   const help = await run(adb, ['-s', serial, 'shell', 'screenrecord --help 2>&1'], { timeout: 10_000 }).catch(() => '')
   const command = screenrecordCommand(/Set to 0/.test(help))
@@ -723,7 +894,7 @@ async function serve() {
   const { target: picked } = await target()
   if (picked.platform !== 'ios') throw new SimError('serve 는 iOS 만 — Android 는 shot · tap 으로', 2)
   needBooted(picked)
-  noteUse(picked)
+  await noteUse(picked)
   // --detach 는 같은 기기에 켜진 서버가 있으면 그것을 돌려준다. --exit-on-simulator-shutdown 은 넘기지 않아 시뮬레이터가 꺼져도 서버는 남는다 — 끄는 것은 unserve
   const text = await run('npx', ['-y', SERVE_SIM, '--detach', '-q', picked.device.id], { timeout: 180_000 })
   const line = text.trim().split('\n').reverse().find((row) => row.startsWith('{'))
