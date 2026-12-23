@@ -100,31 +100,17 @@
   .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
   .empty { color: var(--muted); font-size: 13px; padding: 10px 2px; }
   @keyframes flash { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 0 transparent; } }
-  /* 해결할 이슈 목록 — 레포별 묶음. 머리글(레포 이름 · 개수) 아래 한 줄에 제목 · 등록일 · 상태(작업 시작 / 진행 중) */
+  /* 멈춘 일 묶음의 머리글과 줄(이슈 줄은 아래 .issue-cols .li) */
   .issue-list { display: grid; gap: 14px; }
   .repo-group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .repo-group .repo-head { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 13px; font-weight: 650; color: var(--accent); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
   .repo-group .repo-head .n { font-size: 11px; font-weight: 600; color: var(--muted); }
-  /* 왼쪽 띠 = 중요도(high 빨강 · medium 노랑 · low 회색) — 훑기만 해도 급한 것이 먼저 보이게 */
   .issue-row { --sev: var(--line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; border-left: 3px solid var(--sev); border-bottom: 1px solid var(--line); padding: 10px 14px; }
   .issue-row:last-child { border-bottom: 0; }
-  .issue-row[data-severity="high"] { --sev: var(--bad); }
-  .issue-row[data-severity="medium"] { --sev: var(--warn); }
-  .issue-row[data-severity="low"] { --sev: var(--idle); }
-  /* 시작한(진행 중) 이슈 — 열린 이슈와 배경으로 구분 */
-  .issue-row.started { background: color-mix(in srgb, var(--ok) 7%, var(--panel)); }
-  .issue-row.flash { animation: flash 1.2s ease-out; }
   .issue-row .title { font-size: 14px; font-weight: 650; line-height: 1.4; cursor: pointer; }
   .issue-row .title:hover { color: var(--accent); }
   .issue-row .sub { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
   .issue-row .state { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; grid-row: span 2; }
-  .issue-row .state .btn.primary { font-size: 12px; font-weight: 600; padding: 4px 12px; }
-  /* 삭제는 줄에 올리거나 키보드로 들어왔을 때만 — 마우스가 없는 화면은 늘 보인다 */
-  @media (hover: hover) {
-    .issue-row .state .btn.danger { opacity: 0; }
-    .issue-row:hover .state .btn.danger, .issue-row:focus-within .state .btn.danger { opacity: 1; }
-  }
-  .issue-row .summary { font-size: 12.5px; color: color-mix(in srgb, var(--text) 72%, var(--bg)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .issue-head { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--text); }
   .issue-head .count { font-size: 12px; font-weight: 700; color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); border-radius: 999px; padding: 0 8px; }
   .issue-head .count:empty { display: none; }
@@ -544,8 +530,6 @@
     /* 이슈 — 등급 기호(!! · ! · ·) 한 칸. 넓은 화면은 한 줄: 등급 · 제목 · 날짜·출처·요약 · 버튼 */
     .issue-row { border: 0; padding: 2px 4px; }
     .issue-row::before { content: '·'; color: var(--idle); }
-    .issue-row[data-severity="high"]::before { content: '!!'; color: var(--bad); }
-    .issue-row[data-severity="medium"]::before { content: '!'; color: var(--warn); }
     /* 좁은 화면은 버튼을 제목 · 설명 아래 줄로 */
     .issue-row { grid-template-columns: 3ch minmax(0, 1fr); }
     .issue-row::before { grid-column: 1; grid-row: 1; }
@@ -563,7 +547,7 @@
     .issue-row.started .title { color: var(--cyan); }
     .issue-row:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
     .issue-row .title:hover { color: var(--accent); }
-    main .btn, .issue-row .state .btn.primary { border: 0; background: none; padding: 0 2px; font-size: 12.5px; font-weight: 400; color: var(--accent); }
+    main .btn { border: 0; background: none; padding: 0 2px; font-size: 12.5px; font-weight: 400; color: var(--accent); }
     main .btn::before { content: '['; color: var(--muted); } main .btn::after { content: ']'; color: var(--muted); }
     main .btn:hover, main .btn.primary:hover { background: var(--inv-bg); color: var(--inv-text); }
     main .btn.primary { background: none; color: var(--accent); }
@@ -747,17 +731,12 @@
     .issue-row { padding: 0 1ch; }
     @media (min-width: 900px) { .issue-row { padding: 0 1ch; gap: 0 2ch; } }
     .issue-row::before { color: var(--dim); }
-    .issue-row[data-severity="high"]::before { color: var(--c9); }
-    .issue-row[data-severity="medium"]::before { color: var(--c11); }
     .issue-row .title { color: var(--bright); font-weight: 400; font-size: 14px; }
     .issue-row.started .title { color: var(--c14); }
     .issue-row .sub { color: var(--dim); font-size: 14px; }
-    .issue-row .sub > span:nth-child(2) { color: var(--c6); }
-    &:not([data-theme="dark"]) .issue-row .sub > span:nth-child(2) { color: var(--c14); }
-    .issue-row .summary { color: var(--dim); }
     .issue-row:hover, .h-row:hover, .learn-batch .row:hover { background: var(--sel-bg) !important; }
     .issue-row:hover *, .issue-row:hover::before, .h-row:hover *, .learn-batch .row:hover * { color: var(--sel-fg) !important; }
-    main .btn, main .btn.primary, .issue-row .state .btn.primary { color: var(--bright); font-size: 14px; }
+    main .btn, main .btn.primary { color: var(--bright); font-size: 14px; }
     main .btn::before { content: '<'; color: var(--dim); } main .btn::after { content: '>'; color: var(--dim); }
     main .btn:hover, main .btn.primary:hover { background: var(--c7) !important; color: #000 !important; }
     main .btn.danger { color: var(--c9); }
@@ -808,8 +787,8 @@
     .usage[hidden] + .theme-toggle { margin-left: 0; }
     /* 레포 머리 — 레포마다 정해진 색(이름으로 고른 번호 data-tone · repoTone) */
     .repo-group { --repo: var(--c14); }
-    .repo-group[data-tone="1"] { --repo: var(--c13); } .repo-group[data-tone="2"] { --repo: var(--c11); }
-    .repo-group[data-tone="3"] { --repo: var(--c9); } .repo-group[data-tone="4"] { --repo: var(--c10); } .repo-group[data-tone="5"] { --repo: var(--c15); }
+    .fold { --repo: var(--c14); color: var(--repo); } .fold[data-tone="1"] { --repo: var(--c13); } .fold[data-tone="2"] { --repo: var(--c11); }
+    .fold[data-tone="3"] { --repo: var(--c9); } .fold[data-tone="4"] { --repo: var(--c10); } .fold[data-tone="5"] { --repo: var(--c15); }
     .repo-group .repo-head { color: var(--repo); }
     .repo-group .repo-head::before { color: var(--fg); }
 
@@ -993,13 +972,6 @@
   :root[data-theme="dark"]:not([data-skin="terminal"]) .btn.primary { color: #1b1812; }
   .issue-row.started { background: transparent; }
   .issue-row[data-wait] { --sev: var(--wait-tone); }
-  .issue-row[data-wait="agent"] { --sev: transparent; } /* 에이전트가 일하는 중은 할 일 없음 — 막대 없이 둘째 줄 「작업 중」 글만 */
-  .issue-row .state .pill { border: 0; background: none; padding: 0; color: var(--muted); }
-  .issue-row[data-wait] .state .pill.ready { display: none; } /* 완료 가능은 둘째 줄 초록 글로 */
-  /* 짧은 글 — 막대와 같은 색(글자라 회색 · 초록은 muted 그대로) */
-  .wait-lead { color: var(--wait-tone); font-weight: 600; }
-  .wait-lead[data-wait="none"], .wait-lead[data-wait="agent"] { color: var(--muted); font-weight: 500; }
-  .ready-lead { color: var(--ok); font-weight: 600; }
   /* 멈춘 일 — 접힌 묶음 · 줄에 올리거나 키보드로 들어가면(focus-within) 아이콘 셋 · 고르면 아래 적용 막대 */
   .stale-group { overflow: clip; } /* hidden 은 아래 적용 막대의 sticky 를 막는다 — clip 은 둥근 모서리만 자르고 스크롤 상자를 만들지 않는다 */
   .stale-group .repo-head { cursor: pointer; }
@@ -1025,6 +997,54 @@
   .stale-picked[data-pick="resume"] { color: var(--accent); }
   .stale-picked[data-pick="keep"] { color: var(--muted); font-weight: 400; }
   .stale-applybar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+  /* ── 이슈 탭 세 칸 — Action required · In progress · Backlog. 넓으면 칸마다 따로 스크롤, 900px 이하는 한 칸으로 잇는다 ── */
+  :root:not([data-skin]) :is(.tabs button, header h1, .live-note) { white-space: nowrap; flex: none; }
+  .issue-cols .li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .issue-cols .li:last-child { border-bottom: 0; }
+  .issue-cols .li:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+  .issue-cols .li.flash { animation: flash 1.2s ease-out; }
+  .issue-cols .li .title { font-size: 13.5px; font-weight: 600; line-height: 1.4; cursor: pointer; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; word-break: keep-all; }
+  .issue-cols .li .title:hover { color: var(--accent); }
+  .issue-cols .li .meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--muted); }
+  #issue-filter { align-self: flex-start; }
+  .issue-cols .li .acts { grid-area: 1 / 2 / 3 / 3; align-self: start; display: flex; gap: 2px; margin: -3px -6px 0 0; }
+  .issue-cols .ic { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+  .issue-cols .ic:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--accent); }
+  .issue-cols .ic[data-delete]:hover { color: var(--bad); }
+  .issue-cols .ic:focus-visible, .issue-cols .fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  @media (hover: hover) { .issue-cols .li .ic[data-delete] { opacity: 0; } .issue-cols .li:hover .ic[data-delete], .issue-cols .li:focus-within .ic[data-delete] { opacity: 1; } }
+  .issue-cols .why { font-weight: 600; }
+  .issue-cols .why[data-wait="none"] { font-weight: 400; color: var(--muted); }
+  .issue-cols .why.bad { color: var(--bad); } .issue-cols .why.warn { color: var(--warn); } .issue-cols .why.ok { color: var(--ok); } .issue-cols .why.ask { color: var(--accent); }
+  .issue-cols .fold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .issue-cols .fold::before { content: "›"; width: 8px; color: var(--muted); }
+  .issue-cols .fold[aria-expanded="true"]::before { transform: rotate(90deg); }
+  .issue-cols .fold .n { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
+  .issue-cols .stale-group { border: 0; border-radius: 0; background: none; }
+  .issue-cols .stale-group .repo-head { flex-wrap: wrap; gap: 0 8px; background: none; color: var(--text); padding: 8px 12px; font-weight: 600; }
+  .issue-cols .stale-group .repo-head small { margin-left: 0; font-size: 12px; }
+  .issue-list .issue-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .issue-list .issue-cols.one { grid-template-columns: minmax(0, 1fr); }
+  .issue-cols .col { display: flex; flex-direction: column; min-height: 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
+  .issue-cols .col-head { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .issue-cols .col-head b { font-size: 14px; } .issue-cols .col-head .n { margin-left: 6px; color: var(--muted); }
+  .issue-cols .col-head small { display: block; font-size: 12px; color: var(--muted); }
+  .issue-cols .col.action { border-color: var(--accent); }
+  .issue-cols .scroll { min-height: 0; overflow-y: auto; }
+  @media (min-width: 901px) and (min-height: 560px) {
+    #view-now:not([hidden]) { overflow: hidden; padding-bottom: 16px; }
+    #view-now > section { display: flex; flex-direction: column; min-height: 0; }
+    #issues { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+    #issues > * { min-height: 0; }
+    .issue-list .issue-cols { grid-template-rows: minmax(0, 1fr); }
+  }
+  @media (max-width: 900px) {
+    :root:not([data-skin]) header { flex-wrap: wrap; gap: 8px 14px; }
+    :root:not([data-skin]) .usage { order: 9; width: 100%; margin-left: 0; }
+    :root:not([data-skin]) #theme-toggle { margin-left: auto; }
+    .issue-list .issue-cols { grid-template-columns: minmax(0, 1fr); }
+    .issue-cols .scroll { overflow: visible; }
+  }
 </style>
 </head>
 <body>
@@ -1052,8 +1072,6 @@
     <h2 class="issue-head"><span data-i18n="issues.heading">해결할 이슈</span> <span class="count" id="issue-count"></span></h2>
     <div id="issue-filter" class="view-switch memory-filter" role="group" aria-label="이슈 상태" data-i18n-aria="issues.filter">
       <button type="button" data-issue-filter="all" aria-pressed="true" data-i18n="common.all">전체</button>
-      <button type="button" data-issue-filter="open" aria-pressed="false" data-i18n="issues.filter.open">할 일</button>
-      <button type="button" data-issue-filter="doing" aria-pressed="false" data-i18n="issues.filter.doing">진행 중</button>
       <button type="button" data-issue-filter="done" aria-pressed="false" data-i18n="issues.filter.done">끝</button>
     </div>
     <div id="issues" class="issue-list"></div>
@@ -2683,8 +2701,7 @@
   // 학습 후보(kind: knowledge · -learn- 파일)는 [학습] 탭 몫이라 뺀다. 끝난 것(done · wontfix)은 [끝] 거르기로 본다(자동 보관되면 [기록] 탭으로)
   const isListIssue = (card) => card.kind === 'issue' && card.type !== 'knowledge';
   const isFinished = (card) => ['done', 'wontfix'].includes(card.status);
-  // 상태 거르기 — 할 일 = open · 진행 중 = planned · in_progress · 끝 = done · wontfix
-  const ISSUE_FILTER = { open: (card) => card.status === 'open', doing: (card) => ['planned', 'in_progress'].includes(card.status), done: isFinished };
+  // 상태 거르기 — 전체(안 끝난 것 세 칸) · 끝(done · wontfix)
   let issueFilter = 'all';
   const SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
   // 진행 중인 것 먼저, 그다음 열린 것 · 끝난 것, 그 안은 중요도 · 최근 등록 순
@@ -2702,8 +2719,6 @@
   // ── 진행 칸(계획서 20261214 진행 상황 보이기) — 낱말 · 순서는 앱 · 폰과 같다: 기다리는 것 → 마지막 움직임 → 단계 한 줄 ──
   const WAITS = ['answer', 'review', 'actions', 'agent', 'none'];
   const waitOf = (plan) => (WAITS.includes(plan.waitingFor) ? plan.waitingFor : null);
-  // 둘째 줄 앞 짧은 글 — 막대와 같은 색(색만으로 뜻을 나르지 않게 · 시안 A 보완 1)
-  const waitLead = (wait) => `<b class="wait-lead" data-wait="${wait}">${esc(t(`progress.short.${wait}`))}</b>`;
   // 줄에는 마지막 움직임 · n/m 단계만 — 리뷰 바퀴 · 새로 시작은 줄마다 붙이면 많아 보여 계획서 상세에만(사용자 화면 확인 2026-12-15 「줄마다 표시가 많음」)
   const progressLine = (plan) => {
     const steps = plan.stage?.steps;
@@ -2777,50 +2792,6 @@
     const bar = picked.length ? `<div class="stale-applybar"><span>${esc(counts)}</span><button class="btn primary" type="button" data-stale-apply${staleBusy ? ' disabled' : ''}>${esc(t('stale.applyNow'))}</button></div>` : '';
     return `<div class="repo-group stale-group${staleOpen ? ' open' : ''}">${head}${staleOpen ? stale.map(staleRow).join('') + bar : ''}</div>`;
   };
-  // 상태 칸 — 열린 이슈는 [작업 시작](기존 처리 흐름), 시작한 이슈는 기다리는 것 + 맡은 pane
-  const issueState = (card, panes) => {
-    if (card.status === 'open') {
-      const actions = actionsFor(card).map(([label], index) => `<button class="btn primary" data-act="${index}" data-id="${esc(card.id)}">${esc(label)}</button>`).join('');
-      return `${actions}<button class="btn danger" data-delete="${esc(card.id)}" title="${esc(t('issue.trashTitle'))}">${t('common.delete')}</button>`;
-    }
-    // 끝난 이슈 — 완료 · 안 함 표시만(진행 중 · pane 표시는 하지 않는다)
-    if (isFinished(card)) return `<span class="pill">${esc(CHIP_STATUS[card.status])}</span>`;
-    const plan = card.linkedPlan;
-    const running = (plan?.agents || []).map((id) => panes.find((pane) => pane.id === id)).filter(Boolean);
-    // 진행 칸이 있으면 상태 낱말은 기다리는 것 하나 — 막힘(내 답 기다림) · Actions 도는 중 · 기다림은 그 안에 든다(넘김 실패만 따로)
-    const wait = plan ? waitOf(plan) : null;
-    // 기다리는 것은 둘째 줄 앞 짧은 글(issueRow) — 진행 칸이 없는 옛 계획서만 여기 「작업 중」
-    const pills = wait ? [] : [`<span class="pill working">${t('issue.working')}</span>`];
-    if (!wait && (plan?.status === 'blocked' || card.blocked)) pills.push(`<span class="pill bad">${t('issue.blocked')}</span>`);
-    const handoff = plan?.handoff || card.handoff;
-    if (handoff === 'failed') pills.push(`<span class="pill bad">${t('issue.actionsFailed')}</span>`);
-    else if (handoff && !wait) pills.push(`<span class="pill working">${handoff === 'running' ? t('issue.actionsRunning') : t('issue.actionsWaiting')}</span>`);
-    if (card.doneCheck?.ready) pills.push(`<span class="pill ready">${t('issue.doneReady')}</span>`);
-    for (const pane of running) pills.push(`<span class="pill ${({ working: 'working', waiting: 'waiting' })[pane.status] || ''}" title="${esc(pane.cwd || '')}">🤖 ${esc(pane.agent)} · ${esc(pane.id)}${pane.status === 'waiting' ? t('issue.inputWait') : ''}</span>`);
-    for (const pane of running) if (pane.done) pills.push(`<span class="pill ready" title="${esc(pane.done.summary)}">${t('issue.paneDone', { agent: esc(pane.agent) })}</span>`);
-    if (!running.length) pills.push(`<span class="pill">${t('issue.noPane', { agent: card.agent ? `🤖 ${esc(card.agent)}` : t('issue.noOwner') })}</span>`);
-    return pills.join('');
-  };
-  const issueRow = (card, panes) => {
-    const created = card.created || card.mtime;
-    const origin = issueOrigin(card.source);
-    const started = !(card.status === 'open' || isFinished(card));
-    // 시작한 이슈 — 줄 왼쪽 막대 색 = 기다리는 것(완료 가능은 둘째 줄 초록 글 · 막대는 뜻 하나만)
-    const wait = started && card.linkedPlan ? waitOf(card.linkedPlan) : null;
-    const waitAttrs = wait ? ` data-wait="${wait}"` : '';
-    return `<div class="issue-row${started ? ' started' : ''}" data-key="${esc(card.id)}" data-severity="${esc(card.severity || '')}"${waitAttrs}>
-      <div class="title" title="${esc(t('issue.titleHint'))}">${formalMark(card.linkedPlan)}${esc(card.title)}</div>
-      <div class="state">${issueState(card, panes)}</div>
-      <div class="sub">
-        ${wait ? waitLead(wait) : ''}
-        ${wait && card.doneCheck?.ready ? `<b class="ready-lead">${esc(t('issue.doneReady'))}</b>` : ''}
-        ${card.linkedPlan && card.status !== 'open' && !isFinished(card) && progressLine(card.linkedPlan) ? `<span>${esc(progressLine(card.linkedPlan))}</span>` : ''}
-        <span title="${esc(new Date(created).toLocaleString(LOCALE, { hour12: false }))}">${esc(t('issue.registered', { when: clock(created) }))}</span>
-        ${origin ? `<span title="${esc(card.source)}">${origin.icon} ${esc(origin.label)}</span>` : ''}
-        ${card.summary ? `<span class="summary" title="${esc(card.summary)}">${esc(card.summary)}</span>` : ''}
-      </div>
-    </div>`;
-  };
   // 레포별 묶음 — 묶음 순서는 정렬된 목록에서 그 레포가 처음 나온 자리(진행 중 · 급한 것이 든 레포가 위로), 묶음 안은 원래 순서
   // 레포가 없는 이슈는 머리글 없는 묶음으로 맨 아래
   const issueGroups = (issues) => {
@@ -2835,23 +2806,119 @@
   };
   // 레포 색 번호(0~5) — 이름에서 정해 순서가 바뀌어도 같은 레포는 같은 색(터미널 모드 머리 색)
   const repoTone = (repo) => [...repo].reduce((hash, char) => (hash * 33 + char.codePointAt(0)) % 9973, 7) % 6;
-  const repoGroup = (repo, cards, panes) => `<div class="repo-group"${repo ? ` data-tone="${repoTone(repo)}"` : ''}>
-      ${repo ? `<div class="repo-head">${esc(repo)}<span class="n">${cards.length}</span></div>` : ''}
-      ${cards.map((card) => issueRow(card, panes)).join('')}
+  // ── 이슈 탭 세 칸 ──
+  const ISSUE_ICON = { start: '<path d="M5 3.5v9l7-4.5z"/>', trash: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5"/>' };
+  const iconButton = (name, label, attrs) => `<button type="button" class="ic" ${attrs} title="${esc(label)}" aria-label="${esc(label)}"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ISSUE_ICON[name]}</svg></button>`;
+  // 완료 가능 — 확인할 칸이 하나라도 있고 다 찬 것만(칸이 없는 이슈도 ready 로 온다)
+  const doneReady = (card) => Boolean(card.doneCheck?.ready && card.doneCheck.checks?.length);
+  // Action required 에 드는 이유 모두 — Blocked · 입력 대기 · Actions 실패 · 완료 가능. 겹치면 다 담는다(하나만 고르면 나머지가 화면에서 사라진다)
+  const actionReasons = (card) => {
+    const plan = card.linkedPlan;
+    const blocked = Boolean(card.blocked || plan?.status === 'blocked');
+    // 막힌 계획서는 waitingFor 가 늘 answer 다 — 진짜 질문 · 입력 창이 있는지는 asked 로 가른다
+    const asked = plan?.waitingFor === 'answer' && (plan.asked || plan.status !== 'blocked');
+    return [
+      blocked && ['bad', t('issue.blocked')],
+      asked && ['ask', t('issue.inputNeeded')],
+      (plan?.handoff || card.handoff) === 'failed' && ['bad', t('issue.actionsFailed')],
+      doneReady(card) && ['ok', t('issue.doneReady')],
+    ].filter(Boolean);
+  };
+  const bucketOf = (card) => {
+    if (isFinished(card)) return 'done';
+    if (actionReasons(card).length) return 'action';
+    return (card.linkedPlan && card.linkedPlan.status !== 'done') || card.status !== 'open' ? 'doing' : 'todo';
+  };
+  // 기다리는 것 한 낱말 — Actions 실행 중 · 대기 · Review · Running · Idle
+  const waitWord = (card) => {
+    const wait = card.linkedPlan ? waitOf(card.linkedPlan) : null;
+    const handoff = card.linkedPlan?.handoff || card.handoff;
+    if (handoff && handoff !== 'failed' && (!wait || wait === 'actions')) return `<span class="why" data-wait="actions">${esc(t(handoff === 'running' ? 'issue.actionsRunning' : 'issue.actionsWaiting'))}</span>`;
+    return wait ? `<span class="why" data-wait="${wait}">${esc(t(`progress.short.${wait}`))}</span>` : '';
+  };
+  // 앞에 붙는 낱말 — 색 띠 대신 뜻을 글로(끝난 상태 · 볼 이유 모두 · 기다리는 것 · 중요도)
+  const leadWord = (card) => {
+    const bucket = bucketOf(card);
+    if (bucket === 'done') return `<span>${esc(CHIP_STATUS[card.status])}</span>`;
+    if (bucket === 'action') {
+      // 답 기다림은 이유에 이미 있고 Idle 은 더할 뜻이 없다
+      const moving = !['answer', 'none'].includes(card.linkedPlan?.waitingFor);
+      return actionReasons(card).map(([tone, word]) => `<span class="why ${tone}">${esc(word)}</span>`).join('') + (moving ? waitWord(card) : '');
+    }
+    const waiting = bucket === 'doing' ? waitWord(card) : '';
+    if (waiting) return waiting;
+    const tone = { high: 'bad', medium: 'warn' }[card.severity];
+    return tone ? `<span class="why ${tone}">${esc(t(`issue.severity.${card.severity}`))}</span>` : '';
+  };
+  // 맡은 pane — 시작한 이슈에 살아 있는 pane 이 없으면 담당과 「pane 없음」
+  const paneWords = (card, panes) => {
+    if (isFinished(card) || (card.status === 'open' && !card.linkedPlan)) return '';
+    const running = (card.linkedPlan?.agents || []).map((id) => panes.find((pane) => pane.id === id)).filter(Boolean);
+    if (!running.length) return `<span>${t('issue.noPane', { agent: esc(card.agent || t('issue.noOwner')) })}</span>`;
+    return running.map((pane) => `<span title="${esc(pane.cwd || '')}">${esc(pane.agent)} · ${esc(pane.id)}${pane.status === 'waiting' ? t('issue.inputWait') : ''}</span>${pane.done ? `<span class="why ok" title="${esc(pane.done.summary)}">${t('issue.paneDone', { agent: esc(pane.agent) })}</span>` : ''}`).join('');
+  };
+  const metaWords = (card, panes, withRepo) => [
+    leadWord(card),
+    withRepo && card.repo ? `<span>${esc(card.repo)}</span>` : '',
+    bucketOf(card) !== 'todo' && card.linkedPlan && progressLine(card.linkedPlan) ? `<span>${esc(progressLine(card.linkedPlan))}</span>` : `<span>${esc(t('issue.registered', { when: clock(card.created || card.mtime) }))}</span>`,
+    paneWords(card, panes),
+  ].join('');
+  const startLabel = (card) => t(card.linkedPlan ? 'action.resume' : 'action.start');
+  const deleteIcon = (card) => (card.status === 'open' ? iconButton('trash', t('issue.trashTitle'), `data-delete="${esc(card.id)}"`) : '');
+  const issueLine = (card, panes, withRepo) => `<div class="li" data-key="${esc(card.id)}">
+      <div class="title" title="${esc(card.summary || t('issue.titleHint'))}">${formalMark(card.linkedPlan)}${esc(card.title)}</div>
+      <div class="acts">${deleteIcon(card)}${card.status === 'open' ? iconButton('start', startLabel(card), `data-act="0" data-id="${esc(card.id)}"`) : ''}</div>
+      <div class="meta">${metaWords(card, panes, withRepo)}</div>
     </div>`;
+  const emptyRow = () => `<div class="empty">${t('issues.emptyFiltered')}</div>`;
+  const openRepos = new Set(); // 펼친 레포(처음에는 모두 접어 레포별 개수부터 보인다)
+  const issueColumns = (buckets, stale, panes) => {
+    const lines = (cards) => cards.map((card) => issueLine(card, panes, true)).join('');
+    const rows = (cards) => lines(cards) || emptyRow();
+    const column = (kind, title, note, count, body) => `<section class="col ${kind}"><div class="col-head"><b>${esc(title)}</b><span class="n">${count}</span>${note ? `<small>${esc(note)}</small>` : ''}</div><div class="scroll" data-scroll="${kind}">${body}</div></section>`;
+    if (issueFilter === 'done') return `<div class="issue-cols one">${column('done', t('issues.filter.done'), '', buckets.done.length, rows(buckets.done))}</div>`;
+    if (!stale.length && !['action', 'doing', 'todo'].some((kind) => buckets[kind].length)) return `<div class="empty">${t('issues.empty')}</div>`;
+    const todo = issueGroups(buckets.todo).map(([repo, cards]) => {
+      const open = openRepos.has(repo);
+      const head = `<button type="button" class="fold" data-fold="${esc(repo)}"${repo ? ` data-tone="${repoTone(repo)}"` : ''} aria-expanded="${open}">${esc(repo || t('issues.noRepo'))}<span class="n">${cards.length}</span></button>`;
+      return head + (open ? cards.map((card) => issueLine(card, panes, false)).join('') : '');
+    }).join('') || emptyRow();
+    return `<div class="issue-cols">
+      ${column('action', t('issues.col.action'), t('issues.col.action.note'), buckets.action.length, rows(buckets.action))}
+      ${column('doing', t('issues.col.doing'), t('issues.col.doing.note'), buckets.doing.length, (lines(buckets.doing) + staleGroup(stale)) || emptyRow())}
+      ${column('todo', t('issues.col.todo'), t('issues.col.todo.note'), buckets.todo.length, todo)}
+    </div>`;
+  };
+  // 실시간으로 다시 그려도 칸마다 보던 자리와 레포 버튼의 포커스를 지킨다
+  const drawIssues = (issues, stale, panes) => {
+    const buckets = { action: [], doing: [], todo: [], done: [] };
+    for (const card of issues) if (!stale.includes(card)) buckets[bucketOf(card)].push(card);
+    const count = issueFilter === 'done' ? buckets.done.length : buckets.action.length + buckets.doing.length + buckets.todo.length;
+    document.getElementById('issue-count').textContent = count ? String(count) : '';
+    const box = document.getElementById('issues');
+    const tops = new Map([...box.querySelectorAll('[data-scroll]')].map((element) => [element.dataset.scroll, element.scrollTop]));
+    const focusedRepo = box.contains(document.activeElement) ? document.activeElement.dataset.fold : undefined;
+    box.innerHTML = issueColumns(buckets, stale, panes);
+    box.querySelectorAll('[data-scroll]').forEach((element) => { element.scrollTop = tops.get(element.dataset.scroll) || 0; });
+    if (focusedRepo !== undefined) box.querySelector(`[data-fold="${CSS.escape(focusedRepo)}"]`)?.focus({ preventScroll: true });
+    box.querySelectorAll('[data-fold]').forEach((button) => {
+      button.onclick = () => {
+        const repo = button.dataset.fold;
+        if (!openRepos.delete(repo)) openRepos.add(repo);
+        render(lastState);
+        document.querySelector(`#issues [data-fold="${CSS.escape(repo)}"]`)?.focus();
+      };
+    });
+  };
 
   const render = (state) => {
     lastState = state;
     const panes = state.panes || [];
-    const issues = (state.cards || []).filter(isListIssue).filter((card) => issueFilter === 'all' || ISSUE_FILTER[issueFilter](card)).sort(byRank);
+    const issues = (state.cards || []).filter(isListIssue).filter((card) => isFinished(card) === (issueFilter === 'done')).sort(byRank);
     document.querySelectorAll('[data-issue-filter]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.issueFilter === issueFilter)));
-    document.getElementById('issue-count').textContent = issues.length ? String(issues.length) : '';
-    // 멈춘 일은 레포 묶음에서 빼 맨 아래 접힌 묶음으로(전체 · 진행 중 거르기에서만)
-    const stale = ['all', 'doing'].includes(issueFilter) ? staleCards(state.cards || []) : [];
-    const live = issues.filter((card) => !stale.includes(card));
-    document.getElementById('issues').innerHTML = live.length || stale.length
-      ? issueGroups(live).map(([repo, cards]) => repoGroup(repo, cards, panes)).join('') + staleGroup(stale)
-      : `<div class="empty">${t(issueFilter === 'all' ? 'issues.empty' : 'issues.emptyFiltered')}</div>`;
+    // 멈춘 일은 칸에서 빼 In progress 칸 맨 아래 접힌 묶음으로(끝 거르기에서는 안 보인다)
+    const stale = issueFilter === 'all' ? staleCards(state.cards || []) : [];
+    drawIssues(issues, stale, panes);
     // 멈춘 일 줄에서 C · R · K(같은 것을 다시 누르면 풀림) · Enter 는 계획서 열기
     const pickStale = (id, choice) => { if (stalePicked[id] === choice) delete stalePicked[id]; else stalePicked[id] = choice; render(lastState); document.querySelector(`#issues .stale-group [data-key="${CSS.escape(id)}"]`)?.focus(); };
     document.querySelectorAll('#issues .stale-group .issue-row[data-pick]').forEach((row) => {
@@ -2895,8 +2962,8 @@
         ask(label, build(card), mode || 'pane', card.agent || '', card.id);
       };
     });
-    document.querySelectorAll('#issues .issue-row .title').forEach((title) => {
-      title.onclick = () => openDetail(title.closest('.issue-row').dataset.key);
+    document.querySelectorAll('#issues .issue-row .title, #issues .li .title').forEach((title) => {
+      title.onclick = () => openDetail(title.closest('[data-key]').dataset.key);
     });
     document.querySelectorAll('#issues [data-delete]').forEach((button) => {
       button.onclick = async () => {

@@ -1,4 +1,13 @@
 {
+  "0.103": [
+    {
+      "tag": "improved",
+      "en": "Improve Board issue list — three columns: Action required, In progress, Backlog",
+      "ko": "이슈 목록 UI 개편 — Action required · In progress · Backlog",
+      "ja": "ボードのイシュー一覧の UI を刷新 — Action required・In progress・Backlog の3列",
+      "zh": "改版看板问题列表 — Action required、In progress、Backlog 三列"
+    }
+  ],
   "0.102": [
     {
       "tag": "new",

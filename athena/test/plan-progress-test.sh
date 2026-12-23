@@ -58,7 +58,7 @@ check('끝난 계획서 → null', actionReasonOf({ status: 'done', requested: t
 const now = Date.parse('2026-12-14T12:00:00Z')
 const plan = { status: 'in_progress', mtime: now - 5 * 86_400_000, progress: { checked: 2, total: 5 }, handoff: '', flow: { ...idle, review: { round: 1, max: 3 } } }
 check('가장 늦은 시각 · 단계 · 3일 넘으면 멈춤', planProgress(plan, { requested: false, queued: false, reviewing: false, working: false, eventAt: now - 4 * 86_400_000, fresh: 2, paneAt: 0, now }), {
-  waitingFor: 'none', actionReason: null, lastActivity: now - 4 * 86_400_000, stage: { steps: { checked: 2, total: 5 }, review: { round: 1, max: 3 }, fresh: 2 }, stale: true,
+  waitingFor: 'none', actionReason: null, asked: false, lastActivity: now - 4 * 86_400_000, stage: { steps: { checked: 2, total: 5 }, review: { round: 1, max: 3 }, fresh: 2 }, stale: true,
 })
 check('pane 입력 대기 → answer · prompt', ((result) => [result.waitingFor, result.actionReason])(planProgress(plan, { requested: false, prompt: true, queued: false, reviewing: false, working: true, eventAt: 0, fresh: 0, paneAt: 0, now })), ['answer', 'prompt'])
 check('pane 차례가 늦으면 그 시각 · 멈춤 아님', planProgress(plan, { requested: false, queued: false, reviewing: false, working: false, eventAt: 0, fresh: 0, paneAt: now - 3600_000, now }).lastActivity, now - 3600_000)

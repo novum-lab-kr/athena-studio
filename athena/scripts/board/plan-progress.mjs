@@ -75,12 +75,13 @@ export const actionReasonOf = ({ status, requested, prompt }) => {
  * @param {{ status: string, mtime: number, progress: { checked: number, total: number } | null, handoff: string, flow: AutoFlow }} plan
  * @param {{ requested: boolean, prompt?: boolean, queued: boolean, reviewing: boolean, working: boolean, eventAt: number, fresh: number, paneAt: number, now: number }} context
  *   requested 열린 요청 · prompt 묶인 pane 이 입력 대기(요청 없이 권한 · 고르기 창) · queued 자동 리뷰 대기열 · reviewing 리뷰 pane 이 일하는 중 · working 리뷰 pane 이 아닌 묶인 pane 이 일하는 중
- * @returns {{ waitingFor: WaitingFor, actionReason: ActionReason | null, lastActivity: number, stage: { steps: { checked: number, total: number } | null, review: ReviewRound | null, fresh: number }, stale: boolean }} */
+ * @returns {{ waitingFor: WaitingFor, actionReason: ActionReason | null, asked: boolean, lastActivity: number, stage: { steps: { checked: number, total: number } | null, review: ReviewRound | null, fresh: number }, stale: boolean }} */
 export const planProgress = (plan, { requested, prompt = false, queued, reviewing, working, eventAt, fresh, paneAt, now }) => {
   const lastActivity = Math.max(Number(plan.mtime) || 0, eventAt || 0, paneAt || 0)
   return {
     waitingFor: waitingForOf({ status: plan.status, requested: requested || prompt, queued, reviewing, mergeReview: plan.flow.mergeReview, handoff: plan.handoff, working }),
     actionReason: actionReasonOf({ status: plan.status, requested, prompt }),
+    asked: plan.status !== 'done' && (requested || prompt), // 막힘과 겹쳐도 답 기다림을 잃지 않게 따로
     lastActivity,
     stage: { steps: plan.progress?.total ? { checked: plan.progress.checked, total: plan.progress.total } : null, review: plan.flow.review, fresh },
     stale: STALE_STATUSES.includes(plan.status) && now - lastActivity > STALE_MS,

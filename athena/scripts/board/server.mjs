@@ -1361,7 +1361,7 @@ const collect = async () => {
     if (issue.status === 'open' && !plan.issues.includes(issue.id)) continue
     merged.add(plan.id)
     followBundle(issue, plan)
-    issue.linkedPlan = { id: plan.id, grade: plan.grade, owner: plan.owner, created: plan.created, mtime: plan.mtime, doneAt: plan.doneAt, status: plan.status, progress: plan.progress, blocked: plan.blocked, next: plan.next, workRef: plan.workRef, agents: plan.agents, leadPane: plan.leadPane, handoff: plan.handoff, waitingFor: plan.waitingFor, actionReason: plan.actionReason, lastActivity: plan.lastActivity, stage: plan.stage, stale: plan.stale }
+    issue.linkedPlan = { id: plan.id, grade: plan.grade, owner: plan.owner, created: plan.created, mtime: plan.mtime, doneAt: plan.doneAt, status: plan.status, progress: plan.progress, blocked: plan.blocked, next: plan.next, workRef: plan.workRef, agents: plan.agents, leadPane: plan.leadPane, handoff: plan.handoff, waitingFor: plan.waitingFor, actionReason: plan.actionReason, asked: plan.asked, lastActivity: plan.lastActivity, stage: plan.stage, stale: plan.stale }
     // 계획서가 리뷰 단계면 이슈 카드도 리뷰 칸에
     if (issue.status === 'in_progress' && plan.status === 'ready_for_review') issue.column = 'review'
     if (plan.working && issue.column !== 'done') issue.column = 'doing'
