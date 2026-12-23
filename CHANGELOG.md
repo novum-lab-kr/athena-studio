@@ -48,6 +48,8 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 - Add simulator shutdown for agents — only devices they started and nothing else is using
 
 ### Fixed
+- Fix agents sometimes unable to shut down a simulator they started on a busy Mac
+- Fix late replies to shell startup prompts in new Athena panes — none after 10 seconds
 - Fix finished work staying on the board when its learning review kept failing
 - Fix `$` characters changing when a saved lesson is updated
 

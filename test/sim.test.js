@@ -445,6 +445,24 @@ test('CLI(가짜 simctl): shutdown — 켠 pane 만 끄고 다른 pane · pane �
   assert.equal(call('pa', 'shutdown', 'U1').ok, true) // 이미 꺼져 있으면 그대로 성공
 })
 
+test('CLI(가짜 simctl): 부른 pane 을 확인하지 못하면 조용히 넘기지 않고 켜기 · 쓰기 전에 멈춘다', (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  const python = path.join(root, 'bin', 'python3') // scripts/screen 을 돌리는 python — 실패하게 가린다
+  const breakScreen = () => fs.writeFileSync(python, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  breakScreen()
+  assert.match(call('pa', 'boot', 'U1').error ?? '', /부른 pane 을 확인하지 못했다/)
+  assert.equal(state(), 'Shutdown')
+  fs.rmSync(python)
+  assert.equal(call('pa', 'boot', 'U1').ok, true)
+  breakScreen()
+  assert.match(call('pb', 'open', 'exp://127.0.0.1:8081').error ?? '', /부른 pane 을 확인하지 못했다/)
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'calls'), 'utf8'), /openurl/)
+  assert.match(call('pa', 'shutdown', 'U1').error ?? '', /부른 pane 을 확인하지 못했다/)
+  assert.equal(state(), 'Booted')
+  fs.rmSync(python)
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+})
+
 test('CLI(가짜 simctl): shutdown — 원래 켜져 있던 것 · pane 밖에서 켠 것 · 그사이 다시 켠 것은 끄지 않는다', (t) => {
   const { root, call, state } = fakeSimulator(t)
   fs.writeFileSync(path.join(root, 'state'), 'Booted')

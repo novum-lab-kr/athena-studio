@@ -16,21 +16,26 @@ const SETTLE_MS = 1000
  *   rerun: () => Promise<unknown>,
  *   wait?: (ms: number) => Promise<void>,
  *   limitMs?: number,
+ *   now?: () => number,
  * }} deps
  * started — 실행기가 돌았나(돌고 끝났어도 true). 돌았으면 화면에 무엇이 보여도 건드리지 않는다
+ * rerun — 넣지 못했으면 null(pane 이 닫힘 등)
+ * limitMs — 실제로 흐른 시간 기준(화면 읽기에 걸린 시간도 센다). 지나면 사용자가 쓰는 중일 수 있어 아무것도 넣지 않는다
  * @returns {Promise<boolean>} 다시 넣었나
  */
-export const recoverShellStart = async ({ started, readPane, sendKeys, sendText, rerun, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), limitMs = LIMIT_MS }) => {
-  for (let waited = 0; waited <= limitMs && !started(); waited += EVERY_MS) {
+export const recoverShellStart = async ({ started, readPane, sendKeys, sendText, rerun, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), limitMs = LIMIT_MS, now = () => performance.now() }) => {
+  const deadline = now() + limitMs
+  while (now() < deadline && !started()) {
     const last = String((await readPane()) ?? '').split('\n').map((line) => line.trimEnd()).filter(Boolean).at(-1) ?? ''
     const isQuote = last.endsWith('quote>')
     if ((isQuote || last.endsWith('[Y/n]')) && !started()) {
+      // 답만 하고 다시 넣지 못하면 빈 셸이 남는다 — 둘 다 할 시간이 있을 때만
+      if (now() + SETTLE_MS >= deadline) return false
       // [Y/n] 에 C-c 를 넣으면 읽던 .zshrc 까지 끊는다
       await (isQuote ? sendKeys('C-c') : sendText('n'))
       await wait(SETTLE_MS)
-      if (started()) return false
-      await rerun()
-      return true
+      if (started() || now() >= deadline) return false
+      return (await rerun()) !== null
     }
     await wait(EVERY_MS)
   }

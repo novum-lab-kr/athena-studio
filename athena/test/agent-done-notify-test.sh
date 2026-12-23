@@ -52,7 +52,8 @@ case "${FAKE_GH:-fail}" in
   merged) echo '{"isDraft":false,"state":"MERGED"}' ;;
   draft) echo '{"isDraft":true,"state":"OPEN"}' ;;
   open) echo '{"isDraft":false,"state":"OPEN"}' ;;
-  slow) sleep 20; echo '{"isDraft":false,"state":"MERGED"}' ;;
+  # 자식이 출력 파이프를 쥐고 20초 뒤에 답한다 — 끝까지 살았으면 gh-finished 가 남는다
+  slow) (sleep 20; : > "$FAKE_LOG.gh-finished"; echo '{"isDraft":false,"state":"MERGED"}') & echo $! >> "$FAKE_LOG.gh-pids"; wait ;;
   *) echo 'gh: 네트워크 없음' >&2; exit 1 ;;
 esac
 GHEOF
@@ -242,11 +243,16 @@ FAKE_GH=open hook prompt '{"prompt":"open"}'; FAKE_GH=open hook stop
 check "draft 를 푼 열린 PR 은 open 으로 알린다" "$(last_sent | grep -c 'PR #7 open$')" 1
 FAKE_GH=fail hook prompt '{"prompt":"실패"}'; FAKE_GH=fail hook stop
 check "gh 가 실패하면 계획서 값에 (기록 기준)" "$(last_sent | grep -c 'PR #7 draft (기록 기준)$')" 1
-started=$(date +%s)
-FAKE_GH=slow hook prompt '{"prompt":"느림"}'; FAKE_GH=slow hook stop
-elapsed=$(( $(date +%s) - started ))
+# 맥이 바쁘면 가짜 gh 가 자식을 띄우기도 전에 끊길 수 있다 — 자식이 뜬 적이 있을 때까지 다시 한다
+for _ in 1 2 3 4 5; do
+  FAKE_GH=slow hook prompt '{"prompt":"느림"}'; FAKE_GH=slow hook stop
+  [ ! -s "$FAKE_LOG.gh-pids" ] || break
+done
 check "gh 가 느리면 기다리지 않고 (기록 기준)" "$(last_sent | grep -c 'PR #7 draft (기록 기준)$')" 1
-check "느린 gh 에도 훅이 6초 안에 끝난다(실제 ${elapsed}초)" "$([ "$elapsed" -lt 6 ] && echo 1 || echo 0)" 1
+# 걸린 시간으로 재지 않는다(맥이 바쁘면 훅이 뜨는 데만 몇 초) — gh 의 자식이 답하기 전에 꺼졌으면 훅이 기다리지 않고 끊은 것이다
+SLOW_PIDS="$(cat "$FAKE_LOG.gh-pids" 2>/dev/null)"
+for pid in $SLOW_PIDS; do while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; done
+check "느린 gh 는 답을 기다리지 않고 자식까지 끊는다" "$([ -n "$SLOW_PIDS" ] && [ ! -e "$FAKE_LOG.gh-finished" ] && echo 1 || echo 0)" 1
 
 # 멈춤 알림 — 마지막 답에 "⏸ 멈춤: <기다리는 것>" 줄이 있으면 "끝" 대신 멈춤으로 알리고 사건 plan.stop 을 남긴다
 stop_events() { cat "$DATA/state/events.jsonl" "$BODY/.events.jsonl" 2>/dev/null | grep -c '"type":"plan.stop"'; }

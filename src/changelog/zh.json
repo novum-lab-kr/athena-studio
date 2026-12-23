@@ -1,4 +1,6 @@
 {
+  "Fix agents sometimes unable to shut down a simulator they started on a busy Mac": "修复 Mac 繁忙时 Agent 有时无法关闭自己启动的模拟器的问题",
+  "Fix late replies to shell startup prompts in new Athena panes — none after 10 seconds": "修复新 Athena pane 过晚回答 shell 启动提示的问题 — 超过 10 秒不再回答",
   "Fix finished work staying on the board when its learning review kept failing": "修复学习审查持续失败时已完成的工作一直留在看板上的问题",
   "Fix `$` characters changing when a saved lesson is updated": "修复更新已保存的学习内容时 `$` 字符被改变的问题",
   "Add simulator shutdown for agents — only devices they started and nothing else is using": "新增 Agent 关闭模拟器功能 — 仅限自己启动的设备，其他地方正在使用时保持开启",

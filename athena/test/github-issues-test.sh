@@ -166,16 +166,19 @@ EOF
 cat >> "$TMP/shell-start.mjs" <<'EOF'
 let fail = 0
 const check = (name, ok, detail = '') => { console.log(`  ${ok ? '✔' : '✖'} ${name}${ok ? '' : ` — ${detail}`}`); if (!ok) fail = 1 }
-const play = async (screens, startedAfter = Infinity) => {
+// readMs — 화면을 한 번 읽는 데 걸리는 시간(가짜 시계) · rerun — 다시 넣기의 결과(실패는 null)
+const play = async (screens, startedAfter = Infinity, { readMs = 0, rerun = 'ok' } = {}) => {
   const did = []
   let reads = 0
+  let clock = 0
   const again = await recoverShellStart({
     started: () => reads >= startedAfter,
-    readPane: async () => screens[Math.min(reads++, screens.length - 1)],
+    readPane: async () => { clock += readMs; return screens[Math.min(reads++, screens.length - 1)] },
     sendKeys: async (keys) => did.push(`keys ${keys}`),
     sendText: async (text) => did.push(`text ${text}`),
-    rerun: async () => did.push('run'),
-    wait: async () => {},
+    rerun: async () => { did.push('run'); return rerun },
+    wait: async (ms) => { clock += ms },
+    now: () => clock,
   })
   return `${again} ${did.join(' · ')}`.trim()
 }
@@ -185,6 +188,10 @@ const cases = [
   ['이미 돌았으면 화면을 건드리지 않음', await play(['update? [Y/n]'], 0), 'false'],
   ['화면을 읽는 사이 돌기 시작했으면 건드리지 않음', await play(['update? [Y/n]'], 1), 'false'],
   ['질문이 없으면 그대로 두고 끝', await play(['~ $']), 'false'],
+  ['화면 읽기가 1초씩 걸리면 실제 10초가 지난 뒤 뜬 질문은 건드리지 않음', await play([...Array(8).fill(''), 'update? [Y/n]'], Infinity, { readMs: 1000 }), 'false'],
+  ['화면을 읽다가 10초가 지났으면 건드리지 않음', await play(['update? [Y/n]'], Infinity, { readMs: 11_000 }), 'false'],
+  ['답한 뒤 다시 넣을 시간이 없으면 답하지 않음', await play(['update? [Y/n]'], Infinity, { readMs: 9500 }), 'false'],
+  ['다시 넣기가 실패하면 넣었다고 하지 않음', await play(['update? [Y/n]'], Infinity, { rerun: null }), 'false text n · run'],
 ]
 for (const [name, got, want] of cases) check(name, got === want, got)
 process.exit(fail)
