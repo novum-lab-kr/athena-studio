@@ -18,6 +18,13 @@
     },
     {
       "tag": "fixed",
+      "en": "Fix new panes stuck on the oh-my-zsh update prompt instead of starting the agent",
+      "ko": "새 pane 이 oh-my-zsh 업데이트 질문에 멈춰 에이전트가 시작되지 않던 문제 수정",
+      "ja": "新しい pane が oh-my-zsh の更新確認で止まり、エージェントが起動しない問題を修正",
+      "zh": "修复新 pane 停在 oh-my-zsh 更新提示、Agent 无法启动的问题"
+    },
+    {
+      "tag": "fixed",
       "en": "Fix slow phone list while the worklist starts — shows it is starting, then refreshes",
       "ko": "현황판이 뜨는 동안 폰 목록이 늦게 나오던 문제 수정 — 띄우는 중 표시 뒤 새로 고침",
       "ja": "作業リストの起動中にスマホの一覧表示が遅れる問題を修正 — 起動中と表示し、その後更新",

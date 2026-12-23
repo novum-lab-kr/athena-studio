@@ -194,6 +194,14 @@ check('roles backfill — tech 까지 다섯 가진 팩에 design 덧붙임 · p
   assert.match(readFileSync(join(pack, 'ROUTING.md'), 'utf8'), /\| tech \| [^\n]*\n\| design \| /)
   assert.match(run(), /= 그대로 agents\/pm\.md/)
 })
+check('roles backfill — 이미 넘기기 절이 있는 프로필의 옛 "받은 글" 줄에도 요청 ID 약속(답: <ID>)이 들어간다', () => {
+  const [oldLine, newLine] = ROLE_LINE_UPDATES.find(([old]) => old.startsWith('- 받은 글(')) ?? []
+  assert.ok(oldLine && !oldLine.includes('답: <ID>') && newLine.includes('답: <ID>'), '받은 글 갱신 항목')
+  writeFileSync(join(pack, 'agents/tech.md'), `# 손으로 쓴 tech\n## 다른 역할에게 넘기기\n${oldLine}\n`)
+  run('--yes')
+  assert.equal(readFileSync(join(pack, 'agents/tech.md'), 'utf8'), `# 손으로 쓴 tech\n## 다른 역할에게 넘기기\n${newLine}\n`)
+  assert.match(run(), /= 그대로 agents\/tech\.md/)
+})
 check('roles backfill — pack.json roles 를 사용자가 줄였으면 그 목록만', () => {
   const json = JSON.parse(readFileSync(join(pack, 'pack.json'), 'utf8'))
   writeFileSync(join(pack, 'pack.json'), `${JSON.stringify({ ...json, roles: ['legal'] }, null, 2)}\n`)

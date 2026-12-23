@@ -59,6 +59,7 @@ sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 from plan_update import update_plan  # noqa: E402 — 경로를 넣은 뒤에 읽는다
 import athena_config  # noqa: E402
 import screen  # noqa: E402
+import pane_owner  # noqa: E402 — 백그라운드 대화인지 가리기
 PLANS_DIR = ATHENA_DIR / 'plans'
 ISSUES_DIR = ATHENA_DIR / 'issues'
 # 계획서가 아닌 산출물(검증 표 · 리뷰 메모 등)을 두는 곳 — 진행 중 계획서로 치지 않는다
@@ -255,10 +256,15 @@ def is_worker_agent() -> bool:
     return bool(role) or agent not in ('reviewer', 'security-reviewer')
 
 
-def lead_pane() -> str:
-    """이 세션의 화면 pane — 모르면 ''(lead-fresh.py 는 pane 안에서만 돈다)"""
+def lead_pane(session: str) -> str:
+    """이 세션의 화면 pane — 모르면 ''(lead-fresh.py 는 pane 안에서만 돈다). 백그라운드 대화는 다른 pane 번호를 물려받으니
+    대화가 적힌 pane 을 찾고, 못 찾으면 '' — 남의 계획서에 적거나 남의 계획서를 읽으라고 하지 않는다"""
     try:
-        return str(screen.self_info().get('pane_id') or '')
+        pane = str(screen.self_info().get('pane_id') or '')
+        if pane and pane_owner.in_claude_background(os.getpid()):
+            import pane_request  # 늦게 불러온다 — import 때 prompt-menu.json 을 읽어, 빠지면 훅이 통째로 죽는다
+            pane = pane_request.background_pane(pane, session)
+        return pane
     except Exception:
         return ''
 
@@ -300,7 +306,7 @@ def lead_log_note(session: str = '') -> str:
         lines = [line for line in file.read_text(encoding='utf-8').splitlines() if line.startswith('- ')]
     except OSError:
         lines = []
-    lines = own_log_lines(lines, lead_pane(), session)
+    lines = own_log_lines(lines, lead_pane(session), session)
     if not lines:
         return f'📝 리드 기록({file})은 아직 비었다 — 사용자 정정 · 실패 원인 · 확인한 사실 · 결정이 생기면 그 답 끝에 {LEAD_LOG_LINE} 줄로 적는다({LEAD_LOG_HOW}).'
     recent = '\n'.join(lines[-LEAD_LOG_TAIL:])
@@ -515,7 +521,7 @@ def mask(text: str) -> str:
 
 
 def on_pre(payload: dict) -> None:
-    plans, _ = find_plans(screen.self_info()['pane_id'])
+    plans, _ = find_plans(lead_pane(str(payload.get('session_id') or '')))
     for path, text in plans:
         write_snapshot(path, snapshot_line(work_dir_for(text, payload), payload.get('trigger') or '?'))
 
@@ -559,7 +565,7 @@ def on_post(payload: dict, reread: list, codex: bool = False) -> None:
     if payload.get('source') not in (None, 'compact'):
         return
     clear_warn_mark(payload)
-    self_pane = screen.self_info()['pane_id']
+    self_pane = lead_pane(str(payload.get('session_id') or ''))
     plans, led = find_plans(self_pane)
     if plans:
         message = resume_message(plans, led)
@@ -897,7 +903,8 @@ def on_warn(payload: dict, codex: bool = False) -> None:
     )
     # 아테나는 사용자에게 물어 새로 시작할 수 있다(scripts/lead-fresh.py — 2026-11-11 사용자 결정: 묻지 않고 지우면 당황스럽다 → 묻고 지우기).
     # 고르기 창은 리드 pane 의 ask-to-request.py lead 훅이 [작업] 요청으로도 올린다. pane 마다 30분 안에 묻거나 지웠으면 다시 묻지 않는다
-    pane = lead_pane() if is_lead() else ''
+    session = str(payload.get('session_id') or '')
+    pane = lead_pane(session) if is_lead() else ''
     if pane and fresh_ask_due(pane):
         fresh = f'python3 {shlex.quote(str(ATHENA_DIR / "scripts/lead-fresh.py"))} --plan <계획서>'
         context += (' 그리고 지금 단계(보고)가 끝나는 턴에서 계획서 Checkpoint 를 지금 시각으로 갱신한 뒤, 대화를 새로 시작할지 사용자에게 '
@@ -907,7 +914,7 @@ def on_warn(payload: dict, codex: bool = False) -> None:
                     '찍힌 "📦 대화가 커져 새로 시작합니다" 줄만 알리고 턴을 끝낸다 — 입력칸이 빌 때 대화를 비우고 재개 지시를 넣는다. '
                     '거절하거나 답이 없으면 부르지 않는다(압축은 평소대로 된다). 묶인 계획서가 없거나 단계 중간이면 묻지 않는다.')
     # 위임 에이전트는 묻지 않고 스스로 새로 시작한다(2026-11-11 사용자 결정 — 묻는 것은 아테나만). pane 을 모르면 lead-fresh.py 가 못 돈다
-    elif is_worker_agent() and lead_pane():
+    elif is_worker_agent() and lead_pane(session):
         fresh = f'python3 {shlex.quote(str(ATHENA_DIR / "scripts/lead-fresh.py"))} --plan <계획서>'
         if not codex and already_compacted(payload):
             # 단계 끝을 기다리면 또 압축된다 — 작은 일 하나에서 끊는다(2026-12-17 사용자: 두 번 압축되면 새 대화로)
