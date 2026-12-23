@@ -15,6 +15,8 @@ cat >/dev/null
 printf '%s\n' "$*" >> "$REVIEW_LOG"
 # 사용량 한도 — 2026-11-03 PR 235~240 자동 리뷰 Claude 실행 기록의 모양(api_error usage_limit_reached · 글 · 종료 1)
 if [ "${FAKE_CLAUDE:-}" = limit ]; then printf '%s' '{"type":"result","is_error":true,"api_error":"usage_limit_reached","result":"You'"'"'ve hit your weekly limit · resets 4am (Asia/Seoul)"}'; exit 1; fi
+# 답하기 전에 신호로 끊긴 검토자 — 종료 코드가 없다(status null)
+if [ "${FAKE_CLAUDE:-}" = killed ]; then kill -TERM $$; fi
 printf '{"structured_output":{"items":[]},"total_cost_usd":0.01,"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":999,"output_tokens":5}}'
 CLI
 cat > "$TASK_TMP/bin/codex" <<'CLI'
@@ -145,4 +147,64 @@ assert.equal(card.rule, item.rule)
 assert.match(applyLearn(`issues/${file}`).error, /정비 후보/)
 console.log('  ✔ 정비 후보(guard) — 이슈 쓰기 · [학습] 탭 읽기 · 지식 베이스에 넣기 거부')
 JS
+# 끝내 실패한 검토 — 파일 누수 · 실패 이유 · 포기한 뒤에만 계획서 한 줄(2026-12-23 완료 계획서가 현황판에서 안 빠지던 것)
+HOME="$TASK_TMP/leak-home" CODEX_HOME="$TASK_TMP/leak-codex" "$TASK_NODE" --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { findTranscripts } from './scripts/learn-review.mjs'
+import { scanSessions } from './scripts/lib/session-work.mjs'
+const claudeDir = join(process.env.HOME, '.claude/projects/-tmp-leak')
+const codexDir = join(process.env.CODEX_HOME, 'sessions/2026/12/23')
+for (const dir of [claudeDir, codexDir]) mkdirSync(dir, { recursive: true })
+const filler = `${JSON.stringify({ type: 'progress', text: 'x'.repeat(900) })}\n`.repeat(400)  // 한 번에 다 읽히지 않는 크기
+for (let index = 0; index < 60; index += 1) {
+  writeFileSync(join(claudeDir, `s${index}.jsonl`), `${JSON.stringify({ type: 'user', message: { role: 'user', content: '다른 일' } })}\n${filler}`)
+  writeFileSync(join(codexDir, `rollout-${index}.jsonl`), `${JSON.stringify({ type: 'session_meta', payload: { cwd: '/tmp/other' } })}\n${filler}`)
+}
+const openFiles = async () => {
+  await new Promise((done) => setTimeout(done, 200))
+  return readdirSync('/dev/fd').length
+}
+const before = await openFiles()
+await findTranscripts('plans/task/none.md')
+const afterFind = await openFiles()
+assert.ok(afterFind - before < 10, `대화 기록을 훑은 뒤 열린 파일이 ${afterFind - before}개 남음`)
+await scanSessions({ projectsDir: '/nonexistent', codexSessionsDir: codexDir, worktrees: '/tmp/worktrees', cachePath: join(process.env.HOME, 'cache.json') })
+const afterScan = await openFiles()
+assert.ok(afterScan - afterFind < 10, `Codex 기록을 훑은 뒤 열린 파일이 ${afterScan - afterFind}개 남음`)
+console.log('  ✔ 대화 기록을 중간까지만 읽어도 파일을 닫는다')
+JS
+"$TASK_NODE" --input-type=module -e 'import assert from "node:assert/strict"; import { spawnSync } from "node:child_process"; import { spawnFailure } from "./scripts/lib/review-cli.mjs"
+assert.equal(spawnFailure(spawnSync("true", { cwd: "/nonexistent-learn" })), "코드 null · 오류 ENOENT")
+assert.equal(spawnFailure(spawnSync("sh", ["-c", "kill -TERM $$"])), "코드 null · 신호 SIGTERM")
+assert.equal(spawnFailure(spawnSync("sh", ["-c", "exit 3"])), "코드 3")'
+echo '  ✔ 실패 이유 — 못 띄우면 오류 코드 · 끊기면 신호'
+QUEUE="$TASK_TMP/queue"; LEARN_HOME="$TASK_TMP/learn-home"
+mkdir -p "$QUEUE" "$LEARN_HOME/.claude/projects/-tmp-job" "$TASK_TMP/plans/task"
+mkdir -p docs/knowledge/common .claude/agents
+echo '# 배우기' > docs/knowledge/common/learning.md; echo '# 검토자' > .claude/agents/learn-reviewer.md
+for name in retry giveup; do
+  printf '# %s\n\n## Checkpoint\n- Status: done\n- Work ref: x\n\n### Progress\n- [x] a\n' "$name" > "plans/task/$name.md"
+  "$TASK_NODE" -e 'const { realpathSync, writeFileSync } = require("node:fs"); const [name, dir] = process.argv.slice(1)
+writeFileSync(`${dir}/${name}.jsonl`, `${JSON.stringify({ type: "user", message: { role: "user", content: `이 작업의 계획서: ${realpathSync(".")}/plans/task/${name}.md — 계속` } })}\n`)' "$name" "$LEARN_HOME/.claude/projects/-tmp-job"
+done
+printf '{"plan":"plans/task/retry.md","head":"merged-7","attempts":0}' > "$QUEUE/1-retry.json"
+printf '{"plan":"plans/task/giveup.md","head":"merged-8","attempts":2}' > "$QUEUE/2-giveup.json"
+learn_env() { env HOME="$LEARN_HOME" CODEX_HOME="$TASK_TMP/none" ATHENA_LEARN_QUEUE="$QUEUE" PATH="$TASK_TMP/bin:/usr/bin:/bin" "$@"; }
+learn_env FAKE_CLAUDE=killed "$TASK_NODE" scripts/learn-review.mjs --watch > "$TASK_TMP/watch.log" 2>&1 &
+WATCH_PID=$!
+trap 'kill "$WATCH_PID" 2>/dev/null || true; wait "$WATCH_PID" 2>/dev/null || true; rm -rf "$TASK_TMP"' EXIT
+for _ in $(seq 1 150); do [ "$(grep -c '대기 중' "$TASK_TMP/watch.log")" -ge 2 ] && break; sleep 0.2; done
+kill "$WATCH_PID" 2>/dev/null || true; wait "$WATCH_PID" 2>/dev/null || true
+trap 'rm -rf "$TASK_TMP"' EXIT # 끈 프로세스의 pid 를 끝에서 다시 끄지 않는다
+grep -q '^- Learn review:' plans/task/retry.md && { echo '  ✖ 다시 해 볼 일인데 계획서에 줄이 생김'; exit 1; }
+ls "$QUEUE"/*-retry1.json >/dev/null
+grep -Eq '^- Learn review: [0-9-]+ @merged-8 · 실패 3번 — claude -p 실패\(코드 null · 신호 SIGTERM\)' plans/task/giveup.md || { echo '  ✖ 포기한 검토의 이유가 계획서에 없음'; cat plans/task/giveup.md "$TASK_TMP/watch.log"; exit 1; }
+grep -rq 'SIGTERM' "$QUEUE/failed"
+echo '  ✔ 재시도 중에는 계획서에 안 적고 · 포기하면 이유 한 줄(PR 표시 포함)과 failed/ 기록'
+learn_env "$TASK_NODE" scripts/learn-review.mjs --plan plans/task/giveup.md --head merged-8 > "$TASK_TMP/again.log" 2>&1
+grep -Eq '^- Learn review: [0-9-]+ @merged-8 · 0건 \(배우기 검토자\)$' plans/task/giveup.md && [ "$(grep -c '^- Learn review:' plans/task/giveup.md)" = 1 ] || { echo '  ✖ 포기한 검토를 다시 돌려도 검토하지 않음'; cat "$TASK_TMP/again.log"; exit 1; }
+learn_env "$TASK_NODE" scripts/learn-review.mjs --plan plans/task/giveup.md --head merged-8 | grep -q '이미 검토했다'
+echo '  ✔ 포기한 검토는 다시 돌리면 검토하고 줄을 바꾼다 · 성공한 뒤에는 건너뛴다'
 echo '✅ 통과'

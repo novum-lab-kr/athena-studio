@@ -1,4 +1,6 @@
 {
+  "Fix finished work staying on the board when its learning review kept failing": "学習レビューが失敗し続けると、完了した作業がボードに残る問題を修正",
+  "Fix `$` characters changing when a saved lesson is updated": "保存済みの学習内容を更新すると `$` の文字が変わる問題を修正",
   "Fix new panes stuck on the oh-my-zsh update prompt instead of starting the agent": "新しい pane が oh-my-zsh の更新確認で止まり、エージェントが起動しない問題を修正",
   "Fix background chats restarting, saving progress or asking questions as another pane": "バックグラウンドに移した会話が、別の pane として再開・進捗記録・質問を行う問題を修正",
   "Fix role agent replies reaching the wrong pane when several panes asked": "複数の pane が質問したとき、役割エージェントの回答が別の pane に届く問題を修正",

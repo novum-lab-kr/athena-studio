@@ -60,6 +60,8 @@ for (const [name, before, isExample] of [
   ['문단 뒤 1.', '설명\n1. 예시\n', false],
   ['목록의 둘째 항목', '1. 설명\n2. 예시\n', false],
   ['빈 줄 뒤 2.', '설명\n\n2. 예시\n', false],
+  ['주석 바로 뒤 2.', '<!-- 메모 -->\n2. 예시\n', false],
+  ['여러 줄 주석 바로 뒤 2.', '<!--\n메모\n```\n-->\n2. 예시\n', false],
 ]) {
   const found = checkpointText(`# 계획\n${before}${quoted}`)
   check(`울타리가 속한 곳 — ${name}`, found.includes('전 0건') === !isExample, found)

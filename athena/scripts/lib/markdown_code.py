@@ -5,6 +5,7 @@
   - 울타리 앞 공백은 3칸까지 — 목록 항목 안에서는 그 항목의 내용 칸부터 센다(`10. ` 안이면 4칸이 0칸이다). 더 들여썼으면 예시 글이다
   - 내용 칸보다 덜 들여쓴 글이 나오면 항목이 끝나고 그 안에서 연 울타리도 같이 끝난다(빈 줄은 아니다). 바로 앞 문단을 이어 쓴 줄은 항목을 끝내지 않는다
   - 문단 바로 뒤의 목록 표시는 글이 있고 번호가 1 일 때만 목록이다 — `설명` 다음 줄의 `2. 예시` 는 문단이다(이미 연 목록의 다음 항목은 아무 번호나)
+  - HTML 주석(`<!--` 부터 `-->` 가 있는 줄까지)은 문단이 아니다 — 안의 울타리는 글이고, 끝난 바로 다음 줄은 새 블록이다
 """
 import re
 
@@ -14,13 +15,14 @@ MARKER = re.compile(r'(?:[-*+]|\d{1,9}[.)])(?: +|$)')
 RULE = re.compile(r'([-*_])(?: *\1){2,} *$')
 # 문단을 이어 쓴 줄이 될 수 없는 시작(제목 · 인용)
 BLOCK = re.compile(r'#{1,6}(?: |$)|>')
+COMMENT = re.compile(r'<!--')
 # 문단 바로 아래에 오면 그 문단을 제목으로 만드는 밑줄
 UNDERLINE = re.compile(r'(?:=+|-+)$')
 
 
 def outside_code(text: str) -> list:
     """코드 블록 밖의 줄(원문 그대로 · 빈 줄 포함)"""
-    kept, columns, fence, paragraph, empty_item = [], [], '', False, False
+    kept, columns, fence, comment, paragraph, empty_item = [], [], '', False, False, False
     for line in text.split('\n'):
         spread = line.expandtabs(4).rstrip()
         rest = spread.lstrip(' ')
@@ -33,6 +35,12 @@ def outside_code(text: str) -> list:
                     fence = ''
                 continue
             fence = ''  # 항목이 끝났다 — 이 줄은 코드 밖 글로 다시 본다
+        if comment:
+            if not rest or indent >= (columns[-1] if columns else 0):
+                comment = '-->' not in rest
+                kept.append(line)
+                continue
+            comment = False  # 항목이 끝나면 그 안의 주석도 끝난다
         if not rest:
             if empty_item:
                 columns.pop()  # 글 없는 항목은 빈 줄에서 끝난다
@@ -42,7 +50,7 @@ def outside_code(text: str) -> list:
         empty_item = False
         # 네 칸 넘게 들여쓴 줄은 새 블록을 열지 못한다 — 열린 문단이 있으면 그 문단의 이어진 줄이다
         outer = next((column for column in reversed(columns) if column <= indent), 0)
-        starts = indent - outer <= 3 and any(pattern.match(rest) for pattern in (FENCE, MARKER, RULE, BLOCK))
+        starts = indent - outer <= 3 and any(pattern.match(rest) for pattern in (FENCE, MARKER, RULE, BLOCK, COMMENT))
         leaves = bool(columns) and indent < columns[-1]
         if leaves and paragraph and not starts:
             kept.append(line)
@@ -75,6 +83,8 @@ def outside_code(text: str) -> list:
         if opened:
             fence, paragraph = opened.group(1), False
             continue
-        paragraph = bool(rest) and not indented_code and not RULE.match(rest) and not BLOCK.match(rest)
+        in_comment = not indented_code and bool(COMMENT.match(rest))
+        comment = in_comment and '-->' not in rest
+        paragraph = bool(rest) and not in_comment and not indented_code and not RULE.match(rest) and not BLOCK.match(rest)
         kept.append(line)
     return kept

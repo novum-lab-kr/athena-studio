@@ -514,7 +514,17 @@ R="$(A pack use acme --contract 4 --start-board)"
 check "pack use --start-board → 이 본체 현황판(포트 $PORT)" '[ "$(echo "$R" | field boardStarted)" = "$PORT" ] && [ "$(curl -s "http://127.0.0.1:$PORT/api/state" | field pack.id)" = acme ]' "$R"
 check "ATHENA_BOARD_PORT 가 있어도 레지스트리 포트" '[ "$(ATHENA_BOARD_PORT=4999 node scripts/athena.mjs pack status --json | tail -1 | field boardPort)" = "$PORT" ]'
 TOKEN="$(A pack board-token | field token)"; HDR=(-H "Origin: http://localhost:$PORT" -H "x-board-token: $TOKEN" -H "content-type: application/json")
-check "POST /api/shutdown → 꺼짐 · 토큰 파일 지움" '[ "$(curl -s -X POST "${HDR[@]}" -d "{}" "http://127.0.0.1:$PORT/api/shutdown" | field ok)" = True ] && for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/api/state" || break; sleep 0.1; done && [ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/api/state")" = 000 ] && [ ! -f "$ATHENA_DATA_DIR/packs/acme/state/board-token" ]'
+# 종료 확인은 연결 거부(curl 종료 코드 7)로 — 연결만 받고 답하지 않는 서버(시간 초과 28)는 꺼진 것이 아니다
+board_refused() { # $1=초 — 그 안에 연결 거부가 되면 0
+  local until=$((SECONDS + $1)) code
+  while :; do
+    code=0; curl -s --max-time 2 -o /dev/null "http://127.0.0.1:$PORT/api/state" || code=$?
+    [ "$code" = 7 ] && return 0
+    [ "$SECONDS" -ge "$until" ] && return 1
+    sleep 0.1
+  done
+}
+check "POST /api/shutdown → 꺼짐 · 토큰 파일 지움" '[ "$(curl -s --max-time 10 -X POST "${HDR[@]}" -d "{}" "http://127.0.0.1:$PORT/api/shutdown" | field ok)" = True ] && board_refused 10 && [ ! -f "$ATHENA_DATA_DIR/packs/acme/state/board-token" ]'
 
 section "팩 지우기(pack delete)"
 check "지금 본체의 팩은 여기서 못 지움 → unsafe" '[ "$(A pack delete acme | field error)" = unsafe ] && [ -d "$ATHENA_DATA_DIR/packs/acme" ]'
