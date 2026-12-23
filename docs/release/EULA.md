@@ -1,6 +1,6 @@
 # Athena Terms of Use (Athena Studio End User License Agreement)
 
-Version 2, posted [upload date], effective [upload date] ·
+Version 2, posted 2026-11-11, effective 2026-11-11 ·
 [Previous versions](https://athena.novum-lab.com/terms/history/)
 
 This document is provided in Korean and English. The English text below is a

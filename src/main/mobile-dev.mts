@@ -87,7 +87,7 @@ export const mobileStateDir = (home: string) => path.join(path.resolve(home), 'm
 type FrontCtx = {
   athenaDir: string | null
   requestsNow(): { supported?: boolean; requests: unknown[] }
-  workPeek(options?: { launch?: boolean }): Promise<MobileWork>
+  workPeek(options?: { launch?: boolean; onReady?: () => void }): Promise<MobileWork>
   usagePeek(): Promise<MobileUsage>
   workDetail(id: string): Promise<unknown>
   staleApply(choices: unknown, by?: 'app' | 'mobile'): Promise<{ ok: boolean; error?: string; results?: { id: string; ok: boolean; error?: string }[] }>
@@ -330,9 +330,9 @@ export function startMobileDev(deps: DevDeps) {
           return ctx ? ctx.requestsNow().requests : []
         },
         // 맥 [작업] 팝업과 같은 목록 — 앞 창의 현황판을 맥처럼 띄워 읽는다(겹침 · 재사용은 work.mts workPeek) · 앞 창이 없으면 빈 값
-        work: async () => {
+        work: async (onReady) => {
           const ctx = front()
-          return ctx ? ctx.workPeek() : noMobileWork()
+          return ctx ? ctx.workPeek({ onReady }) : noMobileWork()
         },
         // 맥 메뉴 막대 사용량과 같은 원천(현황판 header.usage) — 띄우지 않고 읽는다(브리지가 work 다음에 부르니 work 가 띄운 현황판을 본다)
         usage: async () => {

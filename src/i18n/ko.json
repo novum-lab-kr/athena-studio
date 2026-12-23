@@ -313,6 +313,7 @@
   "board.title": "현황판",
   "board.openTitle": "현황판 페이지 — 이슈 · 학습 · 지표 · 아카이브",
   "board.openFailed": "현황판을 열지 못했습니다",
+  "board.starting": "현황판을 띄우는 중입니다",
   "diagrams.title": "다이어그램",
   "board.diagramsMissing": "다이어그램 목록이 아직 없습니다",
   "board.diagramsFailed": "다이어그램 목록을 열지 못했습니다 {message}",

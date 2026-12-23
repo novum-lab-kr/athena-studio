@@ -226,6 +226,10 @@ export const noMobileWork = (boardError: string | null = null): MobileWork => ({
 
 // 띄운 것을 확인한 뒤 이만큼은 ensure(pack status · lsof)를 다시 돌리지 않고 읽기만 한다 — 그 사이 꺼졌으면(못 읽음) 바로 다시 띄운다
 export const WORK_PEEK_REUSE_MS = 30000
+// 현황판을 띄우는 것이 이보다 걸리면 폰 snapshot 을 붙잡지 않는다 — '띄우는 중' 으로 먼저 답하고 끝나면 onReady 로 알린다
+export const WORK_PEEK_START_WAIT_MS = 2000
+// 늦게 실패한 까닭은 이만큼 그대로 준다 — 알림을 받은 폰이 바로 다시 읽을 때 또 띄우느라 알림이 돌지 않게
+export const WORK_PEEK_FAILED_KEEP_MS = 10000
 type WorkPeekDeps = {
   dir: () => string | null // 지금 본체(팩을 바꾸면 달라진다)
   ensure: () => Promise<{ ok: boolean; error?: string }> // 현황판을 찾거나 띄운다(맥 [작업] 과 같은 것)
@@ -233,21 +237,35 @@ type WorkPeekDeps = {
   requests: () => unknown
   now?: () => number
   reuseMs?: number
+  startWaitMs?: number
+  starting?: () => string // 띄우는 동안 폰에 보일 한 줄
+}
+type WorkPeekOptions = {
+  launch?: boolean
+  onReady?: () => void // 띄우는 중으로 먼저 답했을 때 끝나면(성공 · 실패) 한 번 — 없으면 끝까지 기다린다. 같은 함수는 한 번만 부른다
 }
 // 폰용 작업 목록 읽기 — 겹쳐 부르면 도는 것 하나를 같이 기다린다. 실패는 던지지 않고 boardUp:false(snapshot 전체가 실패하지 않게)
 // launch:false 면 띄우지 않고 지금 떠 있는 현황판만 읽는다(주기 확인 createWorkWatch 용 — 맥 트레이처럼)
-export function createWorkPeek(deps: WorkPeekDeps): (options?: { launch?: boolean }) => Promise<MobileWork> {
+export function createWorkPeek(deps: WorkPeekDeps): (options?: WorkPeekOptions) => Promise<MobileWork> {
   const now = deps.now || (() => Date.now())
   const reuseMs = deps.reuseMs ?? WORK_PEEK_REUSE_MS
   let busy: Promise<MobileWork> | null = null
   let ensured: { dir: string | null; at: number } | null = null
+  let ensuring = false // 지금 띄우는 중(카드만 읽는 중은 아니다)
+  const waiting = new Set<() => void>() // 띄우는 중으로 먼저 답한 곳
+  const onEnsure = new Set<() => void>() // 제한 시간을 넘겨 카드를 기다리는 곳 — 띄우기로 넘어가면 바로 부른다
+  let failed: { dir: string | null; at: number; work: MobileWork } | null = null
   async function peek(): Promise<MobileWork> {
     const dir = deps.dir()
     const fresh = ensured !== null && ensured.dir === dir && now() - ensured.at < reuseMs
     let cards = fresh ? await deps.cards() : null
     if (!cards) {
       ensured = null
-      const board = await deps.ensure()
+      ensuring = true
+      for (const begin of [...onEnsure]) begin()
+      const board = await deps.ensure().finally(() => {
+        ensuring = false
+      })
       if (!board.ok) return noMobileWork(board.error || null)
       cards = await deps.cards()
       if (cards) ensured = { dir, at: now() }
@@ -262,16 +280,48 @@ export function createWorkPeek(deps: WorkPeekDeps): (options?: { launch?: boolea
     if (!cards || dir !== deps.dir()) return noMobileWork()
     return { boardUp: true, boardError: null, ...mobileWork(cards, deps.requests(), now()) }
   }
+  // 띄우기가 길어지면 '띄우는 중' 으로 먼저 답한다
+  async function soon(reading: Promise<MobileWork>, onReady: () => void): Promise<MobileWork> {
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), deps.startWaitMs ?? WORK_PEEK_START_WAIT_MS)
+    })
+    const work = await Promise.race([reading, late])
+    clearTimeout(timer)
+    if (work) return work
+    const starting = () => {
+      waiting.add(onReady)
+      return noMobileWork(deps.starting ? deps.starting() : null)
+    }
+    if (ensuring) return starting()
+    // 아직 카드를 읽는 중 — 읽히면 그대로, 못 읽어 띄우기로 넘어가면 그때 바로 '띄우는 중'
+    let begin = () => {}
+    const began = new Promise<MobileWork>((resolve) => {
+      begin = () => resolve(starting())
+      onEnsure.add(begin)
+    })
+    return Promise.race([reading, began]).finally(() => onEnsure.delete(begin))
+  }
   return (options) => {
     if (options && options.launch === false) return look().catch(() => noMobileWork())
+    const onReady = options && options.onReady
+    if (onReady && failed && failed.dir === deps.dir() && now() - failed.at < WORK_PEEK_FAILED_KEEP_MS) return Promise.resolve(failed.work)
     if (!busy) {
+      const dir = deps.dir()
+      failed = null
       busy = peek()
         .catch(() => noMobileWork())
-        .finally(() => {
+        .then((work) => {
           busy = null
+          if (!waiting.size) return work
+          if (!work.boardUp) failed = { dir, at: now(), work }
+          const told = [...waiting]
+          waiting.clear()
+          for (const tell of told) tell()
+          return work
         })
     }
-    return busy
+    return onReady ? soon(busy, onReady) : busy
   }
 }
 
