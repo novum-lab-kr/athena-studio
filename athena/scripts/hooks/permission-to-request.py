@@ -28,7 +28,7 @@ def main() -> None:
     if pane_request.headless_claude():
         return  # pane 이 띄운 headless claude — 그 pane 의 대화가 아니다
     event = json.load(sys.stdin)
-    pane = pane_request.caller_pane()
+    pane = pane_request.caller_pane(str(event.get('session_id') or ''))
     if not pane:
         return  # pane 을 모르면 가리킬 곳이 없다 — 요청을 열지 않는다
     tool_input = event.get('tool_input') if isinstance(event.get('tool_input'), dict) else {}

@@ -12,7 +12,7 @@
   - 아이템 칸 = 이름이 아이템인 칸 · 팩 레포 "items" 에 그 아이템이 있으면 그 레포 칸(athena_config.item_space — delegate.sh 배치와 같은 규칙)
   - 같은 아이템 칸(보낸 pane 의 작업 공간)에 받는 역할 pane 이 있으면 그 pane 에(send-text --wait-start) — 지금 목록에서 claude · codex 이고 이름표가 그 역할인 pane 만 ·
     보내기 직전 다시 확인(셸로 돌아간 pane 에 글 + Enter 를 넣지 않는다) · 입력칸에 사용자 초안이 있으면 기다렸다 그래도 있으면 넣지 않고 ⚠️ 로 남긴다,
-    같은 칸에 그 역할 pane 이 여럿이면 답장은 원래 요청을 보낸 pane(send/sent/.reply-<보낸>-<받는>-<받은 pane>.json · 답장이 들어가면 지운다 · 그 pane 에 물은 pane 이 둘 이상이면 답장으로 보지 않는다) · 아니면 진행 중 계획서가 묶인 pane · 그래도 여럿이면 앞 pane(Progress 에 이유),
+    같은 칸에 그 역할 pane 이 여럿이면 답장은 원래 요청을 보낸 pane(send/sent/.reply-<보낸>-<받는>-<받은 pane>.json · 넣는 글에 요청 ID 를 보이고, 답 첫 줄이 `답: <요청 ID>` 면 그 요청을 보낸 pane 으로 가고 그 요청만 지운다 · ID 없는 답은 기다리는 pane 이 하나일 때만 답장으로 보고 기록을 모두 지운다 · 모르는 ID 면 답장으로 이어 주지 않고 기록도 그대로 둔다) · 아니면 진행 중 계획서가 묶인 pane · 그래도 여럿이면 앞 pane(Progress 에 이유),
     없으면 받는 역할의 새 계획서(제목 '<아이템> · <주제>' · 아테나 pane 은 보낸 쪽 계획서 그대로)를 만들어 같은 칸에 띄운다(delegate.sh --item)
   - 넘긴 일은 보낸 쪽 · 받는 쪽 계획서 Progress 에 `[<보낸> → <받는>] 무엇` 한 줄씩 · 사건 기록 role-send(아테나 · 현황판이 본다)
   - 보낸 글 파일은 같은 폴더 sent/<시각>-<보낸>-<받는>-<넘김 ID>.md 로 옮겨 남긴다(받는 쪽이 원문을 읽는 자리 · 같은 초에 두 번 넘겨도 덮어쓰지 않는다)
@@ -49,6 +49,7 @@ LAUNCH_WAIT = 60      # 새로 띄운 pane 이 받는 역할 pane 으로 목록�
 PAIR_MAX = 3          # 같은 두 역할이 PAIR_WINDOW 안에 직접 주고받는 상한 — 넘는 글은 아테나에게
 PAIR_WINDOW = 10 * 60
 SENT_NAME = re.compile(r'^(\d{8}-\d{6})-(.+)-[0-9a-f]{8}\.md$')  # sent/<시각>-<보낸>-<받는>-<넘김 ID>.md — 아테나에 넘긴 .lead.md 는 안 맞는다
+ANSWER = re.compile(r'\s*답[ \t]*:[ \t]*`?([0-9a-f]{8})`?[ \t]*(?:\n|$)')  # 답 파일 첫 줄 `답: <요청 ID>` — ID 는 넣는 글에 보인 넘김 ID
 TEMP_LABEL = re.compile(r'^new-item(?:-[0-9a-f]{6})?$')  # delegate.sh 의 임시 칸 이름(item-workspace.py TEMP_LABEL 과 같다)
 
 
@@ -217,46 +218,143 @@ def reply_file(job: dict, sender: str, receiver: str, pane: str):
     return pathlib.Path(job['sent']).parent / f'.reply-{sender}-{receiver}-{pane}.json' if PANE_ID.match(pane or '') else None
 
 
-def reply_waiting(job: dict) -> list:
-    """지금 보낸 pane 에 요청을 넣고 아직 답을 기다리는 pane 들(받는 역할 쪽) — 기록이 없으면 빈 목록. 옛 기록({'to': pane})도 읽는다"""
-    path = reply_file(job, job['from'], job['to'], job['pane'])
+NEW_PANE = 'new'   # 새로 띄우는 동안 pane 번호 대신 — reply_file 이름 자리(진짜 pane 이 정해지면 settle_ask 가 옮긴다)
+
+
+def read_replies(path) -> tuple:
+    """답장 기록 — (답을 기다리는 pane 들, {요청 ID: 물은 pane}). 파일이 없을 때만 빈 값 · 요청 ID 가 없던 옛 기록({'to': pane})도 읽는다.
+    있는데 못 읽거나 깨졌으면 OSError — 빈 기록으로 보고 바꿔 쓰면 먼저 적힌 요청이 사라져 답이 다른 pane 으로 간다"""
     try:
-        seen = json.loads(path.read_text(encoding='utf-8')) if path else None
-    except (OSError, ValueError):
-        return []
-    if not isinstance(seen, dict):
-        return []
-    waiting = seen.get('to')
+        seen = json.loads(path.read_text(encoding='utf-8')) if path else {'to': []}
+    except FileNotFoundError:
+        return [], {}
+    except (OSError, ValueError) as error:
+        raise OSError(f'답장 기록 {path} 을 읽지 못했다: {error}') from error
+    waiting, asks = (seen.get('to'), seen.get('asks', {})) if isinstance(seen, dict) else (None, None)
     if isinstance(waiting, str):
         waiting = [waiting]
-    return [str(pane) for pane in waiting if pane] if isinstance(waiting, list) else []
+    if not isinstance(waiting, list) or not isinstance(asks, dict):
+        raise OSError(f'답장 기록 {path} 이 깨졌다')
+    return [str(pane) for pane in waiting if pane], {str(ask): str(pane) for ask, pane in asks.items() if pane}
+
+
+@contextlib.contextmanager
+def reply_lock(path: pathlib.Path):
+    """답장 기록을 읽고 고쳐 쓰는 동안의 잠금 — 묻는 쪽과 답하는 쪽은 받는 역할이 달라 배달 잠금이 서로 다르다(겹치면 한쪽 기록이 사라진다)"""
+    with open(path.parent / '.reply.lock', 'a', encoding='utf-8') as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        yield
 
 
 def reply_pane(waiting: list) -> str:
     """이 넘김이 답장이면 원래 요청을 보낸 pane — 기다리는 요청자가 하나일 때만. 둘 이상이면(같은 받은 pane 에 서로 다른 pane 이 물었다)
-    어느 요청의 답인지 모르니 답장으로 보지 않는다 — 진행 중 계획서로 고른다(오배달 막기 · 요청 ID 로 잇는 것은 따로 · 2026-12-08 리뷰)"""
+    어느 요청의 답인지 모르니 답장으로 보지 않는다 — 진행 중 계획서로 고른다(오배달 막기 · 2026-12-08 리뷰). 답에 요청 ID 가 있으면 이 함수 대신 그 ID 로 찾는다"""
     return waiting[0] if len(waiting) == 1 else ''
 
 
-def remember_reply(job: dict, pane: str, waited: bool) -> None:
-    """이 넘김 앞에 답을 기다리는 요청이 있었으면(어느 pane 으로 갔든 · 요청자가 여럿이라 못 가렸어도) 그 답장 기록을 지운다(다음 넘김은 새 요청이다)
-    — 답장은 반대 방향 답장 기록을 만들지 않는다(만들면 왕복 뒤 요청한 pane 의 새 요청이 답장으로 오인돼 끝난 pane 으로 간다 · 2026-12-08 리뷰).
-    새 요청이면 받은 pane(pane)의 기록에 보낸 pane(job.pane)을 더한다(같은 받은 pane 에 여럿이 물으면 덮지 않고 모은다). 실패는 무시"""
+def write_replies(path: pathlib.Path, waiting: list, asks: dict) -> None:
+    """답장 기록 쓰기 — 기다리는 pane 이 없으면 지운다. reply_lock 안에서 부른다.
+    옆 파일에 다 쓴 뒤 바꿔 끼운다 — 쓰다 실패해도(디스크 부족 등) 먼저 적힌 요청이 사라지지 않는다"""
+    if not waiting:
+        path.unlink(missing_ok=True)
+        return
+    draft = path.with_suffix('.tmp')
     try:
-        if waited:
-            done = reply_file(job, job['from'], job['to'], job['pane'])
-            if done:
-                done.unlink(missing_ok=True)
-            return
-        path = reply_file(job, job['to'], job['from'], pane)
-        if not path or not job['pane']:
-            return
-        waiting = reply_waiting({**job, 'from': job['to'], 'to': job['from'], 'pane': pane})
-        if job['pane'] not in waiting:
-            waiting.append(job['pane'])
-        path.write_text(json.dumps({'to': waiting}), encoding='utf-8')
+        draft.write_text(json.dumps({'to': waiting, 'asks': asks}), encoding='utf-8')
+        draft.replace(path)
+    except OSError:
+        draft.unlink(missing_ok=True)
+        raise
+
+
+def add_ask(path: pathlib.Path, ask: str, pane: str) -> None:
+    """요청 하나를 더한다 — reply_lock 안에서 부른다"""
+    waiting, asks = read_replies(path)
+    asks[ask] = pane
+    write_replies(path, waiting if pane in waiting else [*waiting, pane], asks)
+
+
+def drop_ask(path: pathlib.Path, ask: str) -> str:
+    """그 요청만 지우고 물은 pane 을 돌려준다(없으면 '') — reply_lock 안에서 부른다"""
+    waiting, asks = read_replies(path)
+    asked = asks.pop(ask, '')
+    if asked:
+        # 같은 pane 의 다른 요청이 남았으면 계속 기다린다
+        write_replies(path, waiting if asked in asks.values() else [other for other in waiting if other != asked], asks)
+    return asked
+
+
+def forget_ask(job: dict, pane: str) -> None:
+    """넣지 못한 새 요청의 기록만 거둔다. 실패는 무시"""
+    path = reply_file(job, job['to'], job['from'], pane)
+    try:
+        if path:
+            with reply_lock(path):
+                drop_ask(path, job['id'])
     except OSError:
         pass
+
+
+def settle_ask(job: dict, pane: str) -> None:
+    """띄우기 전에 적어 둔 요청(NEW_PANE)을 진짜 pane 기록으로 옮긴다 — 이미 없으면 그사이 답이 온 것이라 옮기지 않는다.
+    진짜 pane 기록에 적은 뒤에만 지운다 — 못 적으면 NEW_PANE 기록에 남아 ID 로 찾는다(replies_of)"""
+    pending, path = reply_file(job, job['to'], job['from'], NEW_PANE), reply_file(job, job['to'], job['from'], pane)
+    try:
+        if path:
+            with reply_lock(path):
+                asked = read_replies(pending)[1].get(job['id'], '')
+                if asked:
+                    add_ask(path, job['id'], asked)
+                    drop_ask(pending, job['id'])
+    except OSError:
+        pass
+
+
+def replies_of(job: dict) -> tuple:
+    """이 넘김을 쓴 pane 이 답할 곳 — (기다리는 pane 들, {요청 ID: 물은 pane}). 띄우는 중에 온 답이면 ID 는 NEW_PANE 기록에 있다.
+    쓰는 쪽과 같은 잠금 안에서 읽는다. 기록을 못 읽으면 OSError(답인지 새 요청인지 모르니 보내지 않는다) — 답 ID 를 다른 기록에서 찾았을 때만 넘어간다"""
+    path = reply_file(job, job['from'], job['to'], job['pane'])
+    if not path:
+        return [], {}
+    with reply_lock(path):
+        if not job.get('answer'):
+            return read_replies(path)
+        broken = None
+        for record in (path, reply_file(job, job['from'], job['to'], NEW_PANE)):
+            try:
+                waiting, asks = read_replies(record)
+            except OSError as error:
+                broken = error
+                continue
+            if job['answer'] in asks:
+                return waiting, asks
+        if broken:
+            raise broken
+        return read_replies(path)
+
+
+def remember_reply(job: dict, pane: str, waited: bool) -> None:
+    """답이면 답장 기록에서 지운다 — 요청 ID 가 있으면 그 요청만(모르는 ID 면 그대로), 없으면 기다리던 요청 모두(어느 pane 으로 갔든 · 요청자가 여럿이라 못 가렸어도 · 다음 넘김은 새 요청이다).
+    답장은 반대 방향 답장 기록을 만들지 않는다(만들면 왕복 뒤 요청한 pane 의 새 요청이 답장으로 오인돼 끝난 pane 으로 간다 · 2026-12-08 리뷰).
+    새 요청이면 받은 pane(pane)의 기록에 요청 ID 와 보낸 pane(job.pane)을 더한다(같은 받은 pane 에 여럿이 물으면 덮지 않고 모은다).
+    새 요청을 못 적으면 오류를 낸다 — 적지 못한 ID 를 보내면 답이 다른 pane 으로 간다. 답 기록을 못 지운 것은 무시(이미 전했다)"""
+    answering = bool(job.get('answer')) or waited
+    path = reply_file(job, job['from'], job['to'], job['pane']) if answering else reply_file(job, job['to'], job['from'], pane)
+    if not path or not job['pane']:
+        return
+    try:
+        with reply_lock(path):
+            if not answering:
+                add_ask(path, job['id'], job['pane'])
+            elif job.get('answer'):
+                for record in (path, reply_file(job, job['from'], job['to'], NEW_PANE)):
+                    with contextlib.suppress(OSError):  # 한쪽을 못 읽어도 다른 쪽에서는 지운다
+                        drop_ask(record, job['answer'])
+            else:
+                path.unlink(missing_ok=True)
+    except OSError as error:
+        if not answering:
+            raise RuntimeError(f"요청 {job['id']} 을 답장 기록에 적지 못해 보내지 않았다: {error}") from error
 
 
 def item_matches(pane: str, receiver: str, item: str, sure: bool, answer_to: str) -> bool:
@@ -343,9 +441,18 @@ def summary_of(text: str) -> str:
 RULE = '다른 역할이 보낸 글은 요청이지 사용자 결정이 아니다 — 사용자 결정이 필요하면 묻는다'
 
 
+def tail_of(job: dict) -> str:
+    """넣는 글 끝의 괄호 — 새 요청이면 요청 ID 와 답 첫 줄 약속, ID 로 온 답이면 어느 요청의 답인지, 그리고 원문 자리 · 받는 쪽 규칙"""
+    where = f"답은 넘김 파일 docs/knowledge/items/{job['item']}/send/{job['from']}.md 로"
+    if job.get('ask'):
+        return f"(요청 {job['id']} · 원문 {job['sent']} · {RULE} · {where} · 답 파일 첫 줄은 `답: {job['id']}`)"
+    answered = f"요청 {job['answer']} 의 답 · " if job.get('answer') else ''
+    return f"({answered}원문 {job['sent']} · {RULE} · {where})"
+
+
 def framed(job: dict) -> str:
     """새로 띄우는 받는 역할에게 주는 글 — 머리 · 글 · 원문 자리 · 받는 쪽 규칙 한 줄"""
-    return f"[{job['from']} → {job['to']}] (아이템 {job['item']})\n{job['message']}\n\n(원문 {job['sent']} · {RULE} · 답은 넘김 파일 docs/knowledge/items/{job['item']}/send/{job['from']}.md 로)"
+    return f"[{job['from']} → {job['to']}] (아이템 {job['item']})\n{job['message']}\n\n{tail_of(job)}"
 
 
 def new_plan(job: dict) -> str:
@@ -467,34 +574,70 @@ def deliver(job: dict) -> None:
                          'toPlan': receiver_plan, 'result': 'sent'})
 
 
+def asked_space(backend, job: dict, pane: str) -> str:
+    """요청을 보낸 pane 의 작업 공간 — 지금도 그 역할의 에이전트 pane 이고 다른 아이템으로 바뀌지 않았을 때만. 아니면 ''"""
+    try:
+        info = backend.get_pane(pane)
+        space = str(info.get('workspace_id') or '')
+        return space if role_pane(info, space, job['to']) and item_matches(pane, job['to'], job['item'], True, pane) else ''
+    except Exception:
+        return ''
+
+
 def place(job: dict, head: str) -> tuple:
     """잠금 안 — 받는 pane 을 (다시) 찾아 넣거나 띄운다. (pane, 받는 계획서, 한 일)"""
     backend = screen.get_backend()
     spaces, beside = item_spaces(backend, job)
-    waiting = reply_waiting(job)
-    answer_to = reply_pane(waiting)
-    found = [(space, *receiver_pane(backend, space, job['to'], job['item'], answer_to, sure)) for space, sure in spaces]
-    found = [hit for hit in found if hit[1]]
-    # 답장이면 요청을 보낸 pane 이 있는 칸이 먼저 · 아니면 앞 칸
-    space, pane, why = next((hit for hit in found if hit[1] == answer_to), found[0] if found else ('', '', ''))
-    state = ready_pane(backend, pane, space, job['to']) if pane else 'gone'
+    waiting, asks = replies_of(job)
+    answer_to = asks.get(job['answer'], '') if job.get('answer') else reply_pane(waiting)
+    job['ask'] = not job.get('answer') and not waiting  # 답장 기록에 남길 새 요청만 요청 ID 를 보인다
+    known = bool(job.get('answer') and answer_to)  # 요청 ID 로 요청자를 안다 — 그 pane 에만 넣는다(다른 pane 으로 고르거나 새로 띄우지 않는다)
+    if known:
+        space, pane, why = asked_space(backend, job, answer_to), answer_to, ''
+    else:
+        found = [(space, *receiver_pane(backend, space, job['to'], job['item'], answer_to, sure)) for space, sure in spaces]
+        found = [hit for hit in found if hit[1]]
+        # 답장이면 요청을 보낸 pane 이 있는 칸이 먼저 · 아니면 앞 칸
+        space, pane, why = next((hit for hit in found if hit[1] == answer_to), found[0] if found else ('', '', ''))
+    state = ready_pane(backend, pane, space, job['to']) if pane and space else 'gone'
+    if known and state == 'gone':
+        raise RuntimeError(f"요청 {job['answer']} 을 보낸 pane {answer_to} 가 닫혔거나 다른 일을 맡아 넣지 않았다(요청 기록은 남겼다)")
     if state == 'draft':
         raise RuntimeError(f'pane {pane} 입력칸에 보내지 않은 글이 있어(또는 입력칸을 읽지 못해) 넣지 않았다 — 원문 {job["sent"]}')
     if state == 'ok':
         line = ' '.join(job['message'].split())
         if len(line) > LINE_MAX:
             line = line[:LINE_MAX - 1].rstrip() + '…'
-        text = f"{head} {line} (원문 {job['sent']} · {RULE} · 답은 넘김 파일 docs/knowledge/items/{job['item']}/send/{job['from']}.md 로)"
-        done = subprocess.run([str(ATHENA_DIR / 'scripts' / 'screen'), 'pane', 'send-text', pane, text, '--enter', '--wait-start'],
-                              capture_output=True, text=True, timeout=DELIVER_TIMEOUT)
-        if done.returncode != 0:
-            raise RuntimeError(f'pane {pane} 에 넣지 못했다: {(done.stderr or done.stdout).strip()[-200:]}')
+        text = f"{head} {line} {tail_of(job)}"
+        if job['ask']:
+            remember_reply(job, pane, False)  # 넣기 전에 — 받자마자 답해도 ID 로 찾게
+        try:
+            done = subprocess.run([str(ATHENA_DIR / 'scripts' / 'screen'), 'pane', 'send-text', pane, text, '--enter', '--wait-start'],
+                                  capture_output=True, text=True, timeout=DELIVER_TIMEOUT)
+            if done.returncode != 0:
+                raise RuntimeError(f'pane {pane} 에 넣지 못했다: {(done.stderr or done.stdout).strip()[-200:]}')
+        except Exception:
+            if job['ask']:
+                forget_ask(job, pane)
+            raise
         receiver_plan, how = pane_plan(pane), f"pane {pane} 에 넣음({done.stdout.strip()[-40:] or '확인 못 함'})" + (f' · {why}' if why else '')
     else:
-        pane, receiver_plan = launch(job, beside)
+        if job['ask']:
+            remember_reply(job, NEW_PANE, False)
+        try:
+            pane, receiver_plan = launch(job, beside)
+        except Exception:
+            if job['ask']:
+                forget_ask(job, NEW_PANE)
+            raise
+        if job['ask']:
+            settle_ask(job, pane)
         how = f'pane {pane} 새로 띄움 · 계획서 {receiver_plan}'
         wait_registered(backend, pane, job['to'])
-    remember_reply(job, pane, bool(waiting))
+    if not job['ask']:
+        remember_reply(job, pane, bool(waiting))
+    if job.get('answer') and not answer_to:
+        how += f" · 요청 {job['answer']} 를 답장 기록에서 못 찾음"
     return pane, receiver_plan, how
 
 
@@ -535,6 +678,9 @@ def main() -> None:
     except OSError as error:
         answer(f'넘기지 않았다 — 글을 읽지 못했다: {error}')
         return
+    answered = ANSWER.match(message)
+    if answered:
+        message = message[answered.end():].strip()
     if not message:
         answer('넘기지 않았다 — 글이 비어 있다.')
         return
@@ -565,7 +711,8 @@ def main() -> None:
     if pane:
         plan = pane_plan(pane) or plan
     job = {'id': send_id, 'from': sender, 'to': receiver, 'item': item, 'message': message, 'topic': summary_of(message), 'sent': str(sent),
-           'pane': pane, 'workspace': workspace, 'plan': plan, 'lead': lead}
+           'pane': pane, 'workspace': workspace, 'plan': plan, 'lead': lead,
+           'answer': answered.group(1) if answered else ''}
     with tempfile.NamedTemporaryFile('w', suffix='.json', prefix='role-send-', delete=False, encoding='utf-8') as handle:
         json.dump(job, handle, ensure_ascii=False)
         job_file = handle.name

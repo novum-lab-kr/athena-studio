@@ -1758,7 +1758,8 @@ const openHermesPane = async (issueId, text) => {
   const prompt = text.trim()
   if (!prompt || prompt.length > 4000) return { error: say('srv.err.badPrompt') }
   const base = (snapshot?.panes ?? []).find((pane) => pane.role === 'hermes')
-  const out = await screen(['pane', 'split', '--target', base ? base.id : 'focused', '--direction', 'right', '--ratio', '0.5', '--cwd', ROOT, '--no-focus'])
+  // DISABLE_AUTO_UPDATE — oh-my-zsh 업데이트 질문이 실행 줄을 먹지 않게(delegate.sh 와 같다)
+  const out = await screen(['pane', 'split', '--target', base ? base.id : 'focused', '--direction', 'right', '--ratio', '0.5', '--cwd', ROOT, '--env', 'DISABLE_AUTO_UPDATE=true', '--no-focus'])
   let pane = ''
   try {
     pane = out.pane.id

@@ -1,4 +1,7 @@
 {
+  "Fix new panes stuck on the oh-my-zsh update prompt instead of starting the agent": "새 pane 이 oh-my-zsh 업데이트 질문에 멈춰 에이전트가 시작되지 않던 문제 수정",
+  "Fix background chats restarting, saving progress or asking questions as another pane": "백그라운드로 옮긴 대화가 다른 pane 이름으로 새로 시작 · 진행 기록 · 질문을 하던 문제 수정",
+  "Fix role agent replies reaching the wrong pane when several panes asked": "여러 pane 이 물었을 때 역할 에이전트의 답이 엉뚱한 pane 으로 가던 문제 수정",
   "Fix daily check opening a new issue every day for checks that could not run": "실행 못 한 하루 한 번 검증이 날마다 새 실패 이슈로 쌓이던 문제 수정",
   "Fix missing notice to Athena when a server plan is refused completion for lack of a live check": "운영 확인이 없어 자동 완료가 거부된 서버 계획서를 아테나에 알리지 않던 문제 수정",
   "Fix slow phone list while the worklist starts — shows it is starting, then refreshes": "현황판이 뜨는 동안 폰 목록이 늦게 나오던 문제 수정 — 띄우는 중 표시 뒤 새로 고침",

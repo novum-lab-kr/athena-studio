@@ -10,7 +10,10 @@
 #   아이템에 이어진 레포 칸(팩 repos[].items): 이름이 달라도 그 레포 칸의 받는 역할에 넣음 · 설정 전에 뜬 아이템 칸에 있으면 그 pane 에
 #   보안: 옛 기록만 legal 인 셸 pane · 이름표가 다른 pane 에는 넣지 않는다 · 목록 뒤 셸로 돌아간 pane 은 보내기 직전에 걸러 새로 띄운다 · 입력칸에 초안이 있으면 넣지 않고 ⚠️
 #
+#   요청 ID: 답 첫 줄 `답: <ID>` 면 그 요청을 보낸 pane 으로 · 그 요청 기록만 지움 · 모르는 ID · ID 없는 답 · 옛 기록 · 동시 기록
+#
 # 사용: test/role-send-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
+#       ROLE_SEND_SRC=<옛 role-send.py> test/role-send-test.sh → 고치기 전과 비교
 . "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +23,8 @@ FAIL=0
 
 BODY="$WORK/body"; DATA="$WORK/data"
 mkdir -p "$BODY/scripts/lib" "$BODY/scripts/hooks" "$BODY/plans/task" "$BODY/docs/knowledge/items/tea-box" "$BODY/pack" "$DATA/state/pane-sessions"
-cp "$SRC/scripts/hooks/role-send.py" "$SRC/scripts/hooks/item-workspace.py" "$SRC/scripts/hooks/pane-session.py" "$BODY/scripts/hooks/"
+cp "${ROLE_SEND_SRC:-$SRC/scripts/hooks/role-send.py}" "$BODY/scripts/hooks/role-send.py"
+cp "$SRC/scripts/hooks/item-workspace.py" "$SRC/scripts/hooks/pane-session.py" "$BODY/scripts/hooks/"
 cp "$SRC/scripts/screen" "$SRC/scripts/new-plan.mjs" "$BODY/scripts/"
 cp "$SRC"/scripts/lib/*.py "$SRC"/scripts/lib/*.mjs "$SRC"/scripts/lib/*.json "$BODY/scripts/lib/"
 mkdir -p "$BODY/docs" && cp "$SRC/docs/plan-template-light.md" "$BODY/docs/"
@@ -54,7 +58,8 @@ case "$1 $2" in
   'pane get') python3 -c 'import json,sys;src=sys.argv[1];panes=json.load(open(src)) if src else [];print(json.dumps({"pane":next((p for p in panes if p["id"]==sys.argv[2]),{})}))' \
       "$([ -f "$FAKE_DIR/panes-get" ] && echo "$FAKE_DIR/panes-get" || echo "$FAKE_DIR/panes")" "$3" ;;   # panes-get 이 있으면 다시 확인 때 그 목록(그사이 바뀐 pane)
   'pane read') if [ -f "$FAKE_DIR/screen-$3" ]; then cat "$FAKE_DIR/screen-$3"; else printf '❯ \n────────\n'; fi ;;   # 기본은 빈 Claude 입력칸
-  'pane run') printf '%s\n' "$4" >> "$FAKE_DIR/sent" ;;   # send-text --enter 는 화면 계층이 pane run 으로 넣는다
+  'pane run') printf '%s\n' "$4" >> "$FAKE_DIR/sent"; cat "$FAKE_REPLIES"/.reply-tech-pm-*.json > "$FAKE_DIR/replies-at-run" 2>/dev/null
+    [ -f "$FAKE_DIR/run-fail" ] && { echo '넣기 실패' >&2; exit 1; } ;;   # send-text --enter 는 화면 계층이 pane run 으로 넣는다
 esac
 exit 0
 CLIEOF
@@ -63,6 +68,7 @@ chmod +x "$WORK/cli/athena-studio-cli"
 cat > "$BODY/scripts/delegate.sh" <<'DELEOF'
 #!/usr/bin/env bash
 { printf '%s\n' "$@"; echo "NO_WAIT=${ATHENA_NO_WAIT_START:-}"; echo '--'; } >> "$FAKE_DIR/delegate"
+cat "$FAKE_REPLIES"/.reply-tech-pm-*.json > "$FAKE_DIR/replies-at-launch" 2>/dev/null   # 띄우는 순간의 답장 기록
 [ -f "$FAKE_DIR/delegate-fail" ] && { echo "pane split 실패" >&2; exit 1; }
 # delegate-register 면 진짜처럼 조금 뒤 목록에 그 역할 pane(p50) 이 잡힌다 — 동시 넘김 시험
 if [ -f "$FAKE_DIR/delegate-register" ]; then
@@ -74,7 +80,7 @@ echo "  (안내 줄)"
 echo "p50  ($1 — 계획서 $3 · workspace 'tea-box' · cwd: x)"
 DELEOF
 chmod +x "$BODY/scripts/delegate.sh"
-export FAKE_DIR="$WORK" FAKE_SESSIONS="$DATA/state/pane-sessions"
+export FAKE_REPLIES="$SEND/sent" FAKE_DIR="$WORK" FAKE_SESSIONS="$DATA/state/pane-sessions"
 
 check() { if [ "$2" = "$3" ]; then echo "  ✔ $1"; else echo "  ✖ $1 (기대 $3 · 실제 $2)"; FAIL=1; fi; }
 has() { if grep -qF -- "$3" "$2" 2>/dev/null; then echo "  ✔ $1"; else echo "  ✖ $1 ($2 에 '$3' 없음)"; FAIL=1; fi; }
@@ -555,6 +561,112 @@ FROM_PANE=p27 hook tech "$SEND/pm.md" > /dev/null
 has "답장 아님 · 못 가리면 앞 pane(p24)" "$WORK/log" "pane run p24 [tech → pm] 다른 tech pane"
 has "못 가린 이유를 Progress 에" <(progress "$TECH_PLAN") "진행 중 계획서로 못 가려 p24"
 printf '[]' > "$WORK/panes"; rm -f "$WORK/sent"
+
+echo "▶ 요청 ID — 같은 tech pane 에 물은 pm 둘이 다 진행 중이어도 답 첫 줄 '답: <ID>' 면 그 요청자에게"
+ask() { : > "$WORK/log"; write tech "$2"; FROM_PANE="$1" hook pm "$SEND/tech.md" > /dev/null; sed -n 's/.*(요청 \([0-9a-f]*\) · 원문.*/\1/p' "$WORK/log" | head -1; }   # <물은 pane> <글> → 넣은 글에 보인 요청 ID
+reply() { : > "$WORK/log"; printf "$1" > "$SEND/pm.md"; FROM_PANE=p26 hook tech "$SEND/pm.md" > /dev/null; }   # <답 파일 글(printf)> — p26 이 답한다
+REPLY="$SEND/sent/.reply-tech-pm-p26.json"
+waiting() { python3 -c 'import json,sys; seen=json.load(open(sys.argv[1])); print(" ".join(seen["to"]), len(seen.get("asks", {})))' "$REPLY" 2>/dev/null || echo 없음; }
+rm -f "$SEND/sent/".reply-*
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p26","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+for pane in p24 p25; do   # 물은 pm 둘 다 진행 중 — 계획서로는 못 가린다(앞 pane p24 로 가던 것)
+  printf -- '# pm %s\n\n## Checkpoint\n- Status: in_progress\n\n### Progress\n- [x] 초안\n' "$pane" > "$BODY/plans/task/20261208-pm-$pane.md"; session "$pane" pm "plans/task/20261208-pm-$pane.md"
+done
+session p26 tech "$TECH_PLAN"
+ASK24="$(ask p24 'p24 의 첫 물음')"; has "넣는 글에 답 첫 줄 약속" "$WORK/log" "답 파일 첫 줄은 \`답: ${ASK24:-없음}\`"
+ASK25="$(ask p25 'p25 의 물음')"; ASK24B="$(ask p24 'p24 의 둘째 물음')"
+check "요청마다 다른 ID" "$(printf '%s\n' "$ASK24" "$ASK25" "$ASK24B" | grep -cE '^[0-9a-f]{8}$')-$(printf '%s\n' "$ASK24" "$ASK25" "$ASK24B" | sort -u | wc -l | tr -d ' ')" 3-3
+reply "답: ${ASK25:-0}\np25 에게 할 답\n"
+has "p25 의 요청 ID 로 답하면 p25 로" "$WORK/log" "pane run p25 [tech → pm] p25 에게 할 답"
+has "어느 요청의 답인지 보인다" "$WORK/log" "요청 ${ASK25:-없음} 의 답"
+hasnt "답에는 답 첫 줄 약속을 달지 않는다" "$WORK/log" "답 파일 첫 줄은"
+check "나머지 요청 둘(p24)은 남는다" "$(waiting)" "p24 2"
+reply "답: ${ASK24:-0}\n첫 물음의 답\n"
+has "p24 의 첫 요청 답은 p24 로" "$WORK/log" "pane run p24 [tech → pm] 첫 물음의 답"
+check "같은 pane 의 둘째 요청은 계속 기다린다" "$(waiting)" "p24 1"
+reply "답: ffffffff\n모르는 요청의 답\n"
+has "모르는 ID 도 전하기는 한다" "$WORK/log" "[tech → pm] 모르는 요청의 답"
+check "모르는 ID 는 기록을 지우지 않는다" "$(waiting)" "p24 1"
+check "모르는 ID 는 새 요청으로도 적지 않는다" "$(ls "$SEND/sent/".reply-pm-tech-* 2>/dev/null | wc -l | tr -d ' ')" 0
+has "못 찾은 ID 를 Progress 에" <(progress "$TECH_PLAN") "요청 ffffffff 를 답장 기록에서 못 찾음"
+reply "답: ${ASK24B:-0}\n"
+check "ID 만 있고 답이 비었으면 넘기지 않는다" "$(grep -c 'pane run' "$WORK/log")-$(waiting)" "0-p24 1"
+reply "답: ${ASK24B:-0}\n둘째 물음의 답\n"
+check "마지막 요청까지 답하면 기록이 없어진다" "$(waiting)" 없음
+ask p25 'ID 없이 답할 물음' > /dev/null
+reply 'ID 없는 답\n'
+has "ID 없는 답 — 기다리는 pane 이 하나면 그 pane 으로(옛 동작)" "$WORK/log" "pane run p25 [tech → pm] ID 없는 답"
+check "ID 없는 답은 기록을 지운다(옛 동작)" "$(waiting)" 없음
+printf '{"to":"p25"}' > "$REPLY"; reply '옛 기록의 답\n'
+has "ID 가 없던 옛 기록도 읽는다" "$WORK/log" "pane run p25 [tech → pm] 옛 기록의 답"
+rm -f "$REPLY"
+ASKED="$(ask p25 '넣는 순간 볼 물음')"
+has "요청은 넣기 전에 적는다(받자마자 답해도 ID 로 찾는다)" "$WORK/replies-at-run" "\"${ASKED:-없음}\": \"p25\""
+cp "$WORK/panes" "$WORK/panes.both"
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p26","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+rm -f "$WORK/delegate"; reply "답: ${ASKED:-0}\n닫힌 p25 에게 할 답\n"
+check "요청자 pane 이 닫혔으면 다른 pm 에게 넣지도 새로 띄우지도 않는다" "$(grep -c 'pane run p24' "$WORK/log")-$([ -f "$WORK/delegate" ] && echo 띄움 || echo 안띄움)" 0-안띄움
+check "못 전한 답의 요청 기록은 남는다" "$(waiting)" "p25 1"
+has "보낸 pane 에 못 전한 까닭을 알린다" "$WORK/log" "pane run p26 [role-send] ⚠️ pm 에게 넘기지 못했다 — 요청 ${ASKED:-없음} 을 보낸 pane p25"
+cp "$WORK/panes.both" "$WORK/panes"; touch "$WORK/run-fail"
+ask p24 '넣지 못할 물음' > /dev/null; rm -f "$WORK/run-fail"
+check "넣지 못한 요청만 거둔다(p25 의 요청은 그대로)" "$(waiting)" "p25 1"
+rm -f "$SEND/sent/".reply-*
+printf '[{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"}]' > "$WORK/panes"
+ask p25 '새로 띄울 물음' > /dev/null
+has "새로 띄울 때도 띄우기 전에 적는다" "$WORK/replies-at-launch" '": "p25"'
+check "띄운 pane 이 정해지면 그 pane 기록으로 옮긴다" "$(cd "$SEND/sent" && ls .reply-* 2>/dev/null | tr '\n' ' ')" ".reply-tech-pm-p50.json "
+rm -f "$SEND/sent/".reply-*; touch "$WORK/delegate-fail"
+ask p25 '띄우지 못할 물음' > /dev/null; rm -f "$WORK/delegate-fail"
+check "띄우지 못한 요청은 거둔다" "$(ls "$SEND/sent/".reply-* 2>/dev/null | wc -l | tr -d ' ')" 0
+cp "$WORK/panes.both" "$WORK/panes"; printf '{"to":["p25"],"asks":{"abcd1234":"p25"}}' > "$SEND/sent/.reply-tech-pm-new.json"
+reply '답: abcd1234\n띄우는 중에 온 답\n'
+has "띄우는 중에 온 답도 ID 로 요청자에게" "$WORK/log" "pane run p25 [tech → pm] 띄우는 중에 온 답"
+check "답한 요청은 띄우는 중 기록에서도 지운다" "$(ls "$SEND/sent/".reply-tech-pm-new.json 2>/dev/null | wc -l | tr -d ' ')" 0
+rm -f "$REPLY"
+# 답장 기록 자리에 폴더를 두어 쓰기를 실패시킨다
+mkdir "$REPLY"; ask p25 '적지 못할 물음' > /dev/null
+check "요청 ID 를 못 적으면 넣지 않는다" "$(grep -c 'pane run p26' "$WORK/log")" 0
+has "못 적은 까닭을 보낸 pane 에 알린다" "$WORK/log" "pane run p25 [role-send] ⚠️ tech 에게 넘기지 못했다 — 요청"
+rmdir "$REPLY"
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"}]' > "$WORK/panes"
+mkdir "$SEND/sent/.reply-tech-pm-new.json"; rm -f "$WORK/delegate"; ask p25 '띄우기 전에 적지 못할 물음' > /dev/null
+check "요청 ID 를 못 적으면 새로 띄우지도 않는다" "$([ -f "$WORK/delegate" ] && echo 띄움 || echo 안띄움)" 안띄움
+rmdir "$SEND/sent/.reply-tech-pm-new.json"
+mkdir "$SEND/sent/.reply-tech-pm-p50.json"; ask p25 '옮기지 못할 물음' > /dev/null
+ASKED="$(python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["asks"])' "$SEND/sent/.reply-tech-pm-new.json" 2>/dev/null)"
+check "띄운 pane 기록에 못 적으면 띄우는 중 기록에 ID 가 남는다" "$([ -n "$ASKED" ] && echo 남음 || echo 없음)" 남음
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p50","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+: > "$WORK/log"; printf "답: ${ASKED:-0}\n옮기지 못한 요청의 답\n" > "$SEND/pm.md"; FROM_PANE=p50 hook tech "$SEND/pm.md" > /dev/null
+has "그 ID 의 답은 원래 요청자에게 간다" "$WORK/log" "pane run p25 [tech → pm] 옮기지 못한 요청의 답"
+rmdir "$SEND/sent/.reply-tech-pm-p50.json"
+cp "$WORK/panes.both" "$WORK/panes"
+for BROKEN in '{"to":["p25"],"asks":{"abcd1234":' '["p25"]'; do   # 쓰다 끊긴 글 · 모양이 다른 글
+  printf '%s' "$BROKEN" > "$REPLY"; ask p24 '깨진 기록에 더할 물음' > /dev/null
+  check "깨진 기록이면 새 요청을 보내지 않는다" "$(grep -c 'pane run p26' "$WORK/log")" 0
+  check "깨진 기록을 바꿔 쓰지 않는다" "$(cat "$REPLY")" "$BROKEN"
+  has "깨진 기록이라 못 보낸 까닭을 보낸 pane 에 알린다" "$WORK/log" "pane run p24 [role-send] ⚠️ tech 에게 넘기지 못했다 — 요청"
+  reply '답: abcd1234\n깨진 기록의 답\n'
+  check "깨진 기록이면 답도 다른 pane 으로 보내지 않는다" "$(grep -c 'pane run p2[45]' "$WORK/log")" 0
+done
+printf '{"to":["p25"],"asks":{"abcd1234":"p25"}}' > "$REPLY"; chmod 000 "$REPLY"
+ask p24 '못 읽는 기록에 더할 물음' > /dev/null; chmod 600 "$REPLY"
+check "권한이 없어 못 읽으면 새 요청을 보내지 않는다" "$(grep -c 'pane run p26' "$WORK/log")" 0
+check "못 읽던 기록의 원래 ID 가 남는다" "$(waiting)" "p25 1"
+check "쓰기에 실패해도 임시 파일이 남지 않는다" "$(ls "$SEND/sent/".reply-*.tmp 2>/dev/null | wc -l | tr -d ' ')" 0
+rm -f "$SEND/sent/".reply-*; cp "$WORK/panes.both" "$WORK/panes"
+python3 - "$BODY/scripts/hooks/role-send.py" "$SEND/sent/x.md" <<'PYTEST'
+import importlib.util, multiprocessing, sys
+spec = importlib.util.spec_from_file_location('role_send', sys.argv[1]); hook = importlib.util.module_from_spec(spec); spec.loader.exec_module(hook)
+def ask(number):
+    hook.remember_reply({'from': 'pm', 'to': 'tech', 'pane': f'p{number}', 'sent': sys.argv[2], 'id': f'{number:08x}'}, 'p26', False)
+if __name__ == '__main__':
+    multiprocessing.set_start_method('fork')
+    workers = [multiprocessing.Process(target=ask, args=(number,)) for number in range(100, 130)]
+    [worker.start() for worker in workers]; [worker.join() for worker in workers]
+PYTEST
+check "동시에 적어도 요청 30개가 다 남는다" "$(waiting | awk '{print $NF}')" 30
+rm -f "$SEND/sent/".reply-*; printf '[]' > "$WORK/panes"
 
 echo "▶ 역할이 아닌 세션 · 환경 없음은 조용히"
 check "ATHENA_AGENT 없음 — 출력 없음" "$(printf '{"tool_input":{"file_path":"%s/tech.md"}}' "$SEND" | env -u ATHENA_AGENT python3 "$BODY/scripts/hooks/role-send.py")" ""
