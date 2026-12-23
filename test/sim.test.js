@@ -4,8 +4,9 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { spawnSync } = require('node:child_process')
+const { spawn, spawnSync } = require('node:child_process')
 const sim = require('../athena/scripts/lib/sim.mjs')
+const { createSimServers, markSimUse } = require('../src/lib/sim-servers.mts')
 
 const CLI = path.join(__dirname, '..', 'athena', 'scripts', 'sim.mjs')
 
@@ -252,7 +253,6 @@ test('이어 누르기 줄 읽기 · 기기 명령(정수 픽셀만)', () => {
 
 // 이어 누르기 CLI 를 띄워 줄을 넣고(ready 뒤) 표준 입력을 닫는다 — 끝 코드 · 출력
 function runInput(/** @type {string[]} */ args, /** @type {string[]} */ lines, /** @type {string} */ bin, /** @type {string} */ home) {
-  const { spawn } = require('node:child_process')
   return new Promise((resolve) => {
     const proc = spawn(process.execPath, [CLI, 'input', ...args], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, TMPDIR: os.tmpdir() } })
     let stdout = ''
@@ -280,8 +280,9 @@ test('CLI(가짜 adb): input — 열어 둔 셸 하나로 누르기 · 손가락
   assert.match(done.stdout, /^ready$/m)
   assert.match(done.stderr, /모르는 줄: move 0\.5 0\.3;reboot/)
   const calls = fs.readFileSync(log, 'utf8').trim().split('\n')
-  // adb 는 셸 한 번만 연다 · 손가락이 눌린 채 끝나면 마지막 자리에서 뗀다(새 크기로)
+  // 쓰는 중 표시에 쓸 AVD 이름을 한 번 읽고 adb 는 셸 한 번만 연다 · 손가락이 눌린 채 끝나면 마지막 자리에서 뗀다(새 크기로)
   assert.deepEqual(calls, [
+    '-s emulator-5554 emu avd name',
     '-s emulator-5554 shell',
     'input tap 500 500',
     'input motionevent DOWN 500 1000',
@@ -351,7 +352,6 @@ test('CLI(가짜 adb): stream — 회전으로 다시 켤 때 기기 kill 을 �
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-stream-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const { bin, log, sizeFile } = fakeStreamAdb(root)
-  const { spawn } = require('node:child_process')
   const proc = spawn(process.execPath, [CLI, 'stream', '--platform', 'android', '--device', 'emulator-5554'], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: os.tmpdir() } })
   proc.stdout.resume()
   let stderr = ''
@@ -385,4 +385,302 @@ test('CLI(가짜 adb): stream — 회전으로 다시 켤 때 기기 kill 을 �
   assert.deepEqual(lines.slice(0, 3), ['start 1001', 'end 1001', 'start 1002'])
   assert.ok(!lines.includes('term 1002'), lines.join(' · '))
   assert.ok(!lines.includes('start 1003'), lines.join(' · '))
+})
+
+// ── 켠 쪽이 끄기(shutdown) — 가짜 simctl · pane 은 환경 변수(scripts/screen self) ──
+// 기기 하나(U1). state = 켜짐 상태 · mark = 기기 launchd 의 켠 표시(꺼지면 사라진다). 화면 CLI 는 closed 에 적힌 pane 만 없다고 답한다
+function fakeSimulator(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sim-off-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const bin = path.join(root, 'bin')
+  fs.mkdirSync(bin)
+  fs.writeFileSync(path.join(root, 'state'), 'Shutdown')
+  fs.writeFileSync(
+    path.join(bin, 'xcrun'),
+    `#!/bin/sh
+echo "$*" >> '${root}/calls'
+case "$*" in
+  "simctl list"*) printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{"udid":"U1","name":"Phone","state":"%s","isAvailable":true}]}}' "$(cat '${root}/state')" ;;
+  "simctl boot U1") if [ "$(cat '${root}/state')" = Booted ]; then echo 'Unable to boot device in current state: Booted' >&2; exit 149; fi; printf Booted > '${root}/state' ;;
+  "simctl bootstatus"*) if [ -f '${root}/while-booting' ]; then sh '${root}/while-booting' >/dev/null 2>&1; fi ;;
+  "simctl shutdown U1") printf Shutdown > '${root}/state'; rm -f '${root}/mark' ;;
+  *"launchctl setenv"*) [ -f '${root}/no-mark' ] && exit 1; printf '%s' "$7" > '${root}/mark' ;;
+  *"launchctl getenv"*) if [ -f '${root}/while-checking' ]; then sh '${root}/while-checking' >/dev/null 2>&1; fi; cat '${root}/mark' 2>/dev/null ;;
+esac
+exit 0
+`,
+    { mode: 0o755 },
+  )
+  fs.writeFileSync(
+    path.join(bin, 'athena-studio-cli'),
+    `#!/bin/sh
+if grep -qx "$3" '${root}/closed' 2>/dev/null; then echo '{"error":"not_found","message":"없는 pane"}' >&2; exit 1; fi
+echo '{"pane":{"id":"'"$3"'"}}'
+`,
+    { mode: 0o755 },
+  )
+  const callOn = (socket, pane, ...args) => {
+    const inPane = pane ? { ATHENA_STUDIO: '1', ATHENA_STUDIO_SOCKET: socket, ATHENA_STUDIO_PANE_ID: pane, ATHENA_STUDIO_CLI: path.join(bin, 'athena-studio-cli') } : {}
+    const done = spawnSync(process.execPath, [CLI, ...args, '--json'], {
+      encoding: 'utf8',
+      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: root, ATHENA_HEAVY_HELD: '1', ...inPane },
+    })
+    return { code: done.status, ...JSON.parse(done.stdout.trim().split('\n').at(-1) || '{}') }
+  }
+  const call = (pane, ...args) => callOn('/tmp/one.sock', pane, ...args)
+  return { root, call, callOn, state: () => fs.readFileSync(path.join(root, 'state'), 'utf8') }
+}
+
+test('CLI(가짜 simctl): shutdown — 켠 pane 만 끄고 다른 pane · pane 밖은 이유와 함께 거절', (t) => {
+  const { call, state } = fakeSimulator(t)
+  assert.equal(call('pa', 'shutdown').code, 2)
+  assert.equal(call('pa', 'boot', 'U1').ok, true)
+  const other = call('pb', 'shutdown', 'U1')
+  assert.equal(other.code, 1)
+  assert.match(other.error, /다른 pane\(pa\)이 켠/)
+  assert.match(call('', 'shutdown', 'U1').error, /pane 밖/)
+  assert.equal(state(), 'Booted')
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+  assert.equal(state(), 'Shutdown')
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true) // 이미 꺼져 있으면 그대로 성공
+})
+
+test('CLI(가짜 simctl): shutdown — 원래 켜져 있던 것 · pane 밖에서 켠 것 · 그사이 다시 켠 것은 끄지 않는다', (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  fs.writeFileSync(path.join(root, 'state'), 'Booted')
+  call('pa', 'boot', 'U1')
+  assert.match(call('pa', 'shutdown', 'U1').error, /기록이 없다/)
+  fs.writeFileSync(path.join(root, 'state'), 'Shutdown')
+  call('', 'boot', 'U1')
+  assert.match(call('pa', 'shutdown', 'U1').error, /기록이 없다/)
+  fs.writeFileSync(path.join(root, 'state'), 'Shutdown')
+  call('pa', 'boot', 'U1')
+  fs.rmSync(path.join(root, 'mark')) // 사용자가 껐다 켬 — 기기 안 표시가 사라진다
+  assert.match(call('pa', 'shutdown', 'U1').error, /계속 켜져 있던 기기인지/)
+  assert.equal(state(), 'Booted')
+})
+
+test('CLI(가짜 simctl): shutdown — 다른 pane 이 쓰는 중 · serve-sim 서버가 떠 있으면 두고, 끝나면 끈다', (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  call('pa', 'boot', 'U1')
+  assert.equal(call('pb', 'open', 'exp://127.0.0.1:8081').ok, true)
+  assert.match(call('pa', 'shutdown', 'U1').error, /다른 pane\(pb\)이 쓰고/)
+  call('pb', 'shutdown', 'U1') // pb 는 다 썼다고 알린다(끄지는 못한다)
+  const server = path.join(root, 'serve-sim', 'server-U1.json')
+  fs.mkdirSync(path.dirname(server))
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }))
+  assert.match(call('pa', 'shutdown', 'U1').error, /serve-sim 서버/)
+  fs.rmSync(server)
+  call('pc', 'open', 'exp://127.0.0.1:8081')
+  assert.equal(state(), 'Booted')
+  fs.writeFileSync(path.join(root, 'closed'), 'pc\n') // 쓰던 pane 이 닫혔다
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+  assert.equal(state(), 'Shutdown')
+})
+
+test('CLI(가짜 simctl): shutdown — 켜지는 동안 다른 pane 이 쓰기 시작했으면 끄지 않는다 · 켠 표시를 못 넣으면 기록도 없다', (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  // bootstatus 를 기다리는 사이 pb 가 화면을 연다
+  fs.writeFileSync(path.join(root, 'while-booting'), `ATHENA_STUDIO_PANE_ID=pb '${process.execPath}' '${CLI}' open exp://127.0.0.1:8081\n`)
+  assert.equal(call('pa', 'boot', 'U1').ok, true)
+  assert.match(call('pa', 'shutdown', 'U1').error, /다른 pane\(pb\)이 쓰고/)
+  call('pb', 'shutdown', 'U1')
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+  assert.equal(state(), 'Shutdown')
+  fs.rmSync(path.join(root, 'while-booting'))
+  fs.writeFileSync(path.join(root, 'no-mark'), '')
+  assert.equal(call('pa', 'boot', 'U1').ok, true)
+  assert.match(call('pa', 'shutdown', 'U1').error, /기록이 없다/)
+})
+
+test('CLI(가짜 simctl): shutdown — pane 번호가 같아도 데몬이 다르면 다른 pane · 다른 데몬의 pane 은 닫혔다고 보지 않는다', (t) => {
+  const { root, call, callOn, state } = fakeSimulator(t)
+  call('pa', 'boot', 'U1')
+  assert.match(callOn('/tmp/two.sock', 'pa', 'shutdown', 'U1').error, /다른 Studio 앱의 pane\(pa\)이 켠/)
+  callOn('/tmp/two.sock', 'pc', 'open', 'exp://127.0.0.1:8081')
+  fs.writeFileSync(path.join(root, 'closed'), 'pc\n') // 이 데몬에는 pc 가 없다 — 저쪽 데몬에서는 열려 있다
+  assert.match(call('pa', 'shutdown', 'U1').error, /다른 Studio 앱의 pane\(pc\)이 쓰고/)
+  assert.equal(state(), 'Booted')
+  callOn('/tmp/two.sock', 'pc', 'shutdown', 'U1')
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+})
+
+test('Studio 칸이 iOS 기기를 보는 동안(앱의 사용 표시) shutdown 이 끄지 않고, 모든 창이 놓으면 끈다', (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  const { TMPDIR } = process.env
+  process.env.TMPDIR = root // 앱과 sim.mjs 가 같은 임시 폴더를 본다
+  t.after(() => {
+    if (TMPDIR === undefined) delete process.env.TMPDIR
+    else process.env.TMPDIR = TMPDIR
+  })
+  call('pa', 'boot', 'U1')
+  const servers = createSimServers(() => true, markSimUse) // 서버는 에이전트가 켠 것
+  const [first, second] = [{}, {}]
+  const unserve = () => Promise.resolve()
+  servers.use(first, 'U1')
+  servers.use(second, 'U1')
+  servers.release(first, 'U1', unserve)
+  assert.match(call('pa', 'shutdown', 'U1').error, /Studio 시뮬레이터 칸/)
+  assert.equal(state(), 'Booted')
+  servers.release(second, 'U1', unserve)
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+  assert.equal(state(), 'Shutdown')
+})
+
+test('CLI(가짜 simctl): shutdown 이 확인하는 사이 다른 pane 이 열면 — 끄기가 먼저라 그쪽이 열기 전에 멈춘다', async (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  const calls = path.join(root, 'calls')
+  const result = path.join(root, 'open-result')
+  call('pa', 'boot', 'U1')
+  fs.writeFileSync(calls, '')
+  // 끄기 직전 확인(getenv) 도중에 pb 가 켜진 기기 목록을 읽고 열려고 한다
+  fs.writeFileSync(
+    path.join(root, 'while-checking'),
+    `ATHENA_STUDIO_PANE_ID=pb '${process.execPath}' '${CLI}' open exp://127.0.0.1:8081 --json > '${result}.tmp' 2>&1 && mv '${result}.tmp' '${result}' || mv '${result}.tmp' '${result}' &
+for turn in $(seq 100); do [ "$(grep -c 'simctl list' '${calls}')" -ge 2 ] && break; sleep 0.1; done
+sleep 0.5
+`,
+  )
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+  assert.equal(state(), 'Shutdown')
+  const deadline = Date.now() + 15_000
+  while (!fs.existsSync(result) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.match(fs.readFileSync(result, 'utf8'), /끄는 중이거나 방금 껐다/)
+  assert.doesNotMatch(fs.readFileSync(calls, 'utf8'), /openurl/)
+  // 다시 켜면 쓸 수 있다
+  fs.rmSync(path.join(root, 'while-checking'))
+  assert.equal(call('pb', 'boot', 'U1').ok, true)
+  assert.equal(call('pa', 'open', 'exp://127.0.0.1:8081').ok, true)
+})
+
+test('CLI(가짜 simctl): serve — pane 밖에서 서버를 준비하는 동안 shutdown 이 끄지 않고, 실패해 끝나면 끈다', async (t) => {
+  const { root, call, state } = fakeSimulator(t)
+  call('pa', 'boot', 'U1')
+  // 서버 준비가 오래 걸리다 실패한다 — 상태 파일은 아직 없다
+  fs.writeFileSync(
+    path.join(root, 'bin', 'npx'),
+    `#!/bin/sh
+: > '${root}/serving'
+for turn in $(seq 300); do [ -f '${root}/finish' ] && break; sleep 0.1; done
+exit 1
+`,
+    { mode: 0o755 },
+  )
+  const proc = spawn(process.execPath, [CLI, 'serve', '--device', 'U1', '--json'], {
+    env: { PATH: `${path.join(root, 'bin')}:/usr/bin:/bin`, HOME: root, TMPDIR: root },
+    stdio: 'ignore',
+  })
+  t.after(() => proc.kill())
+  const closed = new Promise((resolve) => proc.on('close', resolve))
+  const deadline = Date.now() + 15_000
+  while (!fs.existsSync(path.join(root, 'serving')) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.ok(fs.existsSync(path.join(root, 'serving')), '서버 준비가 시작되지 않았다')
+  assert.match(call('pa', 'shutdown', 'U1').error ?? '껐다', /서버 켜기/)
+  assert.equal(state(), 'Booted')
+  fs.writeFileSync(path.join(root, 'finish'), '')
+  assert.equal(await closed, 1)
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+})
+
+test('CLI(가짜 simctl): boot — heavy 를 기다리는 사이 다른 pane 이 켰으면 쓰는 쪽으로 적는다', (t) => {
+  const { call } = fakeSimulator(t)
+  call('pa', 'boot', 'U1')
+  assert.equal(call('pb', '_boot', 'ios', 'U1').code, 0) // 목록은 꺼짐이었고 켤 차례가 왔을 때는 켜져 있다
+  assert.match(call('pa', 'shutdown', 'U1').error, /다른 pane\(pb\)이 쓰고/)
+})
+
+// 가짜 에뮬레이터 — 받은 -port 를 적고 kill 표시가 생길 때까지 산다. second 파일이 있으면 같은 AVD 를 따로 띄운 emulator-5998 도 보인다
+function fakeEmulator(t) {
+  const fake = fakeSimulator(t)
+  const { root } = fake
+  const bin = path.join(root, 'bin')
+  fs.writeFileSync(
+    path.join(bin, 'emulator'),
+    `#!/bin/sh
+[ "$1" = -list-avds ] && { echo Pixel; exit 0; }
+echo start >> '${root}/starts'
+echo "$4" > '${root}/port'
+while [ -d '${root}' ] && [ ! -f '${root}/kill' ]; do sleep 0.1; done
+rm -f '${root}/port'
+`,
+    { mode: 0o755 },
+  )
+  fs.writeFileSync(
+    path.join(bin, 'adb'),
+    `#!/bin/sh
+case "$*" in
+  "devices -l")
+    echo List
+    [ -f '${root}/port' ] && echo "emulator-$(cat '${root}/port') device model:Pixel"
+    [ -f '${root}/second' ] && echo 'emulator-5998 device model:Pixel' ;;
+  *"emu avd name"*) [ -f '${root}/no-name' ] || printf 'Pixel\\nOK\\n' ;;
+  *sys.boot_completed*) echo 1 ;;
+  *"emu kill"*) echo "$2" > '${root}/kill' ;;
+  *exec-out*) echo exec-out >> '${root}/recorded' ;;
+  *" shell") exec /bin/sh ;;
+esac
+exit 0
+`,
+    { mode: 0o755 },
+  )
+  t.after(() => fs.existsSync(root) && fs.writeFileSync(path.join(root, 'kill'), ''))
+  return { ...fake, bin, has: (name) => fs.existsSync(path.join(root, name)), serial: () => `emulator-${fs.readFileSync(path.join(root, 'port'), 'utf8').trim()}` }
+}
+
+test('CLI(가짜 adb · emulator): shutdown — 켠 에뮬레이터가 살아 있을 때만 emu kill 로 끈다', (t) => {
+  const { root, call, has, serial } = fakeEmulator(t)
+  assert.equal(call('pa', 'boot', 'Pixel').ok, true)
+  const mine = serial()
+  assert.match(call('pb', 'shutdown', mine).error, /다른 pane\(pa\)이 켠/)
+  assert.equal(has('kill'), false)
+  assert.equal(call('pa', 'shutdown', mine).ok, true)
+  assert.equal(fs.readFileSync(path.join(root, 'kill'), 'utf8').trim(), mine)
+  assert.equal(has('port'), false)
+})
+
+test('CLI(가짜 adb · emulator): shutdown — 같은 AVD 를 따로 띄운 다른 에뮬레이터는 끄지 않는다', (t) => {
+  const { root, call, has, serial } = fakeEmulator(t)
+  call('pa', 'boot', 'Pixel')
+  fs.writeFileSync(path.join(root, 'second'), '')
+  assert.match(call('pa', 'shutdown', 'emulator-5998').error, /이 pane 이 켠 에뮬레이터는 emulator-/)
+  assert.equal(has('kill'), false)
+  assert.equal(call('pa', 'shutdown', serial()).ok, true)
+})
+
+test('CLI(가짜 adb · emulator): boot — 이미 뜬 AVD 면 다시 띄우지 않고 켠 기록을 지키며 쓰는 쪽으로 적는다', (t) => {
+  const { root, call, serial } = fakeEmulator(t)
+  call('pa', 'boot', 'Pixel')
+  assert.equal(call('pb', '_boot', 'android', 'Pixel').code, 0)
+  assert.equal(fs.readFileSync(path.join(root, 'starts'), 'utf8'), 'start\n')
+  assert.match(call('pa', 'shutdown', serial()).error, /다른 pane\(pb\)이 쓰고/)
+  call('pb', 'shutdown', serial())
+  assert.equal(call('pa', 'shutdown', serial()).ok, true)
+})
+
+test('CLI(가짜 adb · emulator): stream — 에뮬레이터 이름을 못 읽으면 화면을 받기 전에 이유와 함께 멈춘다', (t) => {
+  const { root, call, has, serial } = fakeEmulator(t)
+  call('pa', 'boot', 'Pixel')
+  fs.writeFileSync(path.join(root, 'no-name'), '')
+  const streamed = call('pb', 'stream', '--platform', 'android', '--device', serial())
+  assert.equal(streamed.code, 1)
+  assert.match(streamed.error, /사용 중 표시를 남길 수 없다/)
+  assert.equal(has('recorded'), false)
+})
+
+test('CLI(가짜 adb · emulator): input 이 붙어 있는 동안 shutdown 이 끄지 않고, 끝나면 끈다', async (t) => {
+  const { root, bin, call, serial } = fakeEmulator(t)
+  call('pa', 'boot', 'Pixel')
+  const proc = spawn(process.execPath, [CLI, 'input', '--platform', 'android', '--device', serial(), '--size', '100x100', '--watch-stdin'], {
+    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: root },
+  })
+  t.after(() => proc.kill())
+  const closed = new Promise((resolve) => proc.on('close', resolve))
+  await new Promise((resolve, reject) => {
+    proc.stdout.once('data', resolve) // ready
+    proc.once('close', () => reject(new Error('input 이 붙기 전에 끝났다')))
+  })
+  assert.match(call('pa', 'shutdown', serial()).error, /입력 명령이 쓰고/)
+  proc.stdin.end()
+  await closed
+  assert.equal(call('pa', 'shutdown', serial()).ok, true)
 })

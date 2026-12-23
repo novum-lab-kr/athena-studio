@@ -1,4 +1,13 @@
 {
+  "0.102": [
+    {
+      "tag": "new",
+      "en": "Add simulator shutdown for agents — only devices they started and nothing else is using",
+      "ko": "에이전트가 켠 시뮬레이터 끄기 추가 — 직접 켠 디바이스만 · 다른 쪽이 쓰는 중이면 그대로",
+      "ja": "エージェントが起動したシミュレーターの終了を追加 — 自分で起動したデバイスのみ、他で使用中ならそのまま",
+      "zh": "新增 Agent 关闭模拟器功能 — 仅限自己启动的设备，其他地方正在使用时保持开启"
+    }
+  ],
   "0.101": [
     {
       "tag": "new",
