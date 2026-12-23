@@ -280,7 +280,7 @@ test('폰 작업 읽기(createWorkPeek): 못 띄우면 던지지 않고 boardUp:
   assert.deepEqual(await switched(), { boardUp: false, boardError: null, doing: [], done: [], stale: [] })
 })
 
-test('폰 작업 읽기(createWorkPeek onReady): 현황판을 띄우는 동안 붙잡지 않는다 · 다 뜨면 한 번 알린다 · 못 띄웠으면 알린 뒤 다시 읽어도 또 띄우지 않는다', async () => {
+test('폰 작업 읽기(createWorkPeek onReady): 현황판을 띄우는 동안 붙잡지 않는다 · 다 뜨면 한 번 알린다 · 못 띄웠으면 알린 뒤 다시 읽어도 또 띄우지 않는다', { timeout: 5000 }, async () => {
   const cards = [plan('plans/task/work.md', { working: true })]
   let clock = NOW, ensures = 0, up = false, open = null, outcome = { ok: true }
   const peek = work.createWorkPeek({
