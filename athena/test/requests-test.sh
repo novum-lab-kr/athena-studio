@@ -539,6 +539,9 @@ list_case 글머리 '- ```sh\n  ls\n  ```\n'
 list_case 번호 '1. ~~~\n   ls\n   ~~~\n'
 list_case 겹목록 '- 가\n  - ```\n    ls\n    ```\n'
 list_case 안닫힘 '- ```sh\n  ls\n\n다음 문단\n'
+list_case 두자리번호 '10. 설명\n\n    ```sh\n    ls\n    ```\n'
+list_case 두자리안겹목록 '10. 설명\n    - ```sh\n      ls\n'
+list_case 번호네칸 '1. 확인 절차\n    ```sh\n    ls\n   ```\n'
 list_case 한줄코드 '- ```ls``` 를 돌린다\n'
 check "아테나 맡은 계획서 — 목록 항목 안 코드 블록 뒤의 실제 Checkpoint 를 읽음" '[ -z "$LIST_BAD" ]' "실패:$LIST_BAD"
 printf -- '# 목록 인용\n\n- ```md\n  글\n  ```\n\n```md\n## Checkpoint\n- Lead pane: pl4\n```\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl2\n' > plans/task/20261021-lead-list.md

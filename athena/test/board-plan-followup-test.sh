@@ -272,11 +272,11 @@ directReady().then(verifyPrRequests).then(verifyClosure).then(verifyReviewDispat
 EOF
 code=$?
 
-# 아테나가 줄을 집어 파일이 지워진 뒤 서버를 다시 켜도 같은 계획서 · 이유는 또 남기지 않는다. 이유가 바뀌면(줄은 있는데 후 칸이 빔) 한 번 더
+# 아테나가 줄을 집어 파일이 지워진 뒤 서버를 다시 켜도 같은 계획서 · 이유는 또 남기지 않는다. 이유가 바뀌면(줄은 있는데 후 칸이 빔) 한 번 더 — 안 읽은 앞 알림은 남는다
 echo '── 운영 확인 거부 알림은 서버를 다시 켜도 한 번'
 refused_notices() { grep -l "refused-$1" "$CORE"/agent-turn/board-*.json 2>/dev/null | wc -l | tr -d ' '; }
 kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null
-rm -f "$CORE"/agent-turn/board-*.json
+grep -l 'refused-pr' "$CORE"/agent-turn/board-*.json | while read -r file; do rm -f "$file"; done   # direct 의 첫 알림은 아직 안 읽음
 sed -i.bak 's/^- Lead pane: p1$/&\
 - Live check: 전 빈 목록 · 후 <본 것>/' "$CORE/plans/task/20261101-refused-direct.md" && rm -f "$CORE/plans/task/20261101-refused-direct.md.bak"
 : > "$TMP/server.log"
@@ -288,7 +288,15 @@ done
 sleep 4   # 한 주기(3초) 더
 if grep -q '자동 완료 실패 .*refused-pr' "$TMP/server.log" && [ "$(refused_notices pr)" = 0 ]; then echo '  ✔ 같은 이유 → 다시 남기지 않음'
 else echo '  ✖ 같은 이유 → 다시 남기지 않음'; tail -5 "$TMP/server.log"; code=1; fi
-if [ "$(refused_notices direct)" = 1 ]; then echo '  ✔ 이유가 바뀌면 한 번 더'
-else echo '  ✖ 이유가 바뀌면 한 번 더'; tail -5 "$TMP/server.log"; code=1; fi
+if [ "$(refused_notices direct)" = 2 ]; then echo '  ✔ 이유가 바뀌면 한 번 더 · 안 읽은 첫 알림도 남음'
+else echo "  ✖ 이유가 바뀌면 한 번 더 · 안 읽은 첫 알림도 남음 — $(refused_notices direct)개"; tail -5 "$TMP/server.log"; code=1; fi
+# 첫 이유로 돌아가면(줄을 지움) 이미 알린 이유라 다시 남기지 않는다
+rm -f "$CORE"/agent-turn/board-*.json
+sed -i.bak '/^- Live check:/d' "$CORE/plans/task/20261101-refused-direct.md" && rm -f "$CORE/plans/task/20261101-refused-direct.md.bak"
+: > "$TMP/server.log"
+for _ in $(seq 1 100); do grep -q '자동 완료 실패 .*refused-direct' "$TMP/server.log" && break; [ "$(refused_notices direct)" != 0 ] && break; sleep 0.1; done
+sleep 4
+if ! grep -q '^- Live check:' "$CORE/plans/task/20261101-refused-direct.md" && [ "$(refused_notices direct)" = 0 ]; then echo '  ✔ 첫 이유로 돌아가도 두 번 알리지 않음'
+else echo '  ✖ 첫 이유로 돌아가도 두 번 알리지 않음'; code=1; fi
 [ "$code" = 0 ] && echo "✅ 통과"
 exit "$code"

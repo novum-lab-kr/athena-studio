@@ -446,11 +446,11 @@ const checkLearnJev = () => {
 
 // 일반 빈 칸을 남기고 자동 완료했으면 Status 설명 끝에 남은 칸 수를 적는다 — 아테나 pane 에는 넣지 않는다(할 일 없는 알림이 차례 하나를 쓴다 · 2026-11-26)
 const leftoverNote = (plan) => (plan.progress?.open ? ` · 남은 빈 칸 ${plan.progress.open}개` : '')
-// 맡은 아테나의 다음 입력에 붙을 한 줄을 차례 상태 폴더에 남긴다 — 종류(prefix) · 계획서마다 파일 하나
-const leaveForLead = (plan, prefix, line, summary) => {
+// 맡은 아테나의 다음 입력에 붙을 한 줄을 차례 상태 폴더에 남긴다 — 종류(prefix) · 계획서(· 이유)마다 파일 하나
+const leaveForLead = (plan, prefix, line, summary, reason = '') => {
   const folder = join(BOOT_PATHS.state, 'agent-turn')
   mkdirSync(folder, { recursive: true })
-  const name = `${prefix}-${createHash('sha1').update(plan.id).digest('hex').slice(0, 12)}`
+  const name = `${prefix}-${createHash('sha1').update(reason ? `${plan.id}\n${reason}` : plan.id).digest('hex').slice(0, 12)}`
   const item = { id: name, plan: plan.id, lead: String(plan.leadPane).split(/\s+/)[0], line: `[현황판 → 아테나] ${line} · 계획서 ${plan.id}`, summary }
   writeFileSync(join(folder, `.${name}.tmp`), `${JSON.stringify({ done_missed: [item] })}\n`)
   renameSync(join(folder, `.${name}.tmp`), join(folder, `${name}.json`))
@@ -475,10 +475,12 @@ const noteLiveRefusal = (plan) => {
   if (!live) return
   let noted = {}
   try { noted = JSON.parse(readFileSync(LIVE_NOTED_FILE, 'utf8')) } catch {}
-  if (noted[plan.id] === live) return
+  // 계획서마다 알린 이유 목록 — 옛 값은 마지막 이유 글 하나였다
+  const reasons = [noted[plan.id] ?? []].flat()
+  if (reasons.includes(live)) return
   try {
-    leaveForLead(plan, 'board-live', '자동 완료 거부', `운영 확인 줄을 채워 주세요 — ${live}`)
-    writeAtomic(LIVE_NOTED_FILE, `${JSON.stringify({ ...noted, [plan.id]: live }, null, 2)}\n`)
+    leaveForLead(plan, 'board-live', '자동 완료 거부', `운영 확인 줄을 채워 주세요 — ${live}`, live)
+    writeAtomic(LIVE_NOTED_FILE, `${JSON.stringify({ ...noted, [plan.id]: [...reasons, live] }, null, 2)}\n`)
   } catch (error) { console.log(`⚠️ 운영 확인 거부 알림을 남기지 못함 ${plan.id}: ${error.message}`) }
 }
 const noteAutoDoneFail = (plan, error) => {

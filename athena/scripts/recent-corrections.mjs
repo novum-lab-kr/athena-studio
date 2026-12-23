@@ -30,7 +30,7 @@ const PARTICLES = [
   '은', '는', '이', '가', '을', '를', '의', '도', '이나',
   ...JOINERS,
   ...JOINERS.flatMap((joiner) => ['는', '도', '의', '만', '만은', '만이', '만을', '만도'].map((tail) => `${joiner}${tail}`)),
-  ...RANGES.flatMap((range) => ['가', '를'].map((tail) => `${range}${tail}`)),
+  ...RANGES.flatMap((range) => ['가', '를', '로', '로는', '로도'].map((tail) => `${range}${tail}`)),
   '만은', '만이', '만을', '이랑은', '랑은',
 ]
 

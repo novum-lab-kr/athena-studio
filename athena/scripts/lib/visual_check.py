@@ -16,6 +16,8 @@ import os
 import pathlib
 import re
 
+from markdown_code import outside_code
+
 LINE = re.compile(r'^- Visual check:\s*(.*)$', re.M)
 # 경로와 달라진 점을 가르는 줄표 — ' — ' (앞뒤 공백)
 SPLIT = re.compile(r'\s+[—–-]{1,2}\s+')
@@ -32,8 +34,6 @@ def _wrapped(left: str, right: str) -> str:
 
 
 WRAPPED = re.compile('|'.join(_wrapped(left, right) for left, right in (('](', ')'), ('`', '`'), ('"', '"'), ("'", "'"), ('<', '>'))), re.I)
-# 펜스 줄 — 여는 펜스의 글자(` · ~)와 길이를 기억하고, 같은 글자로 그 길이 이상인 펜스(뒤에 글 없음)에서 닫는다. 앞 공백은 3칸까지 — 네 칸부터는 들여쓴 예시다(CommonMark)
-FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
 HEADING = re.compile(r'^## ')
 BLOCK_BYTES = 8 * 1024 * 1024
 EDIT_TOOLS = {'Write', 'Edit', 'MultiEdit', 'NotebookEdit'}
@@ -42,16 +42,8 @@ EDIT_TOOLS = {'Write', 'Edit', 'MultiEdit', 'NotebookEdit'}
 def checkpoint_text(plan_text: str) -> str:
     """Checkpoint 절에서 코드 블록 밖의 줄만 — 문서 처음부터 펜스를 따라가 코드 블록 밖의 `## ` 제목으로만 절의 시작 · 끝을 정한다
     (코드 블록 안 예시 제목 · 근거 줄은 치지 않는다 · lib/live-check.mjs checkpointText 와 같은 규칙)"""
-    kept, fence, inside = [], '', False
-    for row in (plan_text or '').split('\n'):
-        mark = FENCE.match(row)
-        if fence:
-            if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence) and not mark.group(2).strip():
-                fence = ''
-            continue
-        if mark:
-            fence = mark.group(1)
-            continue
+    kept, inside = [], False
+    for row in outside_code(plan_text or ''):
         if HEADING.match(row):
             if inside:
                 break

@@ -269,6 +269,10 @@ check("관문 — Checkpoint 제목까지 든 예시 코드 블록은 근거 아
 plan.write_text(f"# 계획\n## 지시\n    ```\n\n## Checkpoint\n- Visual check: {spaced} — 버튼 줄 맞춤\n")
 code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}'"})
 check("관문 — 네 칸 들여쓴 ``` 예시는 펜스가 아님 → 뒤 근거 줄로 통과", out is None, out)
+for name, before in (("네 칸 열고 세 칸 닫음", "1. 확인 절차\n    ```sh\n    ls\n   ```\n"), ("두 자리 번호", "10. 설명\n\n    ```sh\n    ls\n    ```\n"), ("겹목록 안 닫음", "10. 설명\n    - ```sh\n      ls\n")):
+    plan.write_text(f"# 계획\n{before}\n## Checkpoint\n- Visual check: {spaced} — 버튼 줄 맞춤\n")
+    code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}'"})
+    check(f"관문 — 목록 안 울타리 뒤 근거 줄로 통과({name})", out is None, out)
 plan.write_text(f"# 계획\n## Checkpoint\n~~~\n## 예시 제목\n~~~\n- Visual check: {spaced} — 버튼 줄 맞춤\n## 지시\n")
 code, out = gate("Bash", {"command": f"python3 scripts/lead-send.py p1 '[fe → 아테나] 시안 {spaced}'"})
 check("관문 — Checkpoint 안 코드 블록 속 제목은 절 끝이 아님 → 통과", out is None, out)

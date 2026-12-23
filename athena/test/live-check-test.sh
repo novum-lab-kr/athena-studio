@@ -7,7 +7,7 @@ set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd -P)"
 node --input-type=module - "$SRC" <<'JS'
 const src = process.argv[2]
-const { liveAgents, liveAgentsOf, liveCheckLine, liveCheckReason, isDone, doneWriteReason } = await import(`${src}/scripts/lib/live-check.mjs`)
+const { liveAgents, liveAgentsOf, liveCheckLine, liveCheckReason, checkpointText, isDone, doneWriteReason } = await import(`${src}/scripts/lib/live-check.mjs`)
 const { holdReason, holdWithConfig } = await import(`${src}/scripts/local-finish.mjs`)
 let failed = 0
 const check = (label, ok, detail = '') => { console.log(`${ok ? '  ✔' : '  ✖'} ${label}${ok ? '' : ` — ${JSON.stringify(detail)}`}`); if (!ok) failed = 1 }
@@ -42,10 +42,19 @@ check('local-finish — 팩 설정을 못 읽으면 보류', holdWithConfig(plan
 check('local-finish — 설정을 읽으면 holdReason 그대로', holdWithConfig(plan('- Agent: api', '### Progress\n- [x] 끝\n'), () => config).includes('Live check'))
 check('be 레포의 apps[].agent · packagesAgent 도 대상', ['orders-api', 'orders-core', 'orders'].every((name) => liveAgents({ repos: [{ name: 'orders', layer: 'be', agents: ['orders'], apps: { api: { agent: 'orders-api' } }, packagesAgent: 'orders-core' }] }).has(name)))
 check('Checkpoint 밖 · 코드 블록 안 Live check 줄은 근거 아님', liveCheckReason(`# 계획\n## 완료 조건\n- Live check: 전 503 · 후 200\n\n## Checkpoint\n- Agent: api\n\`\`\`\n- Live check: 전 503 · 후 200\n\`\`\`\n## 지시\n- Live check: 전 1 · 후 2\n`, config).includes('Live check 줄이 없다'))
+for (const [name, before] of [
+  ['번호 항목 · 네 칸 열고 세 칸 닫음', '1. 확인 절차\n    ```sh\n    ls\n   ```\n'],
+  ['두 자리 번호 · 다음 문단', '10. 설명\n\n    ```sh\n    ls\n    ```\n'],
+  ['두 자리 번호 안 겹목록 · 안 닫음', '10. 설명\n    - ```sh\n      ls\n'],
+  ['글머리에서 염', '- ```sh\n  ls\n  ```\n'],
+]) {
+  check(`목록 안 울타리 뒤 실제 Checkpoint 를 읽음 — ${name}`, liveCheckReason(`# 계획\n${before}\n## Checkpoint\n- Agent: api\n- Live check: 전 503 · 후 200\n## 지시\n`, config) === '')
+}
+check('목록 안 울타리 속 예시 줄은 근거 아님', checkpointText('## Checkpoint\n10. 예시\n\n    ```md\n- 아님\n').includes('- 아님') && !checkpointText('## Checkpoint\n10. 예시\n\n    ```md\n    안쪽\n    ```\n').includes('안쪽'))
 check('Checkpoint 안 · 코드 블록 밖 줄은 근거', liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n\`\`\`\n예시\n\`\`\`\n- Live check: 전 503 · 후 200\n## 지시\n`, config) === '')
 check('실제 Checkpoint 앞 코드 블록 속 예시 제목 · 줄은 Checkpoint 가 아님(펜스 길이 4 · 안에 ``` 든 예시)', liveCheckReason(`# 계획\n## 완료 조건\n\`\`\`\`md\n## Checkpoint\n\`\`\`\n- Live check: 전 503 · 후 200\n\`\`\`\n- Live check: 전 503 · 후 200\n\`\`\`\`\n\n## Checkpoint\n- Agent: api\n## 지시\n`, config).includes('Live check 줄이 없다'))
 check('실제 Checkpoint 안 코드 블록 속 "## 응답" 은 절 끝이 아님 → 뒤 줄이 근거', liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n~~~http\n## 응답\n200\n~~~\n- Live check: 전 503 · 후 200\n## 지시\n`, config) === '')
-check('네 칸 들여쓴 ``` 예시는 펜스가 아님 → 뒤 줄이 근거 · 세 칸은 펜스', liveCheckReason(`# 계획\n## 지시\n    \`\`\`\n\n## Checkpoint\n- Agent: api\n- Live check: 전 503 · 후 200\n`, config) === '' && liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n   \`\`\`\n- Live check: 전 503 · 후 200\n   \`\`\`\n`, config).includes('Live check 줄이 없다'))
+check('네 칸 들여쓴 ``` 예시는 펜스가 아님 → 뒤 줄이 근거 · 세 칸은 펜스', liveCheckReason(`# 계획\n## 지시\n    \`\`\`\n\n## Checkpoint\n- Agent: api\n- Live check: 전 503 · 후 200\n`, config) === '' && liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n\n목록 밖 글\n   \`\`\`\n- Live check: 전 503 · 후 200\n   \`\`\`\n`, config).includes('Live check 줄이 없다'))
 check('줄이 여럿이면 마지막 줄 — 빈 줄 아래 새로 적음 → 통과', liveCheckReason(plan('- Agent: api', '- Live check: 전 <본 것> · 후 <본 것>\n- Live check: 전 500 · 후 200'), config) === '')
 check('isDone — 첫 Status 줄의 상태', isDone('- Status: done') && !isDone('- Status: ready_for_review') && !isDone('# x'))
 const open = plan('- Agent: api'), closed = open.replace('ready_for_review', 'done')

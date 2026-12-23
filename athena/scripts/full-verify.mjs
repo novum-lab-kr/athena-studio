@@ -18,6 +18,7 @@ import { ATHENA_ROOT, loadConfig, paths } from './lib/config.mjs'
 import { logEvent } from './lib/events.mjs'
 import { maskSecrets } from './lib/mask.mjs'
 import { autoMergeRepos, prBaseOf } from './lib/pr-auto.mjs'
+import { takeLock as waitLock } from './lib/lock.mjs'
 import { handoffOn } from './lib/handoff.mjs'
 import { dailyDue, failAgain, failAgainTitle, failIssue, failIssueName, isFailIssueOf, isOpenIssue, seoulDate, shadowOn, unrunWhy, verifyOutcome } from './lib/full-verify.mjs'
 
@@ -26,6 +27,7 @@ const args = process.argv.slice(2)
 const valueOf = (/** @type {string} */ name) => (args.includes(name) ? args[args.indexOf(name) + 1] ?? '' : '')
 const where = paths(ROOT)
 const STATE_DIR = join(where.state, 'full-verify')
+const ISSUE_LOCK_WAIT = 30_000 // 이슈 파일 하나 읽고 쓰는 동안만 잡는다
 const DAILY_FILE = join(STATE_DIR, 'daily.json')
 const TAIL_LINES = 60
 
@@ -93,6 +95,25 @@ const openFailIssue = (/** @type {string} */ repo) => {
 }
 
 /**
+ * 실패를 이슈에 적고 그 파일 이름을 돌려준다 — 열린 실패 이슈가 있으면 이어 적고, 없으면 새로 만든다(레포별 이슈 잠금을 쥐고 부른다)
+ * @param {{ kind: 'shadow' | 'daily', repo: string, sha: string, date: string, pr: string, plan: string, tail: string, name: string }} target
+ */
+const recordFail = ({ kind, repo, sha, date, pr, plan, tail, name }) => {
+  const file = join(where.issues, name)
+  if (existsSync(file)) return name
+  mkdirSync(where.issues, { recursive: true })
+  const opened = openFailIssue(repo)
+  if (!opened) {
+    writeFileSync(file, failIssue({ kind, repo, sha, date, pr, plan, tail }))
+    return name
+  }
+  // 같은 커밋 · 종류는 한 번만(이슈를 처음 만든 커밋이면 파일 이름에 있다)
+  const known = opened.name.endsWith(`-${kind}-${sha.slice(0, 7)}.md`) || opened.text.includes(`${failAgainTitle({ kind, sha })}\n`)
+  if (!known) appendFileSync(join(where.issues, opened.name), failAgain({ kind, sha, date, pr, plan, tail }))
+  return opened.name
+}
+
+/**
  * 하나 돌리기 — 결과는 pass · fail(이슈) · unrun(실행 못 함 — 이슈 없이 사건만)
  * @param {{ kind: 'shadow' | 'daily', repo: string, sha: string, pr?: string, plan?: string }} target
  */
@@ -121,20 +142,14 @@ const runOne = ({ kind, repo, sha, pr = '', plan = '' }) => {
     if (outcome !== 'fail') return finish(outcome, outcome === 'unrun' ? { why: unrunWhy(code, output) } : {})
     const date = seoulDate()
     const name = failIssueName({ kind, repo, sha, date })
-    const file = join(where.issues, name)
-    if (!existsSync(file)) {
-      mkdirSync(where.issues, { recursive: true })
-      const tail = maskSecrets(output.trimEnd().split('\n').slice(-TAIL_LINES).join('\n')).masked
-      const opened = openFailIssue(repo)
-      if (opened) {
-        // 같은 커밋 · 종류는 한 번만(이슈를 처음 만든 커밋이면 파일 이름에 있다)
-        const known = opened.name.endsWith(`-${kind}-${sha.slice(0, 7)}.md`) || opened.text.includes(`${failAgainTitle({ kind, sha })}\n`)
-        if (!known) appendFileSync(join(where.issues, opened.name), failAgain({ kind, sha, date, pr, plan, tail }))
-        return finish('fail', { issue: `issues/${opened.name}` })
-      }
-      writeFileSync(file, failIssue({ kind, repo, sha, date, pr, plan, tail }))
+    const tail = maskSecrets(output.trimEnd().split('\n').slice(-TAIL_LINES).join('\n')).masked
+    // 하루 · 그림자가 같이 실패해도 이슈는 하나 — 열린 이슈 조회부터 쓰기까지 레포별 잠금 하나 안에서
+    const releaseIssue = waitLock(join(STATE_DIR, `${repo}-issue.lock`), `full-verify ${kind}`, { waitMs: ISSUE_LOCK_WAIT })
+    try {
+      return finish('fail', { issue: `issues/${recordFail({ kind, repo, sha, date, pr, plan, tail, name })}` })
+    } finally {
+      releaseIssue()
     }
-    return finish('fail', { issue: `issues/${name}` })
   } finally {
     release()
   }

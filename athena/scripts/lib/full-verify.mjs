@@ -22,24 +22,30 @@ export const dailyDue = (state, repo, now = Date.now()) => state?.[repo] !== seo
 // heavy.sh 가 차례를 못 얻고 포기한 종료 코드 — 검증이 돌지 않았다
 const HEAVY_GIVE_UP = 75
 const LOG_TITLE = /^### ❌ .* 로그 \(/
-const NOT_RUN = /❌ 건너뜀\(엄격 모드\)|❌ 실패 \(exit 75\)/
-// 실패 단계 로그 절(_lib.sh print_summary 의 제목 줄 + 코드 블록)을 뺀 줄 — 단계 결과는 표에 있고 로그 안 글은 판정에 쓰지 않는다
+const NOT_RUN = /❌ 건너뜀\(엄격 모드\)|❌ 실패 \(exit 75\)|❌ 실행되지 않았다\(heavy\.sh 종료 코드 75\)/
+// 실패 단계 로그 절(_lib.sh print_summary 의 제목 줄 + 코드 블록)을 뺀 줄 — 단계 결과는 표에 있고 로그 안 글은 판정에 쓰지 않는다. 여는 울타리는 로그 안 울타리보다 길어 같은 줄이 나올 때만 닫는다
 /** @param {string} output */
 const withoutLogs = (output) => {
-  /** @type {'' | 'title' | 'body'} */
-  let inLog = ''
+  let titled = false
+  let fence = ''
   return String(output).split('\n').filter((line) => {
-    if (LOG_TITLE.test(line)) { inLog = 'title'; return false }
-    if (!inLog) return true
-    if (line === '```') inLog = inLog === 'title' ? 'body' : ''
-    return false
+    if (fence) {
+      if (line === fence) fence = ''
+      return false
+    }
+    if (titled) {
+      titled = false
+      fence = line.match(/^`{3,}$/)?.[0] ?? ''
+      if (fence) return false
+    }
+    titled = LOG_TITLE.test(line)
+    return !titled
   })
 }
-// 검증 출력 판정 — 진짜 실패(❌ 단계)가 있으면 fail · 엄격 모드 건너뜀이나 차례를 못 얻음(75)만으로 실패했으면 unrun(실행 못 함 — 통과도 실패도 아니다 · 이슈를 만들지 않는다)
+// 검증 출력 판정 — 진짜 실패(❌ 단계)가 있으면 fail · 엄격 모드 건너뜀이나 차례를 못 얻음(75)만으로 실패했으면 unrun(실행 못 함 — 통과도 실패도 아니다 · 이슈를 만들지 않는다). 종료 코드가 75 여도 이미 실패한 단계가 있으면 fail
 /** @param {number | null} code @param {string} output */
 export const verifyOutcome = (code, output) => {
   if (code === 0) return 'pass'
-  if (code === HEAVY_GIVE_UP) return 'unrun'
   return withoutLogs(output).some((line) => line.includes('❌') && !NOT_RUN.test(line)) ? 'fail' : 'unrun'
 }
 /** 실행 못 함의 이유 @param {number | null} code @param {string} output */
