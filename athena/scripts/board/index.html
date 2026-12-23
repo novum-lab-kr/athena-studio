@@ -2811,35 +2811,42 @@
   const iconButton = (name, label, attrs) => `<button type="button" class="ic" ${attrs} title="${esc(label)}" aria-label="${esc(label)}"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ISSUE_ICON[name]}</svg></button>`;
   // 완료 가능 — 확인할 칸이 하나라도 있고 다 찬 것만(칸이 없는 이슈도 ready 로 온다)
   const doneReady = (card) => Boolean(card.doneCheck?.ready && card.doneCheck.checks?.length);
-  // Action required 에 드는 이유 — Blocked · 입력 대기 · Actions 실패 · 완료 가능. 없으면 null
-  const actionReason = (card) => {
+  // Action required 에 드는 이유 모두 — Blocked · 입력 대기 · Actions 실패 · 완료 가능. 겹치면 다 담는다(하나만 고르면 나머지가 화면에서 사라진다)
+  const actionReasons = (card) => {
     const plan = card.linkedPlan;
-    if (card.blocked || plan?.status === 'blocked') return ['bad', t('issue.blocked')];
-    if (plan?.waitingFor === 'answer') return ['ask', t('issue.inputNeeded')];
-    if ((plan?.handoff || card.handoff) === 'failed') return ['bad', t('issue.actionsFailed')];
-    return doneReady(card) ? ['ok', t('issue.doneReady')] : null;
+    const blocked = Boolean(card.blocked || plan?.status === 'blocked');
+    // 막힌 계획서는 waitingFor 가 늘 answer 다 — 진짜 질문 · 입력 창이 있는지는 asked 로 가른다
+    const asked = plan?.waitingFor === 'answer' && (plan.asked || plan.status !== 'blocked');
+    return [
+      blocked && ['bad', t('issue.blocked')],
+      asked && ['ask', t('issue.inputNeeded')],
+      (plan?.handoff || card.handoff) === 'failed' && ['bad', t('issue.actionsFailed')],
+      doneReady(card) && ['ok', t('issue.doneReady')],
+    ].filter(Boolean);
   };
   const bucketOf = (card) => {
     if (isFinished(card)) return 'done';
-    if (actionReason(card)) return 'action';
+    if (actionReasons(card).length) return 'action';
     return (card.linkedPlan && card.linkedPlan.status !== 'done') || card.status !== 'open' ? 'doing' : 'todo';
   };
-  // 앞에 붙는 한 낱말 — 색 띠 대신 뜻을 글로(끝난 상태 · 볼 이유 · 기다리는 것 · 중요도)
+  // 기다리는 것 한 낱말 — Actions 실행 중 · 대기 · Review · Running · Idle
+  const waitWord = (card) => {
+    const wait = card.linkedPlan ? waitOf(card.linkedPlan) : null;
+    const handoff = card.linkedPlan?.handoff || card.handoff;
+    if (handoff && handoff !== 'failed' && (!wait || wait === 'actions')) return `<span class="why" data-wait="actions">${esc(t(handoff === 'running' ? 'issue.actionsRunning' : 'issue.actionsWaiting'))}</span>`;
+    return wait ? `<span class="why" data-wait="${wait}">${esc(t(`progress.short.${wait}`))}</span>` : '';
+  };
+  // 앞에 붙는 낱말 — 색 띠 대신 뜻을 글로(끝난 상태 · 볼 이유 모두 · 기다리는 것 · 중요도)
   const leadWord = (card) => {
     const bucket = bucketOf(card);
     if (bucket === 'done') return `<span>${esc(CHIP_STATUS[card.status])}</span>`;
-    const reason = actionReason(card);
-    if (reason) {
-      // 다른 이유로 들어온 줄도 완료 가능이면 같이 보인다
-      const words = reason[0] !== 'ok' && doneReady(card) ? [reason, ['ok', t('issue.doneReady')]] : [reason];
-      return words.map(([tone, word]) => `<span class="why ${tone}">${esc(word)}</span>`).join('');
+    if (bucket === 'action') {
+      // 답 기다림은 이유에 이미 있고 Idle 은 더할 뜻이 없다
+      const moving = !['answer', 'none'].includes(card.linkedPlan?.waitingFor);
+      return actionReasons(card).map(([tone, word]) => `<span class="why ${tone}">${esc(word)}</span>`).join('') + (moving ? waitWord(card) : '');
     }
-    if (bucket === 'doing') {
-      const wait = card.linkedPlan ? waitOf(card.linkedPlan) : null;
-      const handoff = card.linkedPlan?.handoff || card.handoff;
-      if (handoff && (!wait || wait === 'actions')) return `<span class="why" data-wait="actions">${esc(t(handoff === 'running' ? 'issue.actionsRunning' : 'issue.actionsWaiting'))}</span>`;
-      if (wait) return `<span class="why" data-wait="${wait}">${esc(t(`progress.short.${wait}`))}</span>`;
-    }
+    const waiting = bucket === 'doing' ? waitWord(card) : '';
+    if (waiting) return waiting;
     const tone = { high: 'bad', medium: 'warn' }[card.severity];
     return tone ? `<span class="why ${tone}">${esc(t(`issue.severity.${card.severity}`))}</span>` : '';
   };
