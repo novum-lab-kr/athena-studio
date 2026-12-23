@@ -408,10 +408,13 @@ R="$(cd "$MAIN" && ATHENA_UPDATE_WAIT_MS=15000 node scripts/athena.mjs update --
 check "잠금이 상한 안에 풀림 → 기다린 뒤 올림 · B 는 C3H" '[ "$(echo "$R" | field bodies.globex.status)" = updated ] && [ "$(git -C "$BODY_B" rev-parse HEAD)" = "$C3H" ]' "$R"
 wait "$H" 2>/dev/null; rm -rf "$ATHENA_HEAVY_LOCK"
 # 이미 대상 커밋인 본체는 바빠도 기다리지 않고 same — 앱이 건너뛴 본체만 다시 올리는 update 가 이 본체 때문에 막히지 않게
-mkdir -p "$ATHENA_HEAVY_LOCK"; sleep 60 & H=$!; echo "$H" > "$ATHENA_HEAVY_LOCK/pid"; echo "$BODY_B" > "$ATHENA_HEAVY_LOCK/root"; wait_args "$H" "sleep 60"
-START=$(date +%s)
-R="$(cd "$MAIN" && ATHENA_UPDATE_WAIT_MS=15000 node scripts/athena.mjs update --from "$(bundle)" --json --contract 4 2>/dev/null | tail -1)"
-check "이미 대상(C3H)인 B 는 잠금이 있어도 기다리지 않고 same" '[ "$(echo "$R" | field bodies.globex.status)" = same ] && [ $(( $(date +%s) - START )) -lt 10 ] && [ "$(git -C "$BODY_B" rev-parse HEAD)" = "$C3H" ]' "$R"
+#   걸린 시간을 재지 않는다 — 잠금을 쥔 명령(300초)보다 상한(600초)이 길어, 기다렸다면 그 명령이 끝난 뒤에야 update 가 끝난다.
+#   update 가 끝났을 때 그 명령이 아직 살아 있으면 기다리지 않은 것(2026-12-08 — '10초 안' 검사가 부하에서 졌다)
+#   주 본체(acme)는 위 '주 본체가 갈라짐' 에서 만든 로컬 커밋이 남아 늘 diverged 다 — 그래서 전체는 partial 이고 여기서는 B 만 본다
+mkdir -p "$ATHENA_HEAVY_LOCK"; sleep 300 & H=$!; echo "$H" > "$ATHENA_HEAVY_LOCK/pid"; echo "$BODY_B" > "$ATHENA_HEAVY_LOCK/root"; wait_args "$H" "sleep 300"
+R="$(cd "$MAIN" && ATHENA_UPDATE_WAIT_MS=600000 node scripts/athena.mjs update --from "$(bundle)" --json --contract 4 2>/dev/null | tail -1)"
+HELD=no; kill -0 "$H" 2>/dev/null && HELD=yes
+check "이미 대상(C3H)인 B 는 잠금이 있어도 기다리지 않고 same" '[ "$(echo "$R" | field bodies.globex.status)" = same ] && [ "$HELD" = yes ] && [ "$(git -C "$BODY_B" rev-parse HEAD)" = "$C3H" ]' "잠금이 그대로: $HELD · $R"
 kill "$H" 2>/dev/null; wait "$H" 2>/dev/null; rm -rf "$ATHENA_HEAVY_LOCK"
 
 C3C="$C3H"   # 아래 데이터 형식 절은 B 의 마지막 커밋을 C3C 로 본다

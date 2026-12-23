@@ -243,19 +243,33 @@ async function until(check, ms = 30000) {
 }
 
 // 창이 계속 앞에 있어도(focus 가 다시 오지 않아도) pane 안 /setup 이 레지스트리를 바꾸면 목록을 다시 읽는다 — 레지스트리는 임시 파일 → rename 으로 쓴다
+// 감시 이벤트는 부하에서 몇 초 늦게 오므로 "몇 ms 뒤면 왔겠지" 로 재지 않는다 — 진짜 fs.watch 를 감싸 온 이벤트를 적고 그것을 기다린다
 test('팩 목록: 레지스트리(config.json)가 바뀌면 창이 앞에 있어도 목록을 다시 읽는다', async (t) => {
+  const seen = []
+  let holdRegistry = false // 켜면 config.json 이벤트를 앱에 넘기지 않는다 — 앞 쓰기의 늦은 이벤트가 '다른 파일은 무시' 검사에 섞이지 않게
+  const realWatch = fs.watch
+  t.mock.method(fs, 'watch', (dir, listener) =>
+    realWatch(dir, (event, name) => {
+      seen.push(name)
+      if (!(holdRegistry && name === 'config.json')) listener(event, name)
+    }),
+  )
   let lists = 0
   const { ctx, data } = setup(t, async (args, options, all) => {
     lists += 1
     return listOf(all, options.dir)
   })
-  fs.writeFileSync(path.join(data, 'config.json'), '{}')
-  await sleep(500)
   assert.ok(ctx.stopPackWatch)
+  fs.writeFileSync(path.join(data, 'config.json'), '{}')
+  assert.ok(await until(() => lists > 0), '레지스트리를 처음 썼는데 목록을 읽지 않았다')
+  holdRegistry = true
+  await sleep(500) // 이미 넘긴 이벤트의 디바운스(300ms, 같은 프로세스 타이머)가 끝나게
   const before = lists
   fs.writeFileSync(path.join(data, 'config.json.1.tmp'), '{"a":1}') // 다른 파일은 무시
-  await sleep(500)
+  assert.ok(await until(() => seen.includes('config.json.1.tmp')), '다른 파일의 감시 이벤트가 오지 않았다')
+  await sleep(500) // 무시하지 않았다면 디바운스 뒤 목록을 읽는다
   assert.equal(lists, before)
+  holdRegistry = false
   fs.renameSync(path.join(data, 'config.json.1.tmp'), path.join(data, 'config.json')) // renameNewSlot 의 저장 방식
   assert.ok(await until(() => lists > before), '레지스트리가 바뀌었는데 목록을 다시 읽지 않았다')
 })
