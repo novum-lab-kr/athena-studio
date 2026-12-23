@@ -6,7 +6,7 @@ import * as mobileCrypto from '../lib/mobile-crypto.mts'
 import type { KeyPair } from '../lib/mobile-crypto.mts'
 import type { Transport } from './mobile-bridge.mts'
 
-export type BridgeHandle = { stop(): Promise<void>; openPanes(): string[]; resyncPane(pane: string): Promise<void> }
+export type BridgeHandle = { stop(): Promise<void>; openPanes(): string[]; resyncPane(pane: string): Promise<void>; setAway(away: boolean): void }
 
 // 앱 hello → 맥 일회 열쇠로 세션 열쇠를 셈하고 보낼 답(hello)을 만든다. 낮은 차수 점 등으로 셈이 안 되면 null(그 hello 는 버린다)
 export function answerHello(macKey: KeyPair, appStatic: Uint8Array, appEphemeral: Uint8Array): { keys: mobileCrypto.SessionKeys; reply: mobileCrypto.Handshake } | null {
@@ -27,6 +27,8 @@ export function createSecureChannel(keys: mobileCrypto.SessionKeys, sendData: (d
   let handler: ((message: unknown) => void) | null = null
   let nextChunkId = 1
   let closed = false
+  let away = false // 폰 앱이 뒤로 갔다
+  let lastNotice: object | null = null // 뒤에 있는 동안의 맥 알림 — 마지막 것만
 
   // 안쪽 메시지 하나 → JSON → 2 MiB 조각(필요하면) → 조각마다 봉인
   function send(message: object) {
@@ -60,8 +62,19 @@ export function createSecureChannel(keys: mobileCrypto.SessionKeys, sendData: (d
     deliver(message: unknown) {
       if (!closed && message !== null && handler) handler(message)
     },
-    // 브리지를 거치지 않는 맥 알림(lan.info 등)도 같은 봉인으로
+    // 직접 길의 app.away · app.back 답 — 뒤로 간 폰에도 바로 보낸다
     send,
+    // 브리지를 거치지 않는 맥 알림(lan.info)도 같은 봉인으로 — 폰이 뒤에 있으면 마지막 것만 두었다가 돌아오면 보낸다
+    notice(message: object) {
+      if (away) lastNotice = message
+      else send(message)
+    },
+    setAway(next: boolean) {
+      away = next
+      if (away || !lastNotice) return
+      send(lastNotice)
+      lastNotice = null
+    },
     close() {
       closed = true
     },

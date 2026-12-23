@@ -1894,6 +1894,104 @@ test('pane.close · 연결 끊김(stop) — 가진 pane 을 맥 크기로 되돌
   }
 })
 
+const heldPanes = (control) => ['p1', 'p2'].filter((pane) => control.ownerOf(pane).owner === 'phone')
+// 폰 앱이 뒤로 감 · 돌아옴(setAway) — 연결과 암호 세션은 그대로 두고 보내기만 멈춘다
+test('setAway — 뒤에 있는 동안 아무것도 안 보내고 맥 크기로 · 돌아오면 모아 둔 답 → changed 한 번 → pane.resync → pane.owner(다시 폰 크기)', async () => {
+  const { control } = sharedControl()
+  const env = await setup({ control })
+  try {
+    await env.ask('pane.open', { pane: 'p1', cols: 50, rows: 30 })
+    await env.ask('pane.open', { pane: 'p2' })
+    await waitFor(() => control.ownerOf('p1').owner === 'phone' && env.events('pane.owner').length === 1, '폰이 가져감')
+    env.bridge.setAway(true)
+    await waitFor(() => control.ownerOf('p1').owner === 'mac', '맥 크기로')
+    await waitFor(() => env.daemon.state.sizes.p1.cols === 120, '데몬 크기')
+    const before = env.phone.received.length
+    env.daemon.emit({ event: 'data', pane: 'p1', data: '뒤에서 나온 출력' })
+    env.bridge.changed(['work'])
+    env.bridge.changed(['usage', 'work'])
+    env.phone.send({ id: 'late', op: 'pane.size', args: { pane: 'p1', cols: 52, rows: 31, take: true } })
+    await sleep(150)
+    assert.equal(env.phone.received.length, before, '뒤에 있는 폰에는 보내지 않는다')
+    assert.equal(control.ownerOf('p1').owner, 'mac', '뒤에 있는 폰은 크기를 가져가지 않는다')
+    env.daemon.state.snapshots.p1 = 'P1-새 화면'
+    env.bridge.setAway(false)
+    await waitFor(() => control.ownerOf('p1').owner === 'phone' && env.phone.received.slice(before).filter((message) => message.event === 'pane.owner').length === 2, '돌아옴')
+    const after = env.phone.received.slice(before)
+    assert.deepEqual(after.map((message) => message.event || message.id), ['late', 'changed', 'pane.resync', 'pane.resync', 'pane.owner', 'pane.owner'])
+    assert.deepEqual(after[1].parts, ['work', 'usage'])
+    assert.deepEqual(after[2], { event: 'pane.resync', pane: 'p1', snapshot: 'P1-새 화면', cols: 120, rows: 40 })
+    const owners = after.slice(4).sort((left, right) => left.pane.localeCompare(right.pane))
+    assert.deepEqual(owners[0], { event: 'pane.owner', pane: 'p1', owner: 'phone', mine: true, cols: 52, rows: 31 })
+    assert.deepEqual(owners[1], { event: 'pane.owner', pane: 'p2', owner: 'mac', mine: false, cols: 80, rows: 24 })
+    // 출력은 다시 흐른다
+    env.daemon.emit({ event: 'data', pane: 'p1', data: '이어서' })
+    await waitFor(() => env.events('pane.data').some((message) => message.panes.p1 === '이어서'), '다시 흐름')
+    assert.equal(env.events('pane.data').some((message) => JSON.stringify(message).includes('뒤에서 나온 출력')), false)
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('setAway — 뒤에 있을 때 끝난 pane · 입력 허용이 꺼진 pane 은 다시 가져가지 않는다 · 빠르게 오가도 마지막 상태로 · 뒤에서 stop 해도 맥 크기', async () => {
+  const { control } = sharedControl()
+  const env = await setup({ control })
+  try {
+    await env.ask('pane.open', { pane: 'p1', cols: 50, rows: 30 })
+    await env.ask('pane.open', { pane: 'p2', cols: 40, rows: 20 })
+    await waitFor(() => heldPanes(control).length === 2, '둘 다 폰')
+    env.bridge.setAway(true)
+    await waitFor(() => heldPanes(control).length === 0, '둘 다 맥')
+    env.daemon.emit({ event: 'exit', pane: 'p2' })
+    await waitFor(() => !env.bridge.openPanes().includes('p2'), 'p2 끝남')
+    env.flags.input = false
+    env.bridge.setAway(false)
+    await waitFor(() => env.events('pane.resync').length === 1, '새 스냅숏')
+    await sleep(50)
+    assert.deepEqual(heldPanes(control), [])
+    env.flags.input = true
+    await env.ask('pane.size', { pane: 'p1', cols: 50, rows: 30, take: true })
+    for (const away of [true, false, true, false, true]) env.bridge.setAway(away)
+    await sleep(80)
+    assert.deepEqual(heldPanes(control), [], '마지막은 뒤')
+    env.bridge.setAway(false)
+    await waitFor(() => heldPanes(control).length === 1, '다시 폰')
+    env.bridge.setAway(true)
+    await env.bridge.stop()
+    assert.deepEqual(heldPanes(control), [])
+    assert.deepEqual(env.daemon.state.sizes.p1, { cols: 120, rows: 40 })
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('setAway — 돌아오기 · 되돌리기 도중에 또 오가도 폰이 믿는 주인이 실제와 같다', async () => {
+  const { control } = sharedControl()
+  const env = await setup({ control })
+  try {
+    await env.ask('pane.open', { pane: 'p1', cols: 50, rows: 30 })
+    await env.ask('pane.open', { pane: 'p2', cols: 40, rows: 20 })
+    await waitFor(() => env.events('pane.owner').length === 2, '둘 다 폰')
+    env.bridge.setAway(true)
+    await waitFor(() => env.daemon.state.sizes.p1.cols === 120 && env.daemon.state.sizes.p2.cols === 80, '둘 다 맥 크기')
+    await sleep(30)
+    env.daemon.state.resizeDelayMs = 80
+    env.bridge.setAway(false)
+    await waitFor(() => heldPanes(control).length === 2, 'p2 를 가져가는 중')
+    env.bridge.setAway(true) // p2 의 pane.owner 는 뒤에 있는 동안 나와 버려진다
+    await waitFor(() => heldPanes(control).length === 1, 'p1 을 되돌리는 중')
+    assert.deepEqual(heldPanes(control), ['p2'])
+    const before = env.phone.received.length
+    env.bridge.setAway(false) // p2 를 되돌리기 전에 돌아온다
+    const lastOwner = (pane) => env.phone.received.slice(before).filter((message) => message.event === 'pane.owner' && message.pane === pane).at(-1)
+    await waitFor(() => lastOwner('p1')?.mine && lastOwner('p2')?.mine, '두 pane 의 주인 알림')
+    assert.deepEqual(heldPanes(control), ['p1', 'p2'])
+    assert.deepEqual(lastOwner('p2'), { event: 'pane.owner', pane: 'p2', owner: 'phone', mine: true, cols: 40, rows: 20 })
+  } finally {
+    await env.cleanup()
+  }
+})
+
 test('입력 허용이 꺼져 있으면 열어도 크기를 바꾸지 않는다 · 잘못된 크기는 usage', async () => {
   const env = await setup()
   try {

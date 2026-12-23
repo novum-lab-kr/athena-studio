@@ -49,6 +49,7 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 ### Fixed
 - Fix high CPU use while agents work in visible panes — only changed lines are redrawn
+- Fix phone app reconnecting on every return from background — from the next phone app update
 
 ## 0.102 (v0.102.0 – · Dec 23, 2026)
 

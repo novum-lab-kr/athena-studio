@@ -248,6 +248,30 @@ test('따라 읽기 — 지금 파일 폴더에 없는 새 기록도 CHAT_SCAN_M
   }
 })
 
+test('따라 읽기 — pause 한 동안은 읽지 않고 · 풀면 밀린 새 줄을 한 번에 보낸다', async () => {
+  const env = fixture()
+  env.writeRecord('p1', { pane: 'p1', session: SESSION, cwd: '/work/start', engine: 'claude', at: AT })
+  const file = env.claudeFile(SESSION)
+  fs.writeFileSync(file, line({ type: 'user', message: { content: '하나' } }))
+  const sent = []
+  const chat = createPaneChat({ dirs: env.dirs, bodies: async () => [env.body], agent: async () => 'claude', emit: (message) => sent.push(message), pollMs: 60_000 })
+  try {
+    await chat.open('p1', 10)
+    chat.pause(true)
+    fs.appendFileSync(file, line({ type: 'user', message: { content: '둘' } }))
+    await chat.poll()
+    fs.appendFileSync(file, line({ type: 'user', message: { content: '셋' } }))
+    await chat.poll()
+    assert.deepEqual(sent, [])
+    chat.pause(false)
+    const until = Date.now() + 3000
+    while (!sent.length && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.deepEqual(sent.map((message) => [message.event, message.messages.map((item) => item.text)]), [['chat.messages', ['둘', '셋']]])
+  } finally {
+    chat.stop()
+  }
+})
+
 // 비밀값 모양은 조립해서 쓴다 — 자동 리뷰 diff 가리기에 시험 줄이 깨져 보이지 않게
 const FAKE_PAT = ['gh', 'p_', 'a1B2'.repeat(6)].join('')
 const FAKE_ENV = ['DEPLOY', '_TOKEN'].join('')

@@ -164,6 +164,7 @@ export function createPaneChat({ dirs, bodies, agent, emit, thumb = null, pollMs
   let timer: NodeJS.Timeout | null = null
   let polling = false
   let stopped = false
+  let paused = false // 폰이 뒤로 갔다 — 읽지 않는다(offset 이 남아 풀면 밀린 줄부터 이어 읽는다)
 
   async function find(pane: string, paneAgent: unknown, options?: { near?: string | null; scan?: boolean }): Promise<ChatSource | null> {
     const found = await paneSession(pane, await bodies(pane), paneAgent)
@@ -235,10 +236,13 @@ export function createPaneChat({ dirs, bodies, agent, emit, thumb = null, pollMs
   }
 
   async function poll() {
-    if (polling || stopped) return
+    if (polling || stopped || paused) return
     polling = true
     try {
-      for (const [pane, item] of [...watched]) await step(pane, item).catch(() => {})
+      for (const [pane, item] of [...watched]) {
+        if (paused) return
+        await step(pane, item).catch(() => {})
+      }
     } finally {
       polling = false
     }
@@ -250,6 +254,11 @@ export function createPaneChat({ dirs, bodies, agent, emit, thumb = null, pollMs
     isOpen: (pane: string) => watched.has(pane),
     tool,
     poll,
+    // 멈춤 · 다시 — 이미 도는 읽기는 끝까지 가서 emit 한다(offset 을 넘겼으니 부르는 쪽이 그 알림을 버리면 안 된다)
+    pause(on: boolean) {
+      paused = on
+      if (!on) void poll()
+    },
     stop() {
       stopped = true
       watched.clear()

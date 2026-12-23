@@ -137,6 +137,9 @@ async function startLocalRelay(dataDir) {
     pairRequestMs: 60_000,
     authTimeoutMs: 10_000,
     heartbeatMs: 30_000,
+    awayKeepMs: 600_000,
+    // 푸시는 이 시험에서 보내지 않는다 — 막힌 주소로
+    push: { sendUrl: 'http://127.0.0.1:9/send', receiptsUrl: 'http://127.0.0.1:9/receipts', accessToken: null, perMinute: 100, retryDelaysMs: [], requestTimeoutMs: 2000, dedupMs: 60_000, receiptDelayMs: 60_000, receiptCheckMs: 60_000 },
     maxConnections: 100,
     maxMessagesPerSecond: 50,
     web: { publicUrl: 'http://127.0.0.1', termsUrl: 'https://example.com/terms', privacyUrl: null, apple: null, google: null },
@@ -226,6 +229,10 @@ relayTest('로컬 relay — 웹 로그인 → 연결 요청 · 미리 약속 →
         answerRequest: async () => ({ ok: true }),
         leadPaneOf: () => null,
         postDecision: async () => ({ status: 200, body: {} }),
+        packs: () => ({ current: null, packs: [] }),
+        repoSettings: async () => ({ ok: true, repos: [] }),
+        setRepo: async () => ({ ok: true }),
+        openPack: async () => ({ ok: true }),
         logEvent: () => {},
         flushMs: 20,
         sizePollMs: 60_000,
@@ -267,11 +274,24 @@ relayTest('로컬 relay — 웹 로그인 → 연결 요청 · 미리 약속 →
     assert.equal(snapshot.ok, true)
     assert.deepEqual(snapshot.result.panes.map((pane) => [pane.id, pane.cols, pane.rows]), [['p1', 120, 40]])
     const opened = await phone.ask(macId, 2, 'pane.open', { pane: 'p1' })
-    assert.deepEqual(opened.result, { pane: 'p1', snapshot: 'P1-화면', cols: 120, rows: 40 })
+    assert.deepEqual(opened.result, { pane: 'p1', snapshot: 'P1-화면', cols: 120, rows: 40, owner: 'mac', mine: false })
     const typed = await phone.ask(macId, 3, 'pane.input', { pane: 'p1', data: 'ls\r' })
     assert.equal(typed.ok, true)
     await waitFor(() => daemon.state.inputs.length, '데몬 input')
     assert.deepEqual(daemon.state.inputs[0], { pane: 'p1', data: 'ls\r' })
+
+    // 앱이 뒤로 감 → relay 가 연결을 두고(맥이 features 로 알렸다) 맥은 답을 모아 둔다 → 돌아오면 같은 세션으로 이어진다
+    assert.deepEqual((await phone.call('app.away', {})).result, { keep: true })
+    await waitFor(() => relay.devices().some((device) => device.peer === phoneId && !device.online), '맥이 뒤로 감을 앎')
+    assert.deepEqual(relay.status().sessions, [phoneId], '세션은 그대로')
+    const late = phone.ask(macId, 30, 'pane.input', { pane: 'p1', data: 'pwd\r' })
+    await waitFor(() => daemon.state.inputs.length === 2, '뒤에 있는 동안 닿은 입력')
+    await sleep(50)
+    assert.ok(!phone.inner.some((message) => message.id === 30), '답은 돌아온 뒤에')
+    assert.deepEqual((await phone.call('app.back', {})).result, {})
+    assert.equal((await late).ok, true)
+    assert.equal((await phone.ask(macId, 31, 'snapshot')).ok, true, '다시 hello 하지 않고 이어진다')
+    assert.ok(phone.inner.some((message) => message.event === 'pane.resync' && message.pane === 'p1'), '연 pane 은 최신 화면으로')
 
     // 망가진 암호문 → 맥이 세션을 버리고 reset · 다시 hello 하면 이어진다
     phone.clearHandshake()
@@ -316,7 +336,7 @@ relayTest('로컬 relay — 연결 요청 거두기: 폰이 pair.cancel 하면 �
   const relayServer = await startLocalRelay(work)
   const url = `ws://127.0.0.1:${relayServer.port}/ws`
   const lines = []
-  const relay = createMobileRelay({ url, dir: path.join(work, 'mobile'), log: (line) => lines.push(line), createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {} }) })
+  const relay = createMobileRelay({ url, dir: path.join(work, 'mobile'), log: (line) => lines.push(line), createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }) })
   const phone = createFakePhone(url)
   try {
     await relay.start()
@@ -354,7 +374,7 @@ relayTest('로컬 relay — 다시 켜면 저장한 토큰으로 resume · 같�
   const work = fs.mkdtempSync('/tmp/asd-mres-')
   const relayServer = await startLocalRelay(work)
   const url = `ws://127.0.0.1:${relayServer.port}/ws`
-  const options = { url, dir: path.join(work, 'mobile'), log: () => {}, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {} }) }
+  const options = { url, dir: path.join(work, 'mobile'), log: () => {}, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }) }
   try {
     const first = createMobileRelay(options)
     await first.start()
@@ -431,7 +451,7 @@ async function signedInRelay(work, extra) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ token: 'tok-시험', deviceId: 'mac-1', account: 'dev:tester', name: null, peers: {} }), { mode: 0o600 })
   const lines = []
-  const relay = createMobileRelay({ url: 'ws://127.0.0.1:1/ws', dir, log: (line) => lines.push(line), createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {} }), heartbeatMs: 60_000, ...extra })
+  const relay = createMobileRelay({ url: 'ws://127.0.0.1:1/ws', dir, log: (line) => lines.push(line), createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }), heartbeatMs: 60_000, ...extra })
   await relay.start()
   await waitFor(() => relay.status().connected, '가짜 relay 에 붙음')
   return { relay, dir, lines }
@@ -498,7 +518,7 @@ test('맥 로그아웃 — 누르지 않았는데 relay 가 4004 로 끊으면 �
     await relay.stop()
     const saved = JSON.parse(fs.readFileSync(path.join(dir, 'relay.json'), 'utf8'))
     fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ ...saved, peers: { 'app-1': { publicKey: peerKey, addedAt: '', label: '폰', lastSeen: null } } }), { mode: 0o600 })
-    const again = createMobileRelay({ url: 'ws://127.0.0.1:1/ws', dir, log: () => {}, WebSocketImpl: Tracked, heartbeatMs: 60_000, backoffMs: [5], onSignedOut: () => signedOutEvents++, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {} }) })
+    const again = createMobileRelay({ url: 'ws://127.0.0.1:1/ws', dir, log: () => {}, WebSocketImpl: Tracked, heartbeatMs: 60_000, backoffMs: [5], onSignedOut: () => signedOutEvents++, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }) })
     await again.start()
     await waitFor(() => again.status().connected, '다시 붙음')
     assert.equal(again.devices().length, 1)
@@ -531,7 +551,7 @@ test('맥 로그아웃 — remoteLogout 이 없거나 relay 에 안 붙어 있�
     // 붙어 있지 않음 — 시작 전(소켓 없음)
     fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ token: 'tok-시험', deviceId: 'mac-1', account: 'dev:tester', name: null, peers: {} }), { mode: 0o600 })
     let called = false
-    const offline = createMobileRelay({ url: 'ws://127.0.0.1:1/ws', dir, log: () => {}, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {} }), remoteLogout: async () => { called = true } })
+    const offline = createMobileRelay({ url: 'ws://127.0.0.1:1/ws', dir, log: () => {}, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }), remoteLogout: async () => { called = true } })
     await offline.signOut()
     assert.equal(called, false)
     assert.equal(offline.status().signedIn, false)
@@ -648,7 +668,7 @@ test('relay 세션 — hello 답 · 봉인 그대로 · onSessionOpen(lan.info) 
     log: () => {},
     WebSocketImpl: FakeRelaySocket,
     heartbeatMs: 60_000,
-    createBridge: (transport, peer) => ({ stop: async () => void stopped.push(peer), openPanes: () => [], resyncPane: async () => {} }),
+    createBridge: (transport, peer) => ({ stop: async () => void stopped.push(peer), openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }),
     onSessionOpen: (peer, send) => {
       opened.push(peer)
       send({ event: 'lan.info', addrs: ['192.168.0.2'], port: 47390, macId: 'dev-mac' })
@@ -744,7 +764,7 @@ test('relay 푸시 — 세션 · 직접 길로 붙은 기기는 빼고 push.send
     }
   }
   const lines = []
-  const options = { url: 'ws://127.0.0.1:1/ws', dir, WebSocketImpl: FakeRelaySocket, heartbeatMs: 60_000, backoffMs: [60_000], createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {} }) }
+  const options = { url: 'ws://127.0.0.1:1/ws', dir, WebSocketImpl: FakeRelaySocket, heartbeatMs: 60_000, backoffMs: [60_000], createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }) }
   const relay = createMobileRelay({ ...options, log: (line) => lines.push(line) })
   const asked = { kind: 'request', id: 'evt-request-0000000001', title: 'athena-studio-fe · 확인 요청', body: '배포해도 될까요? 비밀-본문' }
   const done = { kind: 'done', id: 'evt-done-00000000000001', title: 'athena-studio-fe · 일 끝남', body: 'athena-studio-fe · feat/x', pane: 'p7' }
@@ -821,6 +841,126 @@ test('relay 푸시 — 세션 · 직접 길로 붙은 기기는 빼고 push.send
   } finally {
     await relay.stop()
     if (again) await again.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// 뒤로 간 폰(protocol.md "뒤로 간 앱") — relay 가 연결을 두고 peer.away · peer.back 으로 알린다. 세션 · 브리지는 그대로 두고 푸시 대상으로 친다
+test('relay 뒤로 간 폰 — features · 세션 유지 · 기기별 기억 · 푸시 대상 · lan.info 는 돌아온 뒤 마지막 것만 · 끊기면 지움', { timeout: 10_000 }, async () => {
+  await mobileCrypto.ready()
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asd-mraway-'))
+  const phoneKeys = mobileCrypto.newKeyPair()
+  fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ token: 'fake-token', deviceId: 'dev-mac', account: 'dev:tester', name: null, peers: { 'dev-phone': { publicKey: mobileCrypto.toBase64(phoneKeys.publicKey), addedAt: '2026-12-24T00:00:00.000Z', label: null, lastSeen: null } } }))
+  const sockets = []
+  class FakeRelaySocket {
+    constructor() {
+      this.readyState = 0
+      this.sent = []
+      sockets.push(this)
+      setTimeout(() => {
+        this.readyState = 1
+        if (this.onopen) this.onopen({})
+      })
+    }
+    send(data) {
+      const message = JSON.parse(data)
+      this.sent.push(message)
+      if (message.id !== undefined) setTimeout(() => this.onmessage({ data: JSON.stringify({ id: message.id, ok: true, result: { deviceId: 'dev-mac', account: 'dev:tester' } }) }))
+    }
+    close() {
+      this.readyState = 3
+    }
+  }
+  const calls = []
+  const lanInfo = (address) => ({ event: 'lan.info', addrs: [address], port: 47390, macId: 'dev-mac' })
+  const relay = createMobileRelay({
+    url: 'ws://127.0.0.1:1/ws',
+    dir,
+    log: () => {},
+    WebSocketImpl: FakeRelaySocket,
+    heartbeatMs: 60_000,
+    backoffMs: [5],
+    createBridge: () => ({ stop: async () => void calls.push('stop'), openPanes: () => [], resyncPane: async () => {}, setAway: (away) => void calls.push(away) }),
+    onSessionOpen: (peer, send) => send(lanInfo('192.168.0.1')),
+  })
+  const push = { kind: 'done', id: 'push-1', title: '제목', body: '본문' }
+  const macStatic = () => loadMacKey(dir).publicKey
+  const event = (socket, message) => socket.onmessage({ data: JSON.stringify(message) })
+  const pushes = (socket) => socket.sent.filter((message) => message.op === 'push.send').map((message) => message.args.to)
+  const toPhone = (socket) => socket.sent.filter((message) => message.op === 'msg').map((message) => mobileCrypto.decodeData(message.args.data))
+  // hello 를 보내고, 그 뒤 온 알림을 순서대로 여는 함수를 준다
+  const hello = (socket) => {
+    const ephemeral = mobileCrypto.newKeyPair()
+    socket.sent.length = 0
+    event(socket, { event: 'msg', from: 'dev-phone', data: mobileCrypto.encodeHandshake(mobileCrypto.helloMessage(ephemeral.publicKey)) })
+    const cipher = mobileCrypto.createCipherSession(mobileCrypto.deriveSessionKeys({ role: 'app', staticKey: phoneKeys, ephemeralKey: ephemeral, peerStatic: macStatic(), peerEphemeral: mobileCrypto.helloEphemeral(toPhone(socket)[0].message) }))
+    let read = 1
+    return () => {
+      const fresh = toPhone(socket).slice(read)
+      read += fresh.length
+      return fresh.map((entry) => JSON.parse(cipher.open(entry.bytes)))
+    }
+  }
+  try {
+    await relay.start()
+    await waitFor(() => relay.status().connected, '가짜 relay 로그인')
+    const socket = sockets[0]
+    assert.deepEqual(socket.sent[0].args, { token: 'fake-token', features: ['peer.away'] })
+
+    const news = hello(socket)
+    assert.deepEqual(news(), [lanInfo('192.168.0.1')])
+    await relay.push(push)
+    assert.deepEqual(pushes(socket), [], '앞에 있는 폰에는 푸시하지 않는다')
+
+    event(socket, { event: 'peer.away', peer: 'dev-phone' })
+    event(socket, { event: 'peer.away', peer: 'dev-phone' })
+    assert.deepEqual(calls, [true], '세션을 닫지 않고 브리지만 멈춘다 · 겹친 알림은 한 번')
+    assert.deepEqual(relay.status().sessions, ['dev-phone'])
+    assert.equal(relay.devices()[0].online, false, '뒤로 간 폰은 지금처럼 꺼짐으로 보인다')
+    assert.ok(relay.devices()[0].lastSeen, '마지막 접속은 뒤로 간 때')
+    relay.broadcast(lanInfo('192.168.0.2'))
+    relay.broadcast(lanInfo('192.168.0.3'))
+    assert.deepEqual(news(), [], '뒤에 있는 동안은 보내지 않는다')
+    await relay.push(push)
+    await relay.resend('dev-phone', push)
+    assert.deepEqual(pushes(socket), ['dev-phone', 'dev-phone'])
+    await relay.push(push, ['dev-phone'])
+    assert.equal(pushes(socket).length, 2, '직접 길로 앞에 있으면 보내지 않는다')
+
+    event(socket, { event: 'peer.back', peer: 'dev-phone' })
+    assert.deepEqual(calls, [true, false])
+    assert.deepEqual(news(), [lanInfo('192.168.0.3')], '같은 암호 세션으로 마지막 것만')
+    assert.equal(relay.devices()[0].online, true)
+    await relay.push(push)
+    assert.equal(pushes(socket).length, 2)
+
+    // 세션이 없을 때 온 뒤로 감도 기기별로 기억한다 — 뒤에서 hello 가 오면 새 브리지도 멈춘 채 시작
+    event(socket, { event: 'peer.offline', peer: 'dev-phone' })
+    event(socket, { event: 'peer.away', peer: 'dev-phone' })
+    calls.length = 0
+    const hidden = hello(socket)
+    assert.deepEqual(calls, [true])
+    assert.deepEqual(hidden(), [])
+    event(socket, { event: 'peer.back', peer: 'dev-phone' })
+    assert.deepEqual(hidden(), [lanInfo('192.168.0.1')])
+
+    // 끊기면(peer.offline) 뒤로 감도 지운다 — 새 연결은 앞에 있는 것으로 시작
+    event(socket, { event: 'peer.away', peer: 'dev-phone' })
+    event(socket, { event: 'peer.offline', peer: 'dev-phone' })
+    calls.length = 0
+    assert.deepEqual(hello(socket)(), [lanInfo('192.168.0.1')])
+    assert.deepEqual(calls, [])
+
+    // 맥의 relay 연결이 끊겨도 지운다
+    event(socket, { event: 'peer.away', peer: 'dev-phone' })
+    socket.readyState = 3
+    socket.onclose({ code: 1006 })
+    await waitFor(() => sockets.length === 2 && relay.status().connected, '다시 붙음')
+    calls.length = 0
+    assert.deepEqual(hello(sockets[1])(), [lanInfo('192.168.0.1')])
+    assert.deepEqual(calls, [])
+  } finally {
+    await relay.stop()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
