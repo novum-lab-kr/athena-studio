@@ -6,6 +6,7 @@ const assert = require('node:assert/strict')
 const fs = require('fs')
 const net = require('net')
 const path = require('path')
+const { WebSocket: QuietSocket } = require('ws')
 const protocol = require('../src/lib/protocol')
 const mobileCrypto = require('../src/lib/mobile-crypto.mts')
 const { createMobileLan, lanAddresses, lanPortOf, directHello, CLOSE, DEFAULT_PORT, PATH } = require('../src/main/mobile-lan.mts')
@@ -44,8 +45,9 @@ function startFakeDaemon(socketPath) {
 }
 
 // ── 가짜 폰 — 직접 길 hello(eph · pub) · 봉인한 안쪽 요청. sealOnly 로 보내지 않고 봉인만 해 둘 수 있다(재전송 시험)
-function connectPhone(url, keys) {
-  const socket = new WebSocket(url)
+// pong 을 false 로 주면 맥 ping 에 답하지 않는다(뒤로 가 멈춘 폰)
+function connectPhone(url, keys, { pong = true } = {}) {
+  const socket = pong ? new WebSocket(url) : new QuietSocket(url, { autoPong: false })
   const inner = []
   let handshake = null
   let cipher = null
@@ -87,7 +89,7 @@ function connectPhone(url, keys) {
   }
 }
 
-async function setup(t) {
+async function setup(t, extra = {}) {
   await mobileCrypto.ready()
   const work = fs.mkdtempSync('/tmp/asd-mlan-')
   const daemon = await startFakeDaemon(path.join(work, 'd.sock'))
@@ -96,6 +98,7 @@ async function setup(t) {
   const peers = new Map([['dev-phone', phoneKeys.publicKey]])
   const direct = []
   const directClosed = []
+  const directAway = []
   const bridges = []
   const lines = []
   const lan = createMobileLan({
@@ -106,6 +109,7 @@ async function setup(t) {
     peerAllowed: (peer) => peers.has(peer),
     onDirectOpen: (peer) => direct.push(peer),
     onDirectClose: (peer) => directClosed.push(peer),
+    onDirectAway: (peer, away) => directAway.push([peer, away]),
     macId: () => 'dev-mac',
     log: (line) => lines.push(line),
     createBridge: (transport) => {
@@ -127,12 +131,13 @@ async function setup(t) {
       bridges.push(bridge)
       return bridge
     },
+    ...extra,
   })
   await lan.start()
   const info = lan.info()
   const phones = []
-  const phone = (keys = phoneKeys) => {
-    const made = connectPhone(`ws://127.0.0.1:${info.port}${PATH}`, keys)
+  const phone = (keys = phoneKeys, options = {}) => {
+    const made = connectPhone(`ws://127.0.0.1:${info.port}${PATH}`, keys, options)
     phones.push(made)
     return made
   }
@@ -143,7 +148,7 @@ async function setup(t) {
     await daemon.close()
     fs.rmSync(work, { recursive: true, force: true })
   })
-  return { lan, info, macKey, phoneKeys, peers, direct, directClosed, lines, phone, daemon }
+  return { lan, info, macKey, phoneKeys, peers, direct, directClosed, directAway, lines, phone, daemon }
 }
 
 test('받을 주소 — 사설 IPv4 · Tailscale 100.64/10 만(루프백 · 링크 로컬 · 공인 · IPv6 빼고)', () => {
@@ -283,7 +288,7 @@ test('직접 길 닫힘 알림 — 붙었던 연결이 닫힐 때 그 기기로 
 
 test('hello 가 5초(여기선 짧게) 안에 없으면 4408', { timeout: 10_000 }, async (t) => {
   await mobileCrypto.ready()
-  const lan = createMobileLan({ port: 0, addresses: () => ['127.0.0.1'], macKey: () => null, peerOfKey: () => null, peerAllowed: () => false, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {} }), macId: () => null, log: () => {}, helloTimeoutMs: 100 })
+  const lan = createMobileLan({ port: 0, addresses: () => ['127.0.0.1'], macKey: () => null, peerOfKey: () => null, peerAllowed: () => false, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }), macId: () => null, log: () => {}, helloTimeoutMs: 100 })
   await lan.start()
   t.after(() => lan.stop())
   const socket = new WebSocket(`ws://127.0.0.1:${lan.info().port}${PATH}`)
@@ -293,7 +298,7 @@ test('hello 가 5초(여기선 짧게) 안에 없으면 4408', { timeout: 10_000
 
 test('켜는 중(서버 묶기 전)에 끄면 — 끈 뒤 받는 서버 · 타이머가 남지 않는다', { timeout: 10_000 }, async () => {
   const logs = []
-  const lan = createMobileLan({ port: 0, addresses: () => ['127.0.0.1'], macKey: () => null, peerOfKey: () => null, peerAllowed: () => false, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {} }), macId: () => null, log: (line) => logs.push(line), addressPollMs: 20 })
+  const lan = createMobileLan({ port: 0, addresses: () => ['127.0.0.1'], macKey: () => null, peerOfKey: () => null, peerAllowed: () => false, createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }), macId: () => null, log: (line) => logs.push(line), addressPollMs: 20 })
   const starting = lan.start()
   await lan.stop()
   await starting
@@ -302,4 +307,60 @@ test('켜는 중(서버 묶기 전)에 끄면 — 끈 뒤 받는 서버 · 타�
   const opened = logs.filter((line) => line.startsWith('[mobile-lan] 받음')).length
   const closed = logs.filter((line) => line.startsWith('[mobile-lan] 닫음')).length
   assert.equal(opened, closed, '연 서버는 모두 닫혀야 한다(타이머가 다시 열지 않음)')
+})
+
+// 뒤로 간 폰 — 암호 세션 안 app.away · app.back 은 직접 길이 답한다(relay 길은 relay 가 답한다)
+test('직접 길 뒤로 감 · 돌아옴 — 답 · 뒤에 있는 동안 알림 없음 · 돌아오면 답 먼저 그 뒤 모아 둔 것 · lan.info 는 마지막 것만', { timeout: 15_000 }, async (t) => {
+  let addresses = ['127.0.0.1']
+  const { lan, macKey, directAway, directClosed, phone } = await setup(t, { addresses: () => addresses })
+  const own = phone()
+  await own.hello(macKey.publicKey)
+  await own.ask(1, 'snapshot')
+  await waitFor(() => own.inner.some((message) => message.event === 'lan.info'), 'lan.info')
+  assert.deepEqual(await own.ask(2, 'app.away'), { id: 2, ok: true, result: { keep: true } })
+  assert.deepEqual(lan.status().peers, ['dev-phone'])
+  assert.deepEqual(lan.status().away, ['dev-phone'])
+  await own.ask(3, 'app.away')
+  assert.deepEqual(directAway, [['dev-phone', true]], '겹친 알림은 한 번')
+
+  const before = own.inner.length
+  own.raw(own.seal(4, 'snapshot')) // 뒤로 가기 직전에 보낸 요청이 늦게 닿았다
+  // 받는 주소가 두 번 바뀐다(::1 은 시험에서만 쓰는 둘째 주소)
+  addresses = ['127.0.0.1', '::1']
+  await lan.reconcile()
+  addresses = ['127.0.0.1']
+  await lan.reconcile()
+  await sleep(150)
+  assert.equal(own.inner.length, before, '뒤에 있는 동안은 보내지 않는다')
+
+  assert.deepEqual(await own.ask(5, 'app.back'), { id: 5, ok: true, result: {} })
+  await waitFor(() => own.inner.slice(before).some((message) => message.event === 'lan.info'), '돌아온 뒤 lan.info')
+  const after = own.inner.slice(before)
+  assert.deepEqual(after.slice(0, 2).map((message) => message.id), [5, 4], '돌아옴 답이 먼저')
+  assert.deepEqual(after.filter((message) => message.event === 'lan.info').map((message) => message.addrs), [['127.0.0.1']])
+  assert.deepEqual(lan.status().away, [])
+  assert.deepEqual(directAway, [['dev-phone', true], ['dev-phone', false]])
+  assert.deepEqual(directClosed, [], '연결은 그대로')
+})
+
+test('직접 길 ping — 뒤로 간 폰은 pong 이 없어도 awayKeepMs 까지 두고, 앞에 있는 폰은 지금처럼 4408', { timeout: 15_000 }, async (t) => {
+  const pingMs = 60
+  const awayKeepMs = 700
+  const { lan, macKey, phone } = await setup(t, { pingMs, awayKeepMs })
+  const front = phone(undefined, { pong: false })
+  await front.hello(macKey.publicKey)
+  await front.ask(1, 'snapshot')
+  const frontAt = Date.now()
+  assert.equal((await waitFor(() => front.closed(), '앞에 있는 폰 끊김')).code, CLOSE.timeout)
+  assert.ok(Date.now() - frontAt < awayKeepMs, '앞에 있으면 두 번째 ping 에 끊는다')
+
+  const back = phone(undefined, { pong: false })
+  await back.hello(macKey.publicKey)
+  await back.ask(1, 'app.away')
+  await sleep(pingMs * 5)
+  assert.equal(back.closed(), null, '뒤에 있으면 둔다')
+  await back.ask(2, 'app.back')
+  await back.ask(3, 'app.away')
+  assert.equal((await waitFor(() => back.closed(), '상한 지나 끊김')).code, CLOSE.timeout)
+  assert.deepEqual(lan.status().away, [])
 })

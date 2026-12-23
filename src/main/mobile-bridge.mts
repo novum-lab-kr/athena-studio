@@ -1077,8 +1077,23 @@ export function createMobileBridge(deps: BridgeDeps) {
   const holder: ControlHolder = { resize: (pane, size) => resizeFor(pane, size), changed: (pane, size) => emitOwner(pane, size) }
   owners.register(holder)
 
+  // 폰 앱이 뒤로 감(setAway) — 연결 · 암호 세션 · 데몬 흘리기는 그대로 두고 폰으로 보내기만 멈춘다
+  let away = false
+  const held: object[] = [] // 뒤에 있는 동안의 답 · 채팅 알림(채팅은 읽은 자리를 이미 넘겨서 버리면 사라진다)
+  const heldParts = new Set<string>() // 뒤에 있는 동안 바뀐 칸
+  const released = new Set<string>() // 뒤로 가며 맥 크기로 돌려준 pane — 돌아오면 다시 폰 크기로
+  let settling: Promise<void> | null = null // 뒤로 감 · 돌아옴의 크기 되돌리기 · 다시 가져가기 줄
+  // 뒤에 있는 동안 — 답과 채팅은 모아 두고 · changed 는 칸만 합치고 · 나머지(출력 · 주인 · 다시 맞추기)는 돌아올 때 새로 보내니 버린다
+  function hold(message: object) {
+    const { id, event, parts } = message as { id?: unknown; event?: unknown; parts?: string[] }
+    if (id !== undefined || (typeof event === 'string' && event.startsWith('chat.'))) held.push(message)
+    else if (event === 'changed') for (const part of parts || []) heldParts.add(part)
+  }
+
   const emit = (message: object) => {
-    if (!stopped) transport.send(message)
+    if (stopped) return
+    if (away) hold(message)
+    else transport.send(message)
   }
 
   // 채팅 보기 — pane 의 에이전트 · 기록을 찾을 본체(그 작업 공간 본체 · 앞 창 본체 · 팩 본체들). 데몬 목록은 2초 동안 같이 쓴다(연 pane 마다 1초에 한 번 묻는다)
@@ -1202,7 +1217,7 @@ export function createMobileBridge(deps: BridgeDeps) {
 
   function onStreamEvent(message: Reply & { pane?: string; data?: string }) {
     if (message.event === 'data' && typeof message.pane === 'string') {
-      if (resyncing || !open.has(message.pane) || opening.has(message.pane)) return
+      if (away || resyncing || !open.has(message.pane) || opening.has(message.pane)) return
       pending.set(message.pane, (pending.get(message.pane) || '') + String(message.data ?? ''))
       // resize · 주인 바뀜 바로 뒤면 조각마다 바로(다시 그림 전체가 늦지 않게)
       if (Date.now() < liveUntil) {
@@ -1214,6 +1229,7 @@ export function createMobileBridge(deps: BridgeDeps) {
       flush()
       open.delete(message.pane)
       phoneSizes.delete(message.pane)
+      released.delete(message.pane)
       owners.paneGone(message.pane)
       fastUntil.delete(message.pane)
       wheelUntil.delete(message.pane)
@@ -1323,8 +1339,69 @@ export function createMobileBridge(deps: BridgeDeps) {
   // 이 폰이 가져간다 — 맥이 주인이었으면 지금 크기를 돌려줄 크기로(이미 알면 그것)
   async function take(pane: string, size: CellSize, known: CellSize | null = null) {
     phoneSizes.set(pane, size)
-    const current = owners.ownerOf(pane).owner === 'mac' ? known || owners.sizeOf(pane) || (await currentSize(pane)) : null
+    // 돌아오는 중이면 새 스냅숏 · 다시 가져가기가 끝난 뒤에(pane.owner 가 pane.resync 를 앞지르지 않게)
+    while (settling && !away) await settling
+    await takeNow(pane, size, known)
+  }
+  async function takeNow(pane: string, size: CellSize, known: CellSize | null = null) {
+    const current = !away && owners.ownerOf(pane).owner === 'mac' ? known || owners.sizeOf(pane) || (await currentSize(pane)) : null
+    // 폰이 뒤에 있으면 맥 크기를 그대로 둔다 — 돌아오면 가져간다
+    if (away) return void released.add(pane)
     await owners.phoneTake(holder, pane, size, current)
+  }
+
+  // 뒤로 감 · 돌아옴의 뒷일을 차례대로 — 그사이 또 바뀌었으면 각 일이 away 를 보고 그만둔다
+  function settle(work: () => Promise<void>) {
+    const run: Promise<void> = (settling || Promise.resolve())
+      .then(work)
+      .catch((error) => mobileError('[mobile-bridge] 뒤로 감 · 돌아옴 처리 실패', '-', error))
+      .finally(() => {
+        if (settling === run) settling = null
+      })
+    settling = run
+  }
+
+  async function releaseAll() {
+    for (const pane of owners.heldBy(holder)) {
+      if (!away) return
+      released.add(pane)
+      await owners.phoneRelease(holder, pane)
+    }
+  }
+
+  async function comeBack(resynced: Promise<void>) {
+    await resynced
+    for (const pane of [...open]) {
+      if (away || stopping) return
+      const size = phoneSizes.get(pane)
+      const retake = released.has(pane) && size && deps.inputAllowed()
+      // 되돌리기 전에 돌아왔으면 이미 이 폰 것이다 — 같은 크기는 phoneTake 가 알리지 않으니 여기서 알린다
+      const mine = owners.ownerOf(pane).holder === holder
+      if (retake) await takeNow(pane, size)
+      if (!retake || mine) emitOwner(pane, owners.sizeOf(pane))
+      if (!away) released.delete(pane)
+    }
+    if (away || stopping) return
+    released.clear()
+    if (chat) chat.pause(false)
+  }
+
+  function setAway(next: boolean) {
+    if (stopped || stopping || away === next) return
+    if (next) {
+      flush()
+      away = true
+      if (chat) chat.pause(true)
+      settle(releaseAll)
+      return
+    }
+    away = false
+    for (const message of held.splice(0)) emit(message)
+    if (heldParts.size) emit({ event: 'changed', parts: [...heldParts] })
+    heldParts.clear()
+    // 바로 부른다 — 부른 순간부터 새 스냅숏 앞의 출력은 버려져 옛 화면 위에 섞이지 않는다
+    const resynced = resync().catch((error) => mobileError('[mobile-bridge] 돌아온 폰 다시 맞추기 실패', '-', error))
+    settle(() => comeBack(resynced))
   }
 
   // 데몬이 못 따라온 폰 연결을 끊었다(8MB) — 다시 attach 해서 열린 pane 마다 새 스냅숏
@@ -1389,6 +1466,7 @@ export function createMobileBridge(deps: BridgeDeps) {
     flush()
     open.delete(pane)
     phoneSizes.delete(pane)
+    released.delete(pane)
     fastUntil.delete(pane)
     wheelUntil.delete(pane)
     await owners.phoneRelease(holder, pane)
@@ -1893,12 +1971,14 @@ export function createMobileBridge(deps: BridgeDeps) {
     },
     openPanes: () => [...open],
     resyncPane,
+    setAway,
     async stop() {
       if (stopped || stopping) return
       stopping = true
       flush()
       // 이미 받은 입력의 쓰기(크기 가져가기 · 첫 휠 뒤 나머지 등록)가 끝나기를 기다린다 — 그사이 등록된 휠도 아래에서 마저 쓴다
       while (inputChains.size) await Promise.all([...inputChains.values()])
+      while (settling) await settling
       // 나눠 넣던 휠은 끊기기 전에 마저 쓴다(받은 입력은 다 넣는다)
       for (const pane of [...spreads.keys()]) {
         const rest = takeSpread(pane)

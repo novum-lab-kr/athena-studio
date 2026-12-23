@@ -1,4 +1,5 @@
 {
+  "Fix phone app reconnecting on every return from background — from the next phone app update": "폰 앱을 나갔다 올 때마다 다시 연결하던 문제 수정 — 다음 폰 앱 업데이트부터 적용",
   "Improve Board issue list — three columns: Action required, In progress, Backlog": "이슈 목록 UI 개편 — Action required · In progress · Backlog",
   "Fix agents shutting down a simulator in use by another pane — different temp folders per pane": "다른 pane 이 쓰는 시뮬레이터를 에이전트가 끌 수 있던 문제 수정 — pane 마다 임시 폴더가 다를 때",
   "Fix agents sometimes unable to shut down a simulator they started on a busy Mac": "맥이 바쁠 때 에이전트가 직접 켠 시뮬레이터를 못 끄던 문제 수정",

@@ -375,7 +375,7 @@ export function startMobileDev(deps: DevDeps) {
           return gitMerges()
         },
         mac: () => ({ name: deps.macName() }),
-        devices: () => relay.devices(lan.status().peers),
+        devices: () => relay.devices(directFront()),
         // 폰 푸시 공개 열쇠(push.key) — 그 기기 기록에(relay.json peers[].pushKey)
         pushKey: (publicKey) => relay.setPushKey(peer, publicKey),
         events: async () => {
@@ -469,16 +469,26 @@ export function startMobileDev(deps: DevDeps) {
     peerAllowed: (peer) => relay.peers().includes(peer),
     createBridge: (transport, peer) => newBridge(transport, peer, DIRECT_FLUSH_MS, DIRECT_WHEEL_SPREAD_MS),
     onDirectOpen: (peer) => relay.pauseSession(peer),
-    // 직접 길이 닫혔다 — 붙어 있는 동안 그 기기 몫에서 빠진 푸시를 그 기기에만 다시(끊기기 전 60초 안 · 아직 열려 있는 요청만 · 지금 거르기(알림 끔 · 창이 앞)를 한 번 더 — push-model PushMissed)
-    onDirectClose: (peer) => {
-      if (stopped) return
-      const ctx = front()
-      for (const event of pushMissed.take(peer, Date.now(), ctx ? openRequestIds(requestList(ctx)) : null, deps.pushGate())) void relay.resend(peer, event)
+    // 직접 길이 닫혔거나 앱이 뒤로 갔다 — 앞에 있는 동안 그 기기 몫에서 빠진 푸시를 그 기기에만 다시(끊기기 전 60초 안 · 아직 열려 있는 요청만 · 지금 거르기(알림 끔 · 창이 앞)를 한 번 더 — push-model PushMissed)
+    onDirectClose: (peer) => resendMissed(peer),
+    onDirectAway: (peer, away) => {
+      if (away) resendMissed(peer)
+      deps.onChange()
     },
     onAddressesChanged: (info) => relay.broadcast(info),
     macId: () => relay.status().deviceId,
     log,
   })
+  // 직접 길로 붙어 앱이 앞에 있는 기기 — 뒤로 간 폰은 연결이 남아 있어도 푸시를 받는다
+  function directFront(): string[] {
+    const { peers, away } = lan.status()
+    return peers.filter((peer) => !away.includes(peer))
+  }
+  function resendMissed(peer: string) {
+    if (stopped) return
+    const ctx = front()
+    for (const event of pushMissed.take(peer, Date.now(), ctx ? openRequestIds(requestList(ctx)) : null, deps.pushGate())) void relay.resend(peer, event)
+  }
   // 폰 푸시 판정 — 앞 창(본체)이 바뀌면 처음부터(메뉴 막대 알림과 같다 · 요청은 그때 목록을 기준으로).
   // 보낸 것의 기억(같은 pane 60초 묶기 · 보낸 사건 id)은 판정을 새로 만들어도 이어 간다
   const pushMemory = new PushMemory()
@@ -496,10 +506,10 @@ export function startMobileDev(deps: DevDeps) {
     }
     return pushWatch
   }
-  // 직접 길로 붙은 기기도 붙은 것(결정 B1 — 폰 앱이 붙어 있지 않을 때만) — 그래서 빠진 것은 기기마다 적어 두었다가 그 길이 닫힐 때 다시 보낸다(위 onDirectClose)
+  // 직접 길로 앞에 붙은 기기도 붙은 것(결정 B1 — 폰 앱이 붙어 있지 않을 때만) — 그래서 빠진 것은 기기마다 적어 두었다가 그 길이 닫히거나 앱이 뒤로 갈 때 다시 보낸다(위 onDirectClose)
   const pushMissed = new PushMissed()
   const sendPush = (events: PushEvent[]) => {
-    const busy = lan.status().peers
+    const busy = directFront()
     const now = Date.now()
     for (const event of events) {
       pushMissed.note(busy, event, now)
@@ -523,7 +533,7 @@ export function startMobileDev(deps: DevDeps) {
       signingUntil: status.signedIn ? null : login.until(),
       connected: status.connected,
       name: displayName(status.name, status.account),
-      devices: relay.devices(lan.status().peers),
+      devices: relay.devices(directFront()),
       pending: relay.pending(),
       accountUrl: `${deps.options.base}/account`,
     }

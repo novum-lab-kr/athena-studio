@@ -22,6 +22,7 @@ export const PATH = '/athena'
 export const HELLO_TIMEOUT_MS = 5000 // 붙고 나서 hello 까지
 export const CONFIRM_TIMEOUT_MS = 10_000 // hello 뒤 첫 암호문까지(앱은 붙자마자 snapshot 을 묻는다)
 export const PING_MS = 15_000 // 살아 있나 — 다음 ping 때까지 pong 이 없으면 끊는다
+export const AWAY_KEEP_MS = 600_000 // 앱이 뒤로 간 연결 — 마지막 pong 부터 이만큼은 답이 없어도 둔다(relay RELAY_AWAY_KEEP_SECONDS 기본값과 같다)
 export const ADDRESS_POLL_MS = 5000 // 맥 주소가 바뀌었나(노드에는 바뀜 알림이 없다)
 export const MAX_FRAME_BYTES = 4 * 1024 * 1024 // 조각 하나(JSON 2 MiB) 봉인 · base64 의 넉넉한 위
 export const DIRECT_FLUSH_MS = 16 // 직접 길 출력 묶음 — relay 의 초당 msg 상한이 없다(relay 길은 mobile-bridge FLUSH_MS 그대로)
@@ -91,6 +92,7 @@ export type LanDeps = {
   createBridge: (transport: Transport, peer: string) => BridgeHandle
   onDirectOpen?: (peer: string) => void // 첫 암호문이 열렸다 — 그 기기 relay 세션을 쉬게
   onDirectClose?: (peer: string) => void // 붙었던 직접 연결이 닫혔다(새 직접 연결로 바뀐 것은 빼고) — 그 기기에 빠진 푸시를 다시 보내게
+  onDirectAway?: (peer: string, away: boolean) => void // 붙은 폰의 앱이 뒤로 감 · 돌아옴(app.away · app.back)
   onAddressesChanged?: (info: LanInfo) => void // 받는 주소가 바뀌었다 — relay 세션에도 lan.info
   macId: () => string | null
   addresses?: () => string[]
@@ -98,6 +100,7 @@ export type LanDeps = {
   helloTimeoutMs?: number
   confirmTimeoutMs?: number
   pingMs?: number
+  awayKeepMs?: number
   addressPollMs?: number
 }
 
@@ -110,6 +113,8 @@ type Conn = {
   confirmed: boolean
   timer: NodeJS.Timeout | null
   alive: boolean
+  away: boolean // 앱이 뒤로 갔다 — 연결은 두고 보내기만 멈춘다
+  lastPong: number
 }
 
 export function createMobileLan(deps: LanDeps) {
@@ -117,6 +122,7 @@ export function createMobileLan(deps: LanDeps) {
   const addresses = deps.addresses || (() => lanAddresses())
   const helloTimeoutMs = deps.helloTimeoutMs ?? HELLO_TIMEOUT_MS
   const confirmTimeoutMs = deps.confirmTimeoutMs ?? CONFIRM_TIMEOUT_MS
+  const awayKeepMs = deps.awayKeepMs ?? AWAY_KEEP_MS
   const servers = new Map<string, { server: WebSocketServer; port: number }>() // 주소 → 그 주소에서 받는 서버
   const failed = new Set<string>() // 열지 못한 주소 — 사라졌다 다시 생길 때까지 다시 열지 않는다(로그가 쌓이지 않게)
   const conns = new Set<Conn>()
@@ -183,7 +189,7 @@ export function createMobileLan(deps: LanDeps) {
     if (previous && previous !== conn) closeConn(previous, CLOSE.replaced, 'new_direct')
     if (deps.onDirectOpen) deps.onDirectOpen(peer)
     conn.bridge = deps.createBridge(channel.transport, peer)
-    channel.send(info())
+    channel.notice(info())
     log(`[mobile-lan] 붙음 peer=${peer}`)
   }
 
@@ -202,16 +208,35 @@ export function createMobileLan(deps: LanDeps) {
       if (!deps.peerAllowed(conn.peer)) return closeConn(conn, CLOSE.removed, 'removed')
       confirm(conn, conn.peer, conn.channel)
     }
-    conn.channel.deliver(opened.message)
+    if (!onAwayCall(conn, conn.peer, conn.channel, opened.message)) conn.channel.deliver(opened.message)
+  }
+
+  // 암호 세션 안 app.away · app.back — 브리지에 넘기지 않고 직접 길이 답한다(답이 먼저 · 돌아오면 그 뒤에 모아 둔 것). 다른 요청이면 false
+  function onAwayCall(conn: Conn, peer: string, channel: SecureChannel, message: unknown): boolean {
+    const { id, op } = (message || {}) as { id?: unknown; op?: unknown }
+    if (op !== 'app.away' && op !== 'app.back') return false
+    const away = op === 'app.away'
+    channel.send({ id, ok: true, result: away ? { keep: true } : {} })
+    if (!away) conn.alive = true // 뒤에 있는 동안 밀린 pong 때문에 바로 끊지 않는다
+    if (conn.away === away) return true
+    conn.away = away
+    if (conn.bridge) conn.bridge.setAway(away)
+    channel.setAway(away)
+    log(`[mobile-lan] ${away ? '뒤로 감' : '돌아옴'} peer=${peer}`)
+    if (deps.onDirectAway) deps.onDirectAway(peer, away)
+    return true
   }
 
   function onConnection(socket: WebSocket, address: string) {
     if (stopped) return socket.terminate()
-    const conn: Conn = { socket, address, peer: null, channel: null, bridge: null, confirmed: false, timer: null, alive: true }
+    const conn: Conn = { socket, address, peer: null, channel: null, bridge: null, confirmed: false, timer: null, alive: true, away: false, lastPong: Date.now() }
     conns.add(conn)
     conn.timer = setTimeout(() => closeConn(conn, CLOSE.timeout, 'hello_timeout'), helloTimeoutMs)
     socket.on('message', (raw, isBinary) => onFrame(conn, raw, isBinary))
-    socket.on('pong', () => void (conn.alive = true))
+    socket.on('pong', () => {
+      conn.alive = true
+      conn.lastPong = Date.now()
+    })
     socket.on('close', () => closeConn(conn, CLOSE.goingAway, 'closed'))
     socket.on('error', () => {})
   }
@@ -264,13 +289,14 @@ export function createMobileLan(deps: LanDeps) {
     const key = `${now.addrs.join(',')}:${now.port}`
     if (key === lastKey) return
     lastKey = key
-    for (const conn of active.values()) if (conn.channel) conn.channel.send(now)
+    for (const conn of active.values()) if (conn.channel) conn.channel.notice(now)
     if (deps.onAddressesChanged) deps.onAddressesChanged(now)
   }
 
   function ping() {
     for (const conn of [...conns]) {
-      if (!conn.alive) {
+      const kept = conn.away && Date.now() - conn.lastPong < awayKeepMs
+      if (!conn.alive && !kept) {
         closeConn(conn, CLOSE.timeout, 'no_pong')
         continue
       }
@@ -319,6 +345,7 @@ export function createMobileLan(deps: LanDeps) {
     },
     info,
     reconcile,
-    status: () => ({ addrs: info().addrs, peers: [...active.keys()] }),
+    // away — peers 중 앱이 뒤로 간 기기
+    status: () => ({ addrs: info().addrs, peers: [...active.keys()], away: [...active].flatMap(([peer, conn]) => (conn.away ? [peer] : [])) }),
   }
 }
