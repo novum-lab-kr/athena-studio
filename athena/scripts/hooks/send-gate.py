@@ -25,6 +25,9 @@ import visual_check  # noqa: E402
 SHELL_BREAK = set(';|&()\n')
 PYTHON = re.compile(r'^python(?:3(?:\.\d+)?)?$')
 ENV_SET = re.compile(r'^[A-Za-z_]\w*=')
+# 작은따옴표 글(그대로 둠) · 역슬래시 + 한 글자(줄바꿈이면 줄 연속) — 큰따옴표 안의 작은따옴표는 글자라 큰따옴표 글을 통째로 먼저 읽는다
+QUOTED_OR_ESCAPE = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*"|\\.""", re.S)
+ESCAPE = re.compile(r'\\.', re.S)
 
 
 def plan_text():
@@ -50,18 +53,29 @@ def script_and_args(words: list) -> list:
     return []
 
 
+def join_lines(command: str) -> str:
+    """줄 연속(역슬래시 + 줄바꿈)을 셸처럼 없앤다 — 작은따옴표 안과 겹 역슬래시(\\) 뒤 줄바꿈은 그대로"""
+    def drop(match):
+        return '' if match.group() == '\\\n' else match.group()
+
+    def joined(match):
+        return match.group() if match.group()[0] == "'" else ESCAPE.sub(drop, match.group())
+    return QUOTED_OR_ESCAPE.sub(joined, command)
+
+
 def lead_send_args(command: str):
     """Bash 명령에서 실제 lead-send.py 호출들의 인자 — 호출이 없으면 []. 같은 줄의 다른 명령(rg 'lead-send.py' …)은 보지 않는다.
     따옴표 밖 줄바꿈은 명령 구분(셸과 같다) · 따옴표 안 줄바꿈은 인자에 남는다. # 는 주석으로 보지 않는다(주석이 줄바꿈까지 먹어 다음 줄 명령을 놓치지 않게).
+    역슬래시 줄 연속은 먼저 이어 붙인다(나눠 쓴 전송도 한 줄과 같게 본다).
     셸 글로 못 나누면(따옴표가 안 닫힘 등) 명령 전체를 한 인자로 본다(이름이 들었을 때만)"""
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=';|&()\n')
+        lexer = shlex.shlex(join_lines(command), posix=True, punctuation_chars=';|&()\n')
         lexer.whitespace_split = True
         lexer.whitespace = ' \t\r'
         lexer.commenters = ''
         tokens = list(lexer)
     except ValueError:
-        return [command] if 'lead-send.py' in command else []
+        return [command] if 'lead-send.py' in join_lines(command) else []
     found, segment = [], []
     for token in tokens + [';']:
         if token and set(token) <= SHELL_BREAK:

@@ -286,21 +286,29 @@ CHECKPOINT_HEAD = re.compile(r'^## Checkpoint[ \t]*$', re.M)  # plan_autofill.py
 NEXT_HEAD = re.compile(r'^## ', re.M)
 
 
-FENCE = re.compile(r'^[ \t]{0,3}(`{3,}|~{3,})')
+# 울타리 앞의 목록 표시(- · * · + · 1. · 1) — 겹쳐도) · ```코드``` 처럼 한 줄에서 닫은 것은 울타리가 아니다
+FENCE = re.compile(r'^( {0,3}(?:(?:[-*+]|\d{1,9}[.)]) {1,4})*)(`{3,}(?=[^`]*$)|~{3,})')
 
 
 def without_code(text: str) -> str:
     """Markdown 코드 블록(``` · ~~~ 울타리) 줄을 뺀 글 — 원문에 다른 계획서 Checkpoint 를 코드 블록으로 인용해도 읽지 않게(PR 자동 리뷰 2026-12-15).
-    닫는 울타리는 여는 것과 같은 글자 · 같거나 긴 길이일 때만 닫는다(CommonMark) · 닫히지 않으면 문서 끝까지 코드다"""
-    kept, fence = [], ''
+    닫는 울타리는 여는 것과 같은 글자 · 같거나 긴 길이일 때만 닫는다(CommonMark) · 닫히지 않으면 문서 끝까지 코드다.
+    목록 항목에서 시작한 울타리(`- ```sh`)는 그 항목 내용 칸에서 닫히고, 내용 칸보다 덜 들여쓴 글이 나오면 항목과 함께 끝난다"""
+    kept, fence, column = [], '', 0
     for line in text.split('\n'):
-        marker = FENCE.match(line)
+        spread = line.expandtabs(4)
+        body = spread.strip()
+        indent = len(spread) - len(spread.lstrip())
+        if fence and body and indent < column:
+            fence = ''  # 목록 항목이 끝났다 — 이 줄은 코드 밖 글로 다시 본다
         if fence:
-            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence) and not line.strip().lstrip(fence[0]):
+            if indent <= column + 3 and len(body) >= len(fence) and not body.strip(fence[0]):
                 fence = ''
             continue
+        marker = FENCE.match(spread)
         if marker:
-            fence = marker.group(1)
+            fence = marker.group(2)
+            column = len(marker.group(1)) if marker.group(1).strip() else 0
             continue
         kept.append(line)
     return '\n'.join(kept)

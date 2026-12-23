@@ -45,7 +45,7 @@ rsync -a --exclude .git --exclude node_modules --exclude /repos --exclude /plans
   "$SRC/" "$CORE/"
 mkdir -p "$CORE/issues" "$CORE/plans/task" "$CORE/testpack"
 printf '{ "pack": "./testpack" }\n' > "$CORE/athena.config.json"
-printf '{ "id": "acme", "name": "acme", "github": { "org": "acme" }, "repos": [ { "name": "demo", "branch": "main", "prBase": "main", "kind": "single", "agents": ["demo-fe"] } ] }\n' > "$CORE/testpack/pack.json"
+printf '{ "id": "acme", "name": "acme", "github": { "org": "acme" }, "repos": [ { "name": "demo", "branch": "main", "prBase": "main", "kind": "single", "agents": ["demo-fe"] } ], "liveCheck": { "agents": ["demo-live"] } }\n' > "$CORE/testpack/pack.json"
 
 # 계획서 하나 — 이름 · 제목 · Issue 줄 · PR 줄 · Progress 칸
 plan() {
@@ -56,6 +56,10 @@ PR='- PR: https://github.com/acme/demo/pull/7'
 plan 20261101-stage '단계 칸' 없음 "$PR" '- [x] 1단계\n- [ ] 2단계 전환'
 plan 20261101-plain '일반 칸' 없음 "$PR" '- [x] 구현\n- [ ] 문서\n- [ ] 정리'
 plan 20261101-empty '칸 없음' 없음 "$PR" '- 구현 끝'
+# 운영 확인 줄(- Live check:)이 없는 서버 계획서 — 자동 완료가 거부된다(PR 갈래 · 바로 머지 갈래)
+LIVE_REF='- Work ref: /tmp (demo-live)'
+plan 20261101-refused-pr '운영 확인 없음 PR' 없음 "$LIVE_REF"$'\n'"$PR" '- [x] 구현'
+plan 20261101-refused-direct '운영 확인 없음 바로 머지' 없음 "$LIVE_REF"$'\n- Auto merge: demo feat/x @abc1234 · 머지됨 — squash → main @def5678(PR 없음) · 2026-11-01 10:05\n\n## Commits\n- 2026-11-01 10:00 · demo · 🌿 feat/x · `abc1234def` — fix: 시험 · 검증 통과' '- [x] 구현'
 # 살아 있는 작업 pane p2 — working/idle/waiting 모두 닫힐 때까지 자동 완료를 막는다
 for state in working idle waiting; do
   pane=p2
@@ -115,6 +119,7 @@ SCREEN_LOG="$TMP/screen.log"
 PORT=$((47900 + RANDOM % 90))
 # 서버는 임시 HOME 으로 — 진짜 ~/.claude/projects · ~/.codex/sessions 대화 기록을 읽지 않게.
 # 가짜 화면 CLI(python3)가 그 HOME 에 캐시를 쓰다 cleanup 의 rm 과 겹치지 않게 PYTHONDONTWRITEBYTECODE
+start_server() {
 (cd "$CORE" && PATH="$TMP/bin:$PATH" HOME="$TMP/home" ATHENA_LEARN_QUEUE="$TMP/learn-queue" PYTHONDONTWRITEBYTECODE=1 \
   ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock \
   ATHENA_STUDIO_CLI="$TMP/bin/athena-studio-cli" ATHENA_STUDIO_ENDPOINT="$TMP/no-studio/daemon.json" \
@@ -122,6 +127,8 @@ PORT=$((47900 + RANDOM % 90))
   ATHENA_BOARD_PORT=$PORT exec node scripts/board/server.mjs > "$TMP/server.log" 2>&1) &
 SERVER_PID=$!
 athena_test_guard "$SERVER_PID"
+}
+start_server
 for _ in $(seq 1 100); do
   grep -q '남은 빈 칸 2개' "$CORE/plans/task/20261101-plain.md" && ls "$CORE/issues" | grep -q 'demo-old' && break
   sleep 0.2
@@ -161,6 +168,13 @@ const leftovers = (() => { try { return readdirSync(join(core, 'agent-turn')).fi
 check('남은 칸이 있는 자동 완료는 아테나 다음 입력 줄로 남는다', leftovers.some((item) => item?.plan === 'plans/task/20261101-plain.md' && /남은 빈 칸 2개/.test(item.summary)), JSON.stringify(leftovers))
 check('그 줄에 담당 pane 을 같이 적는다(계획서가 보관돼 경로가 바뀌어도 집게)', leftovers.find((item) => item?.plan === 'plans/task/20261101-plain.md')?.lead === 'p1', JSON.stringify(leftovers))
 check('남은 칸이 없으면 남기지 않는다', !leftovers.some((item) => item?.plan === 'plans/task/20261101-empty.md'), JSON.stringify(leftovers))
+
+console.log('── 운영 확인(Live check) 거부 알림')
+for (const kind of ['pr', 'direct']) {
+  const id = `plans/task/20261101-refused-${kind}.md`
+  const mine = leftovers.filter((item) => item?.plan === id)
+  check(`${kind} — Status 그대로 · 담당 아테나 다음 입력 줄 하나(운영 확인 줄을 채워 달라)`, status(`20261101-refused-${kind}`) === 'in_progress' && mine.length === 1 && mine[0].lead === 'p1' && /운영 확인 줄을 채워 주세요/.test(mine[0].summary), JSON.stringify(leftovers))
+}
 
 console.log('── 이어 갈 이슈')
 const files = readdirSync(join(core, 'issues')).sort()
@@ -257,5 +271,24 @@ echo '   결론 기다리기: scripts/review-wait.sh --plan plans/task/20261101-
 directReady().then(verifyPrRequests).then(verifyClosure).then(verifyReviewDispatch).then(() => process.exit(fail)).catch((error) => { console.error(error); process.exit(1) })
 EOF
 code=$?
+
+# 아테나가 줄을 집어 파일이 지워진 뒤 서버를 다시 켜도 같은 계획서 · 이유는 또 남기지 않는다. 이유가 바뀌면(줄은 있는데 후 칸이 빔) 한 번 더
+echo '── 운영 확인 거부 알림은 서버를 다시 켜도 한 번'
+refused_notices() { grep -l "refused-$1" "$CORE"/agent-turn/board-*.json 2>/dev/null | wc -l | tr -d ' '; }
+kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null
+rm -f "$CORE"/agent-turn/board-*.json
+sed -i.bak 's/^- Lead pane: p1$/&\
+- Live check: 전 빈 목록 · 후 <본 것>/' "$CORE/plans/task/20261101-refused-direct.md" && rm -f "$CORE/plans/task/20261101-refused-direct.md.bak"
+: > "$TMP/server.log"
+start_server
+for _ in $(seq 1 100); do
+  grep -q '자동 완료 실패 .*refused-pr' "$TMP/server.log" && grep -q '자동 완료 실패 .*refused-direct' "$TMP/server.log" && break
+  sleep 0.2
+done
+sleep 4   # 한 주기(3초) 더
+if grep -q '자동 완료 실패 .*refused-pr' "$TMP/server.log" && [ "$(refused_notices pr)" = 0 ]; then echo '  ✔ 같은 이유 → 다시 남기지 않음'
+else echo '  ✖ 같은 이유 → 다시 남기지 않음'; tail -5 "$TMP/server.log"; code=1; fi
+if [ "$(refused_notices direct)" = 1 ]; then echo '  ✔ 이유가 바뀌면 한 번 더'
+else echo '  ✖ 이유가 바뀌면 한 번 더'; tail -5 "$TMP/server.log"; code=1; fi
 [ "$code" = 0 ] && echo "✅ 통과"
 exit "$code"

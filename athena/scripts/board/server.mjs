@@ -446,23 +446,44 @@ const checkLearnJev = () => {
 
 // 일반 빈 칸을 남기고 자동 완료했으면 Status 설명 끝에 남은 칸 수를 적는다 — 아테나 pane 에는 넣지 않는다(할 일 없는 알림이 차례 하나를 쓴다 · 2026-11-26)
 const leftoverNote = (plan) => (plan.progress?.open ? ` · 남은 빈 칸 ${plan.progress.open}개` : '')
+// 맡은 아테나의 다음 입력에 붙을 한 줄을 차례 상태 폴더에 남긴다 — 종류(prefix) · 계획서마다 파일 하나
+const leaveForLead = (plan, prefix, line, summary) => {
+  const folder = join(BOOT_PATHS.state, 'agent-turn')
+  mkdirSync(folder, { recursive: true })
+  const name = `${prefix}-${createHash('sha1').update(plan.id).digest('hex').slice(0, 12)}`
+  const item = { id: name, plan: plan.id, lead: String(plan.leadPane).split(/\s+/)[0], line: `[현황판 → 아테나] ${line} · 계획서 ${plan.id}`, summary }
+  writeFileSync(join(folder, `.${name}.tmp`), `${JSON.stringify({ done_missed: [item] })}\n`)
+  renameSync(join(folder, `.${name}.tmp`), join(folder, `${name}.json`))
+}
 // 남은 빈 칸이 있으면 맡은 아테나의 다음 입력에 한 줄 붙게 남긴다(F1 과 같은 길 — 입력 훅 pane-session.py 가 state/agent-turn/*.json 의 done_missed 를 읽는다).
 // 아테나가 남은 일을 이슈로 올릴 계기다 — pane 에 넣지는 않는다. 계획서마다 파일 하나(board-<지문>.json · pane 번호가 아니라 차례 감시는 읽지 않는다).
 // 담당(Lead pane)을 줄에 같이 적는다 — 완료된 계획서는 곧 자동 보관돼 경로가 바뀌니 입력 훅이 그때는 계획서에서 담당을 못 읽는다. 담당이 없으면 집을 쪽이 없어 남기지 않는다
 const noteLeftoverForLead = (plan, reason) => {
   if (!plan.progress?.open || !plan.leadPane) return
   try {
-    const folder = join(BOOT_PATHS.state, 'agent-turn')
-    mkdirSync(folder, { recursive: true })
-    const name = `board-${createHash('sha1').update(plan.id).digest('hex').slice(0, 12)}`
-    const item = { id: name, plan: plan.id, lead: String(plan.leadPane).split(/\s+/)[0], line: `[현황판 → 아테나] 자동 완료 · 계획서 ${plan.id}`, summary: `${reason} — 남은 일은 이슈로 올린다` }
-    writeFileSync(join(folder, `.${name}.tmp`), `${JSON.stringify({ done_missed: [item] })}\n`)
-    renameSync(join(folder, `.${name}.tmp`), join(folder, `${name}.json`))
+    leaveForLead(plan, 'board', '자동 완료', `${reason} — 남은 일은 이슈로 올린다`)
   } catch (error) { console.log(`⚠️ 남은 빈 칸 알림을 남기지 못함 ${plan.id}: ${error.message}`) }
 }
 // 자동 완료 실패는 계획서 · 이유마다 한 번만 찍는다(Live check 거부처럼 고칠 때까지 매 주기 같은 이유가 난다)
 const autoDoneFailNoted = new Set()
-const noteAutoDoneFail = (id, error) => {
+// 운영 확인(Live check) 거부는 맡은 아테나의 다음 입력에도 한 줄 — 아테나가 모르면 계획서가 확인 필요로 계속 남는다.
+// 알린 이유를 파일에 남겨 서버를 다시 켜도 계획서 · 이유마다 한 번만(차례 파일은 아테나가 집으면 지워져 표시로 못 쓴다)
+const LIVE_NOTED_FILE = join(BOOT_PATHS.state, 'live-check-noted.json')
+const noteLiveRefusal = (plan) => {
+  if (!plan.leadPane) return
+  const live = liveCheckReason(readText(join(ROOT, plan.id)) || '', freshConfig())
+  if (!live) return
+  let noted = {}
+  try { noted = JSON.parse(readFileSync(LIVE_NOTED_FILE, 'utf8')) } catch {}
+  if (noted[plan.id] === live) return
+  try {
+    leaveForLead(plan, 'board-live', '자동 완료 거부', `운영 확인 줄을 채워 주세요 — ${live}`)
+    writeAtomic(LIVE_NOTED_FILE, `${JSON.stringify({ ...noted, [plan.id]: live }, null, 2)}\n`)
+  } catch (error) { console.log(`⚠️ 운영 확인 거부 알림을 남기지 못함 ${plan.id}: ${error.message}`) }
+}
+const noteAutoDoneFail = (plan, error) => {
+  const { id } = plan
+  noteLiveRefusal(plan)
   if (autoDoneFailNoted.has(`${id}\n${error}`)) return
   autoDoneFailNoted.add(`${id}\n${error}`)
   console.log(`⚠️ 자동 완료 실패 ${id}: ${error}`)
@@ -496,7 +517,7 @@ const autoDonePlans = async (plans, panesAvailable) => {
     const merged = last.mergedAt ? new Date(last.mergedAt).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 16) : ''
     const reason = `${counted.length > 1 ? `자동 — PR ${counted.length}개 모두 머지됨(마지막 #${last.number} → ${last.base}, ${merged})` : `자동 — PR #${last.number} 이 ${last.base} 에 머지됨(${merged})`}${leftoverNote(plan)}`
     const error = setPlanStatus(plan.id, 'done', reason, mergedMark(counted))
-    if (error) { noteAutoDoneFail(plan.id, error); return }
+    if (error) { noteAutoDoneFail(plan, error); return }
     console.log(`✅ 자동 완료 ${plan.id} — ${reason}`)
     noteLeftoverForLead(plan, reason)
     plan.status = 'done'
@@ -513,7 +534,7 @@ const autoDonePlans = async (plans, panesAvailable) => {
     if (autoDoneDone(planText, direct.mark) && !autoReopenedFor(planText, direct.mark)) continue
     const reason = `자동 — ${direct.why}${leftoverNote(plan)}`
     const error = setPlanStatus(plan.id, 'done', reason, direct.mark)
-    if (error) { noteAutoDoneFail(plan.id, error); continue }
+    if (error) { noteAutoDoneFail(plan, error); continue }
     console.log(`✅ 자동 완료 ${plan.id} — ${reason}`)
     noteLeftoverForLead(plan, reason)
     plan.status = 'done'
@@ -1477,6 +1498,9 @@ const moveCard = (id, column) => {
   return setPlanStatus(id, PLAN_STATUS_OF[column])
 }
 
+// 팩 설정을 다시 읽는다(못 읽으면 켤 때 읽은 것)
+const freshConfig = () => { try { return loadConfig(ROOT) } catch { return config } }
+
 // 계획서 Status 를 바꾼다 — note 가 있으면 뒤 설명을 그걸로 바꾸고, 없으면 상태 값만 바꾸고 설명은 둔다
 const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false, expect = '') => {
   const path = safePath(id, 'plans')
@@ -1493,7 +1517,7 @@ const setPlanStatus = (id, status, note = '', doneMark = '', reopen = false, exp
       if (expect && oldStatus.match(STATUS_WORD)?.[0] !== expect) return say('srv.err.notClosable')
       // 서버 · 데이터 계획서는 운영 확인 줄(- Live check:)이 있어야 done — 사람 이동 · 자동 완료 모두(lib/live-check.mjs · 결정 D1). 팩 설정을 다시 읽어 끄기가 바로 먹는다
       if (status === 'done') {
-        const live = liveCheckReason(text, (() => { try { return loadConfig(ROOT) } catch { return config } })())
+        const live = liveCheckReason(text, freshConfig())
         if (live) return say('srv.err.liveCheck', { reason: live })
       }
       // 상태 값만 바꾸고 뒤의 설명은 둔다

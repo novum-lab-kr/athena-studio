@@ -11,7 +11,7 @@
  * 레포 커밋을 상태 폴더의 따로 둔 워크트리(<상태>/full-verify/<레포>-<종류> · git worktree add --detach)에 꺼내 돌린다 —
  * PR 워크트리는 머지 뒤 정리되고 · 사용자가 고치는 중일 수 있어서. 검증은 reuse.sh 를 거치지 않고 scripts/verify/<레포>.sh 를 바로(재사용 없음)
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readdirSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { ATHENA_ROOT, loadConfig, paths } from './lib/config.mjs'
@@ -19,7 +19,7 @@ import { logEvent } from './lib/events.mjs'
 import { maskSecrets } from './lib/mask.mjs'
 import { autoMergeRepos, prBaseOf } from './lib/pr-auto.mjs'
 import { handoffOn } from './lib/handoff.mjs'
-import { dailyDue, failIssue, failIssueName, seoulDate, shadowOn, verifyOutcome } from './lib/full-verify.mjs'
+import { dailyDue, failAgain, failAgainTitle, failIssue, failIssueName, isFailIssueOf, isOpenIssue, seoulDate, shadowOn, unrunWhy, verifyOutcome } from './lib/full-verify.mjs'
 
 const ROOT = ATHENA_ROOT
 const args = process.argv.slice(2)
@@ -83,6 +83,15 @@ const runVerify = (/** @type {string} */ repo, /** @type {string} */ worktree) =
   return { code: run.status, output: run.stdout ?? '' }
 }
 
+// 그 레포의 열린 실패 이슈(가장 최근) — 없으면 null
+const openFailIssue = (/** @type {string} */ repo) => {
+  for (const name of readdirSync(where.issues).filter((item) => isFailIssueOf(item, repo)).sort().reverse()) {
+    const text = readFileSync(join(where.issues, name), 'utf8')
+    if (isOpenIssue(text)) return { name, text }
+  }
+  return null
+}
+
 /**
  * 하나 돌리기 — 결과는 pass · fail(이슈) · unrun(실행 못 함 — 이슈 없이 사건만)
  * @param {{ kind: 'shadow' | 'daily', repo: string, sha: string, pr?: string, plan?: string }} target
@@ -109,13 +118,20 @@ const runOne = ({ kind, repo, sha, pr = '', plan = '' }) => {
     // 도는 사이 워크트리가 다른 커밋으로 바뀌었으면 결과를 믿지 않는다
     if (!git(worktree, ['rev-parse', 'HEAD']).out.startsWith(sha)) return finish('unrun', { why: '도는 사이 워크트리가 바뀜' })
     const outcome = verifyOutcome(code, output)
-    if (outcome !== 'fail') return finish(outcome, outcome === 'unrun' ? { why: '엄격 모드 건너뜀' } : {})
+    if (outcome !== 'fail') return finish(outcome, outcome === 'unrun' ? { why: unrunWhy(code, output) } : {})
     const date = seoulDate()
     const name = failIssueName({ kind, repo, sha, date })
     const file = join(where.issues, name)
     if (!existsSync(file)) {
       mkdirSync(where.issues, { recursive: true })
       const tail = maskSecrets(output.trimEnd().split('\n').slice(-TAIL_LINES).join('\n')).masked
+      const opened = openFailIssue(repo)
+      if (opened) {
+        // 같은 커밋 · 종류는 한 번만(이슈를 처음 만든 커밋이면 파일 이름에 있다)
+        const known = opened.name.endsWith(`-${kind}-${sha.slice(0, 7)}.md`) || opened.text.includes(`${failAgainTitle({ kind, sha })}\n`)
+        if (!known) appendFileSync(join(where.issues, opened.name), failAgain({ kind, sha, date, pr, plan, tail }))
+        return finish('fail', { issue: `issues/${opened.name}` })
+      }
       writeFileSync(file, failIssue({ kind, repo, sha, date, pr, plan, tail }))
     }
     return finish('fail', { issue: `issues/${name}` })

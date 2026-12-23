@@ -19,12 +19,33 @@ export const seoulDate = (now = Date.now()) => new Date(now).toLocaleString('sv-
 /** @param {Record<string, unknown>} state @param {string} repo */
 export const dailyDue = (state, repo, now = Date.now()) => state?.[repo] !== seoulDate(now)
 
-// 검증 출력 판정 — 진짜 실패(❌ 단계)가 있으면 fail · 엄격 모드 건너뜀만으로 실패했으면 unrun(실행 못 함 — 통과도 실패도 아니다 · 이슈를 만들지 않는다)
+// heavy.sh 가 차례를 못 얻고 포기한 종료 코드 — 검증이 돌지 않았다
+const HEAVY_GIVE_UP = 75
+const LOG_TITLE = /^### ❌ .* 로그 \(/
+const NOT_RUN = /❌ 건너뜀\(엄격 모드\)|❌ 실패 \(exit 75\)/
+// 실패 단계 로그 절(_lib.sh print_summary 의 제목 줄 + 코드 블록)을 뺀 줄 — 단계 결과는 표에 있고 로그 안 글은 판정에 쓰지 않는다
+/** @param {string} output */
+const withoutLogs = (output) => {
+  /** @type {'' | 'title' | 'body'} */
+  let inLog = ''
+  return String(output).split('\n').filter((line) => {
+    if (LOG_TITLE.test(line)) { inLog = 'title'; return false }
+    if (!inLog) return true
+    if (line === '```') inLog = inLog === 'title' ? 'body' : ''
+    return false
+  })
+}
+// 검증 출력 판정 — 진짜 실패(❌ 단계)가 있으면 fail · 엄격 모드 건너뜀이나 차례를 못 얻음(75)만으로 실패했으면 unrun(실행 못 함 — 통과도 실패도 아니다 · 이슈를 만들지 않는다)
 /** @param {number | null} code @param {string} output */
 export const verifyOutcome = (code, output) => {
   if (code === 0) return 'pass'
-  const failed = String(output).split('\n').filter((line) => line.includes('❌') && !line.includes('❌ 건너뜀(엄격 모드)'))
-  return failed.length ? 'fail' : 'unrun'
+  if (code === HEAVY_GIVE_UP) return 'unrun'
+  return withoutLogs(output).some((line) => line.includes('❌') && !NOT_RUN.test(line)) ? 'fail' : 'unrun'
+}
+/** 실행 못 함의 이유 @param {number | null} code @param {string} output */
+export const unrunWhy = (code, output) => {
+  if (code === HEAVY_GIVE_UP || withoutLogs(output).some((line) => line.includes('❌ 실패 (exit 75)'))) return '차례를 못 얻음(heavy.sh 75)'
+  return '엄격 모드 건너뜀'
 }
 
 export const KIND_LABEL = { shadow: '그림자(머지 뒤)', daily: '하루 한 번' }
@@ -58,4 +79,26 @@ ${tail}
 
 ## 할 일
 - 실패 원인을 고친다${kind === 'shadow' ? ' · 놓친 시험이면 scope-tests.mjs 의 고르기 규칙도 고친다' : ''}
+`
+
+// 같은 레포의 아직 안 끝난 전체 검증 실패 이슈 — 있으면 새로 만들지 않고 이어 적는다
+const OPEN_STATUSES = ['open', 'planned', 'in_progress']
+/** @param {string} name @param {string} repo */
+export const isFailIssueOf = (name, repo) => /^\d{8}-/.test(name) && ['shadow', 'daily'].some((kind) => name.slice(9).startsWith(`${repo}-전체-검증-실패-${kind}-`)) && name.endsWith('.md')
+/** @param {string} text */
+export const isOpenIssue = (text) => OPEN_STATUSES.includes(/^---\n[\s\S]*?^status:[ \t]*([a-z_]+)/m.exec(text)?.[1] ?? '')
+
+/**
+ * 열린 실패 이슈에 이어 적을 절 — 제목 줄로 같은 커밋 · 종류를 다시 적지 않는다
+ * @param {{ kind: 'shadow' | 'daily', sha: string }} target
+ */
+export const failAgainTitle = ({ kind, sha }) => `## 다시 실패 — ${KIND_LABEL[kind]} @${String(sha).slice(0, 7)}`
+/** @param {{ kind: 'shadow' | 'daily', sha: string, date: string, pr?: string, plan?: string, tail: string }} target */
+export const failAgain = ({ kind, sha, date, pr = '', plan = '', tail }) => `
+${failAgainTitle({ kind, sha })}
+- ${date} · 커밋 ${sha}${pr ? ` · PR #${pr}` : ''}${plan ? ` · ${plan}` : ''}
+
+\`\`\`
+${tail}
+\`\`\`
 `

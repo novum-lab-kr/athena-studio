@@ -25,12 +25,15 @@ IMAGE = re.compile(r'[\w./~@%+-]+' + EXT + r'\b', re.I)
 def _wrapped(left: str, right: str) -> str:
     """감싼 경로 한 갈래 — 공백이 들면 / · ~/ · ./ · ../ 로 시작해야 한다(따옴표 안 문장을 경로로 읽지 않게)"""
     stop = re.escape(left + right) + r'\n'
-    return re.escape(left) + r'((?:[~.]{0,2}/[^' + stop + r']*?|[^' + stop + r'\s]+?)' + EXT + r')' + re.escape(right)
+    # Markdown 링크 대상은 짝이 맞는 괄호 한 겹까지 경로 글자다 — [시안](/tmp/화면 (1).png)
+    pair = r'|\([^()\n]*\)' if right == ')' else ''
+    return (re.escape(left) + r'((?:[~.]{0,2}/(?:[^' + stop + r']' + pair + r')*?|(?:[^' + stop + r'\s]' + pair + r')+?)'
+            + EXT + r')' + re.escape(right))
 
 
 WRAPPED = re.compile('|'.join(_wrapped(left, right) for left, right in (('](', ')'), ('`', '`'), ('"', '"'), ("'", "'"), ('<', '>'))), re.I)
-# 펜스 줄 — 여는 펜스의 글자(` · ~)와 길이를 기억하고, 같은 글자로 그 길이 이상인 펜스(뒤에 글 없음)에서 닫는다(CommonMark)
-FENCE = re.compile(r'^\s*(`{3,}|~{3,})(.*)$')
+# 펜스 줄 — 여는 펜스의 글자(` · ~)와 길이를 기억하고, 같은 글자로 그 길이 이상인 펜스(뒤에 글 없음)에서 닫는다. 앞 공백은 3칸까지 — 네 칸부터는 들여쓴 예시다(CommonMark)
+FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
 HEADING = re.compile(r'^## ')
 BLOCK_BYTES = 8 * 1024 * 1024
 EDIT_TOOLS = {'Write', 'Edit', 'MultiEdit', 'NotebookEdit'}
@@ -201,15 +204,15 @@ def problem(plan_text: str, transcript: str, bases: list, images: list = None) -
 def images_in(text: str, known: list = None) -> list:
     """글 안의 그림 경로(.png · .jpg · .jpeg · .webp · .gif) — 주소(http)는 뺀다.
     공백이 든 경로는 Markdown 링크 대상 · 따옴표 · 백틱 · <…> 안이거나 known(근거 줄 경로)과 글자 그대로 같을 때 통째로 읽는다"""
-    rest, found = text or '', []
+    rest = text or ''
+    # 감싼 경로를 먼저 끝까지 읽는다 — known 을 먼저 빼면 "<원본>.png (1).png" 처럼 근거 줄 경로로 시작하는 다른 파일을 놓친다
+    found = [next(group for group in match.groups() if group).strip() for match in WRAPPED.finditer(rest)]
+    rest = WRAPPED.sub(' ', rest)
     for path in sorted({path for path in known or [] if path and ' ' in path}, key=len, reverse=True):
         # 경로 전체가 맞을 때만 — 앞뒤에 경로 글자가 붙으면(/tmp/주문 화면.png.webp) 다른 파일이다(문장 끝 마침표는 허용)
         whole = re.compile(r'(?<![\w./~@%+-])' + re.escape(path) + r'(?![\w/~@%+-]|\.[\w./~@%+-])')
         if whole.search(rest):
             found.append(path)
             rest = whole.sub(' ', rest)
-    for match in WRAPPED.finditer(rest):
-        found.append(next(group for group in match.groups() if group).strip())
-    rest = WRAPPED.sub(' ', rest)
     found.extend(IMAGE.findall(rest))
     return [path for path in found if '://' not in path and not path.startswith('//')]

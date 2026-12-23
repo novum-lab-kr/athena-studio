@@ -53,7 +53,7 @@ export const liveAgentsOf = (text, config) => {
 
 /**
  * Checkpoint 절에서 코드 블록 밖의 줄만 — 완료 조건 · 예시로 적은 줄을 근거로 치지 않는다.
- * 문서 처음부터 펜스를 따라가(여는 펜스의 글자 ` · ~ 와 길이 — 같은 글자로 그 길이 이상 · 뒤에 글 없는 줄에서 닫힘) 코드 블록 밖의 `## ` 제목으로만 절의 시작 · 끝을 정한다
+ * 문서 처음부터 펜스를 따라가(여는 펜스의 글자 ` · ~ 와 길이 — 같은 글자로 그 길이 이상 · 뒤에 글 없는 줄에서 닫힘 · 앞 공백 3칸까지) 코드 블록 밖의 `## ` 제목으로만 절의 시작 · 끝을 정한다
  * (scripts/lib/visual_check.py checkpoint_text 와 같은 규칙)
  * @param {string} text
  */
@@ -62,7 +62,7 @@ export const checkpointText = (text) => {
   let inside = false
   const kept = []
   for (const row of text.split('\n')) {
-    const mark = row.match(/^\s*(`{3,}|~{3,})(.*)$/)
+    const mark = row.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
     if (fence) {
       if (mark && mark[1]?.[0] === fence[0] && (mark[1]?.length ?? 0) >= fence.length && !mark[2]?.trim()) fence = ''
       continue

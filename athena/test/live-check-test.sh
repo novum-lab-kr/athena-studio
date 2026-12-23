@@ -45,6 +45,7 @@ check('Checkpoint 밖 · 코드 블록 안 Live check 줄은 근거 아님', liv
 check('Checkpoint 안 · 코드 블록 밖 줄은 근거', liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n\`\`\`\n예시\n\`\`\`\n- Live check: 전 503 · 후 200\n## 지시\n`, config) === '')
 check('실제 Checkpoint 앞 코드 블록 속 예시 제목 · 줄은 Checkpoint 가 아님(펜스 길이 4 · 안에 ``` 든 예시)', liveCheckReason(`# 계획\n## 완료 조건\n\`\`\`\`md\n## Checkpoint\n\`\`\`\n- Live check: 전 503 · 후 200\n\`\`\`\n- Live check: 전 503 · 후 200\n\`\`\`\`\n\n## Checkpoint\n- Agent: api\n## 지시\n`, config).includes('Live check 줄이 없다'))
 check('실제 Checkpoint 안 코드 블록 속 "## 응답" 은 절 끝이 아님 → 뒤 줄이 근거', liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n~~~http\n## 응답\n200\n~~~\n- Live check: 전 503 · 후 200\n## 지시\n`, config) === '')
+check('네 칸 들여쓴 ``` 예시는 펜스가 아님 → 뒤 줄이 근거 · 세 칸은 펜스', liveCheckReason(`# 계획\n## 지시\n    \`\`\`\n\n## Checkpoint\n- Agent: api\n- Live check: 전 503 · 후 200\n`, config) === '' && liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n   \`\`\`\n- Live check: 전 503 · 후 200\n   \`\`\`\n`, config).includes('Live check 줄이 없다'))
 check('줄이 여럿이면 마지막 줄 — 빈 줄 아래 새로 적음 → 통과', liveCheckReason(plan('- Agent: api', '- Live check: 전 <본 것> · 후 <본 것>\n- Live check: 전 500 · 후 200'), config) === '')
 check('isDone — 첫 Status 줄의 상태', isDone('- Status: done') && !isDone('- Status: ready_for_review') && !isDone('# x'))
 const open = plan('- Agent: api'), closed = open.replace('ready_for_review', 'done')

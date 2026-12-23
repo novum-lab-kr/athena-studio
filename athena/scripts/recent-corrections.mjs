@@ -21,8 +21,18 @@ import { leadLogFile } from './lead-log.mjs'
 
 const LINE = /^- (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(?: <[^>]*>)? \[정정\] (.+)$/
 const DAY_MS = 24 * 60 * 60 * 1000
-// 이름 뒤에 붙어도 같은 이름으로 치는 한국어 조사(긴 것 먼저) — 겹쳐 붙은 것(에서는 · 에게도 · 에서부터는)은 셋까지 이어 본다
-const PARTICLES = ['에서', '으로', '에게', '까지', '부터', '처럼', '보다', '이랑', '하고', '은', '는', '이', '가', '을', '를', '의', '에', '로', '와', '과', '도', '만', '랑', '께']
+// 이름 뒤에 붙어도 같은 이름으로 치는 한국어 조사 — 홑조사와 실제로 겹쳐 쓰는 꼴만 적는다(아무 조사나 이어 붙이면 별명 `문` 이 `문의가` 에 맞는다)
+const PLACES = ['에', '에서', '에게', '에게서', '에게로', '한테', '한테서', '께', '로', '으로']
+const RANGES = ['까지', '부터', ...PLACES.flatMap((place) => [`${place}까지`, `${place}부터`])]
+const COMPARES = ['처럼', '보다', '와', '과']
+const JOINERS = [...PLACES, ...RANGES, ...COMPARES, ...PLACES.flatMap((place) => COMPARES.map((compare) => `${place}${compare}`)), '께서', '이랑', '랑', '하고', '만', '만으로', '마다', '밖에', '조차']
+const PARTICLES = [
+  '은', '는', '이', '가', '을', '를', '의', '도', '이나',
+  ...JOINERS,
+  ...JOINERS.flatMap((joiner) => ['는', '도', '의', '만', '만은', '만이', '만을', '만도'].map((tail) => `${joiner}${tail}`)),
+  ...RANGES.flatMap((range) => ['가', '를'].map((tail) => `${range}${tail}`)),
+  '만은', '만이', '만을', '이랑은', '랑은',
+]
 
 /** @param {string} text */
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -38,8 +48,8 @@ export const namesOf = (config, agent) => {
 /** 줄 해시 — 같은 줄은 같은 후보 @param {string} line */
 export const lineHash = (line) => createHash('sha1').update(line.trim()).digest('hex').slice(0, 10)
 
-/** 이름 맞추기 — 앞뒤가 글자 · 숫자 · _ · - 가 아니다(한글 포함 · 뒤의 조사는 셋까지 겹쳐도 허용) @param {string[]} names */
-export const nameMatcher = (names) => new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${names.map(escape).join('|')})(?:${PARTICLES.join('|')}){0,3}(?![\\p{L}\\p{N}_-])`, 'u')
+/** 이름 맞추기 — 앞뒤가 글자 · 숫자 · _ · - 가 아니다(한글 포함 · 뒤에는 PARTICLES 의 조사 하나만 허용) @param {string[]} names */
+export const nameMatcher = (names) => new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${names.map(escape).join('|')})(?:${PARTICLES.join('|')})?(?![\\p{L}\\p{N}_-])`, 'u')
 
 /** 해당하는 최근 [정정] 줄 — 새것이 뒤 · 지금부터 days 일 안(시각까지) @param {string[]} lines @param {string[]} names @param {{ days: number, max: number, now: Date, dropped: (line: string) => boolean }} options */
 export const pickCorrections = (lines, names, { days, max, now, dropped }) => {
