@@ -37,7 +37,9 @@ export const recoverShellStart = async ({ started, readPane, sendKeys, sendText,
       if (started() || now() >= deadline) return false
       return (await rerun()) !== null
     }
-    await wait(EVERY_MS)
+    const left = deadline - now()
+    if (left <= 0) return false
+    await wait(Math.min(EVERY_MS, left))
   }
   return false
 }

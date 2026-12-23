@@ -251,8 +251,16 @@ done
 check "gh 가 느리면 기다리지 않고 (기록 기준)" "$(last_sent | grep -c 'PR #7 draft (기록 기준)$')" 1
 # 걸린 시간으로 재지 않는다(맥이 바쁘면 훅이 뜨는 데만 몇 초) — gh 의 자식이 답하기 전에 꺼졌으면 훅이 기다리지 않고 끊은 것이다
 SLOW_PIDS="$(cat "$FAKE_LOG.gh-pids" 2>/dev/null)"
-for pid in $SLOW_PIDS; do while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; done
-check "느린 gh 는 답을 기다리지 않고 자식까지 끊는다" "$([ -n "$SLOW_PIDS" ] && [ ! -e "$FAKE_LOG.gh-finished" ] && echo 1 || echo 0)" 1
+# 회수되지 않은 좀비(Z)도 꺼진 것으로 본다 — kill -0 은 좀비에도 성공한다. 자식은 20초면 스스로 끝나니 1분이 넘으면 실패
+still_running() { case "$(ps -o stat= -p "$1" 2>/dev/null)" in ''|*Z*) return 1 ;; esac; }
+SLOW_LEFT=0; deadline=$((SECONDS + 60))
+for pid in $SLOW_PIDS; do
+  while still_running "$pid"; do
+    [ "$SECONDS" -lt "$deadline" ] || { SLOW_LEFT=1; break; }
+    sleep 0.2
+  done
+done
+check "느린 gh 는 답을 기다리지 않고 자식까지 끊는다" "$([ -n "$SLOW_PIDS" ] && [ "$SLOW_LEFT" = 0 ] && [ ! -e "$FAKE_LOG.gh-finished" ] && echo 1 || echo 0)" 1
 
 # 멈춤 알림 — 마지막 답에 "⏸ 멈춤: <기다리는 것>" 줄이 있으면 "끝" 대신 멈춤으로 알리고 사건 plan.stop 을 남긴다
 stop_events() { cat "$DATA/state/events.jsonl" "$BODY/.events.jsonl" 2>/dev/null | grep -c '"type":"plan.stop"'; }
