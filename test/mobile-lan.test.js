@@ -66,6 +66,7 @@ function connectPhone(url, keys) {
   return {
     inner,
     closed: () => closed,
+    opened,
     raw: (data) => socket.send(data),
     async hello(macStatic, pub = keys.publicKey) {
       await opened
@@ -205,7 +206,7 @@ test('모르는 열쇠 → hello 답 없이 4401 로 끊음', { timeout: 10_000 
 test('첫 글이 hello 가 아니면 4400', { timeout: 10_000 }, async (t) => {
   const { phone } = await setup(t)
   const other = phone()
-  await sleep(50)
+  await other.opened
   other.raw(Buffer.alloc(40, 1).toString('base64'))
   assert.equal((await waitFor(() => other.closed(), '끊김')).code, CLOSE.badHello)
 })

@@ -164,7 +164,8 @@ node "$SRC/scripts/red-check.mjs" --dir "$TMP/repo" --repo fake --base origin/ma
 RC_PID=$!
 for _ in $(seq 100); do [ -s "$TMP/sleep.pid" ] && break; sleep 0.1; done
 kill -TERM "$RC_PID"; wait "$RC_PID" 2>/dev/null
-sleep 0.3
+# 꺼지는 데 걸리는 시간은 기계마다 다르다 — 둘 다 꺼질 때까지 최대 5초(안 꺼지면 아래에서 실패)
+for _ in $(seq 50); do kill -0 "$(cat "$TMP/sh.pid")" 2>/dev/null || kill -0 "$(cat "$TMP/sleep.pid")" 2>/dev/null || break; sleep 0.1; done
 check "SIGTERM — 테스트 셸 · 그 자식(sleep)까지 꺼짐 · 임시 워크트리 지움" '[ -s "$TMP/sleep.pid" ] && ! kill -0 "$(cat "$TMP/sh.pid")" 2>/dev/null && ! kill -0 "$(cat "$TMP/sleep.pid")" 2>/dev/null && [ "$(git worktree list | wc -l | tr -d " ")" = 1 ] && [ -z "$(ls -A "$TMP/worktrees/.red-check" 2>/dev/null)" ]' "$(git worktree list; ls -A "$TMP/worktrees/.red-check")"
 
 echo "▶ 여러 종류(node · python) — 배열 칸 · 첫 맞는 항목의 run"

@@ -82,7 +82,10 @@ FAKE="$WORK/fakebin"; mkdir -p "$FAKE"; ln -s "$(command -v node)" "$FAKE/claude
 (cd "$B" && exec "$FAKE/codex" -e 'setTimeout(() => {}, 60000)') & C3=$!
 (cd "$ATHENA_DATA_DIR/repos-src/acme-web" && exec "$FAKE/codex" -e 'setTimeout(() => {}, 60000)') & C5=$!
 (cd "$ATHENA_DATA_DIR/repos-src/acme-web" && exec "$FAKE/claude" -e 'setTimeout(() => {}, 60000)') & C4=$!
-sleep 0.5
+# 다섯 다 가짜 claude · codex 로 바뀔 때까지(느린 러너에서는 셸 갈래가 늦게 뜬다)
+for FAKE_PID in "$C1" "$C2" "$C3" "$C4" "$C5"; do
+  for _ in $(seq 1 50); do case "$(ps -o command= -p "$FAKE_PID")" in "$FAKE/"*) break;; esac; sleep 0.1; done
+done
 R="$(A pack busy)"
 check "busy: athena · agent · codex · busyKnown" 'echo "$R" | grep -q "\"kind\":\"athena\"" && echo "$R" | grep -q "\"kind\":\"agent\"" && echo "$R" | grep -q "\"kind\":\"codex\"" && [ "$(echo "$R" | field busyKnown)" = True ]' "$R"
 check "본체 Codex는 아테나 · 레포 Codex는 작업자 종류 유지" 'echo "$R" | python3 -c "import json,sys; rows=json.load(sys.stdin)[\"busy\"]; lead=next(row for row in rows if row[\"pid\"]==int(sys.argv[1])); worker=next(row for row in rows if row[\"pid\"]==int(sys.argv[2])); sys.exit(0 if lead[\"kind\"]==\"athena\" and lead.get(\"engine\")==\"codex\" and worker[\"kind\"]==\"codex\" else 1)" "$C3" "$C5"' "$R"
@@ -511,7 +514,7 @@ R="$(A pack use acme --contract 4 --start-board)"
 check "pack use --start-board → 이 본체 현황판(포트 $PORT)" '[ "$(echo "$R" | field boardStarted)" = "$PORT" ] && [ "$(curl -s "http://127.0.0.1:$PORT/api/state" | field pack.id)" = acme ]' "$R"
 check "ATHENA_BOARD_PORT 가 있어도 레지스트리 포트" '[ "$(ATHENA_BOARD_PORT=4999 node scripts/athena.mjs pack status --json | tail -1 | field boardPort)" = "$PORT" ]'
 TOKEN="$(A pack board-token | field token)"; HDR=(-H "Origin: http://localhost:$PORT" -H "x-board-token: $TOKEN" -H "content-type: application/json")
-check "POST /api/shutdown → 꺼짐 · 토큰 파일 지움" '[ "$(curl -s -X POST "${HDR[@]}" -d "{}" "http://127.0.0.1:$PORT/api/shutdown" | field ok)" = True ] && sleep 0.5 && [ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/api/state")" = 000 ] && [ ! -f "$ATHENA_DATA_DIR/packs/acme/state/board-token" ]'
+check "POST /api/shutdown → 꺼짐 · 토큰 파일 지움" '[ "$(curl -s -X POST "${HDR[@]}" -d "{}" "http://127.0.0.1:$PORT/api/shutdown" | field ok)" = True ] && for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/api/state" || break; sleep 0.1; done && [ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/api/state")" = 000 ] && [ ! -f "$ATHENA_DATA_DIR/packs/acme/state/board-token" ]'
 
 section "팩 지우기(pack delete)"
 check "지금 본체의 팩은 여기서 못 지움 → unsafe" '[ "$(A pack delete acme | field error)" = unsafe ] && [ -d "$ATHENA_DATA_DIR/packs/acme" ]'
