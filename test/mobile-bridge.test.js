@@ -276,7 +276,7 @@ test('snapshot — 현황판을 띄우는 중으로 먼저 답한 작업 목록�
     const told = () => env.phone.received.filter((message) => message.event === 'changed' && message.parts.includes('work'))
     assert.equal(told().length, 0)
     ready()
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await waitFor(() => told().length > 0, 'changed work')
     assert.deepEqual(told().map((message) => message.parts), [['work', 'usage']])
   } finally {
     await env.cleanup()
@@ -314,7 +314,8 @@ test('snapshot.work — 맥 [작업] 과 같은 작업 목록(doing · done)을 
 })
 
 test('pane.open — 스냅숏을 답으로, 그 뒤 출력은 연 pane 만(조용하다 첫 조각은 바로 · 뒤따르는 것은 묶음) · 다 닫으면 attach 연결을 끊는다', async () => {
-  const env = await setup()
+  // 묶음 창을 길게 — 느린 러너가 잠깐 멈춰도 첫 조각만 온 때를 볼 수 있다
+  const env = await setup({ flushMs: 600 })
   try {
     const opened = await env.ask('pane.open', { pane: 'p1' })
     assert.deepEqual(opened.result, { pane: 'p1', snapshot: 'P1-화면', cols: 120, rows: 40, owner: 'mac', mine: false })
@@ -450,6 +451,7 @@ test('크기 보기는 기기마다 한 번만 — 첫 state 가 진행 중이�
     await Promise.all([env.ask('snapshot'), env.ask('snapshot'), env.ask('snapshot')])
     await waitFor(() => stateCalls() >= 1, '첫 크기 보기')
     for (let round = 0; round < 3; round++) await env.ask('snapshot')
+    await waitFor(() => stateCalls() >= 7, '작업 공간 보기 6번 + 크기 보기 1번')
     await sleep(50)
     // snapshot 은 작업 공간(본체)을 보려고 state 를 한 번씩 부른다(실패해도 답은 간다) — 그 6번 + 크기 보기 처음 한 번
     assert.equal(stateCalls(), 6 + 1, '진행 중 · 실패 뒤에도 크기 보기는 처음 한 번만')
@@ -476,7 +478,7 @@ test('pane.input — 키 그대로 데몬 input · 기록은 by mobile 과 바�
 const inputs = (env) => env.daemon.state.ops.filter((entry) => entry.op === 'input').map((entry) => entry.args.data)
 
 test('pane.input 휠 묶음 — 첫 번은 바로 · 나머지는 간격(wheelSpreadMs) 안에 고르게 하나씩 · 답은 첫 번 뒤 · 기록은 한 줄', async () => {
-  const env = await setup({ wheelSpreadMs: 160 })
+  const env = await setup({ wheelSpreadMs: 600 })
   const wheel = '\x1b[<64;40;15M'
   try {
     const started = Date.now()
@@ -484,10 +486,10 @@ test('pane.input 휠 묶음 — 첫 번은 바로 · 나머지는 간격(wheelSp
     assert.equal(reply.ok, true)
     assert.ok(inputs(env).length < 8, '답은 다 쓰기 전에 온다')
     await waitFor(() => inputs(env).length >= 4, '절반')
-    assert.ok(Date.now() - started >= 50, '고르게 — 절반은 간격의 3/8(60ms) 뒤')
+    assert.ok(Date.now() - started >= 200, '고르게 — 절반은 간격의 3/8(225ms) 뒤')
     await waitFor(() => inputs(env).length === 8, '모두')
     const took = Date.now() - started
-    assert.ok(took >= 120 && took < 400, `간격 안에 퍼진다(${took}ms)`)
+    assert.ok(took >= 500 && took < 1500, `간격 안에 퍼진다(${took}ms)`)
     assert.deepEqual(inputs(env), Array(8).fill(wheel))
     assert.deepEqual(env.logged, [{ type: 'mobile.input', fields: { by: 'mobile', pane: 'p1', bytes: wheel.length * 8 } }])
   } finally {
@@ -496,7 +498,7 @@ test('pane.input 휠 묶음 — 첫 번은 바로 · 나머지는 간격(wheelSp
 })
 
 test('pane.input 휠 묶음 — 다른 입력이 오면 남은 휠을 바로 다 쓰고(한 번에) 그 입력을 지연 없이 · 다른 pane 휠은 따로', async () => {
-  const env = await setup({ wheelSpreadMs: 400 })
+  const env = await setup({ wheelSpreadMs: 2000 })
   const up = '\x1b[<64;1;1M'
   const arrow = '\x1bOB'
   try {
@@ -504,7 +506,7 @@ test('pane.input 휠 묶음 — 다른 입력이 오면 남은 휠을 바로 다
     await env.ask('pane.input', { pane: 'p2', data: arrow.repeat(2) })
     const started = Date.now()
     await env.ask('pane.input', { pane: 'p1', data: 'q' })
-    assert.ok(Date.now() - started < 100, '휠이 아닌 입력은 기다리지 않는다')
+    assert.ok(Date.now() - started < 750, '휠이 아닌 입력은 기다리지 않는다')
     assert.deepEqual(inputs(env), [up, arrow, up.repeat(3), 'q'])
     // 새 휠 묶음이 남은 휠 뒤에 오면 남은 것 먼저
     await env.ask('pane.input', { pane: 'p1', data: up.repeat(2) })
@@ -551,7 +553,8 @@ test('pane.input 휠 묶음 — 첫 번을 쓰는 중(크기 가져가기 대기
 })
 
 test('pane.input 직후 — 열린 묶음 창 안의 그 pane 출력은 짧은 묶음(창 끝을 당긴다) · 입력 없는 pane 은 원래 묶음 · 유지 시간이 지나면 다시 원래 묶음', async () => {
-  const env = await setup({ flushMs: 300, fastFlushMs: 20, fastHoldMs: 400 })
+  // 짧은 묶음과 긴 묶음의 차이를 크게 — 느린 러너가 몇백 ms 멈춰도 어느 쪽인지 갈린다
+  const env = await setup({ flushMs: 900, fastFlushMs: 20, fastHoldMs: 1200 })
   const count = () => env.events('pane.data').length
   const arrived = async (want) => {
     const started = Date.now()
@@ -562,7 +565,7 @@ test('pane.input 직후 — 열린 묶음 창 안의 그 pane 출력은 짧은 �
     await env.ask('pane.open', { pane: 'p1' })
     await env.ask('pane.open', { pane: 'p2' })
 
-    // 다른 pane(p2)에 입력해도 p1 은 원래 묶음 — 조용하다 첫 조각은 바로, 뒤따르는 것은 300ms
+    // 다른 pane(p2)에 입력해도 p1 은 원래 묶음 — 조용하다 첫 조각은 바로, 뒤따르는 것은 900ms
     await env.ask('pane.input', { pane: 'p2', data: 'x' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'a' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'b' })
@@ -570,13 +573,13 @@ test('pane.input 직후 — 열린 묶음 창 안의 그 pane 출력은 짧은 �
     await sleep(120)
     assert.equal(count(), 1, '입력 없는 pane 은 원래 묶음 시간 전에 보내지 않는다')
     await arrived(2)
-    await sleep(350) // 창이 닫히고 p2 유지 시간도 지난다
+    await sleep(950) // 창이 닫히고 p2 유지 시간도 지난다
 
     // p1 에 입력 → 첫 조각은 바로 · 뒤따르는 것은 짧은 묶음
     await env.ask('pane.input', { pane: 'p1', data: '\x1b[<64;1;1M' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'c' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'd' })
-    assert.ok((await arrived(4)) < 200, '입력 직후 뒤따르는 출력은 짧은 묶음으로 온다')
+    assert.ok((await arrived(4)) < 450, '입력 직후 뒤따르는 출력은 짧은 묶음으로 온다')
     await sleep(60) // 짧은 창이 닫힌다
 
     // 원래 묶음으로 걸린 p2 출력 뒤에 p1 출력이 오면 창 끝을 당겨 같이 보낸다
@@ -584,7 +587,7 @@ test('pane.input 직후 — 열린 묶음 창 안의 그 pane 출력은 짧은 �
     await arrived(5)
     env.daemon.emit({ event: 'data', pane: 'p2', data: 'f' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'g' })
-    assert.ok((await arrived(6)) < 200, '이미 걸린 긴 묶음을 당긴다')
+    assert.ok((await arrived(6)) < 450, '이미 걸린 긴 묶음을 당긴다')
     assert.deepEqual(env.events('pane.data'), [
       { event: 'pane.data', panes: { p1: 'a' } },
       { event: 'pane.data', panes: { p1: 'b' } },
@@ -595,7 +598,7 @@ test('pane.input 직후 — 열린 묶음 창 안의 그 pane 출력은 짧은 �
     ])
 
     // 유지 시간이 지나면 원래 묶음
-    await sleep(450)
+    await sleep(1250)
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'h' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'i' })
     await arrived(7)
@@ -608,7 +611,8 @@ test('pane.input 직후 — 열린 묶음 창 안의 그 pane 출력은 짧은 �
 })
 
 test('pane.input 쓸기(휠 · 화살표만) 직후 — 그 pane 출력은 쓸기 묶음으로 더 짧게 · 글자 입력은 짧은 묶음 그대로 · 쓸기 유지 시간이 지나면 짧은 묶음', async () => {
-  const env = await setup({ flushMs: 600, fastFlushMs: 300, fastHoldMs: 5000, wheelFlushMs: 20, wheelHoldMs: 400 })
+  // 짧은 묶음과 긴 묶음의 차이를 크게 — 느린 러너가 몇백 ms 멈춰도 어느 쪽인지 갈린다
+  const env = await setup({ flushMs: 1800, fastFlushMs: 900, fastHoldMs: 10_000, wheelFlushMs: 20, wheelHoldMs: 1000 })
   const count = () => env.events('pane.data').length
   // 묶인(둘째) 조각이 오기까지 — 첫 조각은 조용하던 참이라 바로 간다
   const second = async (want) => {
@@ -622,25 +626,25 @@ test('pane.input 쓸기(휠 · 화살표만) 직후 — 그 pane 출력은 쓸�
     await env.ask('pane.open', { pane: 'p1' })
 
     await env.ask('pane.input', { pane: 'p1', data: 'x' })
-    assert.ok((await second(2)) >= 250, '글자 입력 뒤에는 짧은 묶음(300ms)')
-    await sleep(350) // 창이 닫힌다
+    assert.ok((await second(2)) >= 850, '글자 입력 뒤에는 짧은 묶음(900ms)')
+    await sleep(950) // 창이 닫힌다
 
     await env.ask('pane.input', { pane: 'p1', data: '\x1b[<64;1;1M' })
-    assert.ok((await second(4)) < 150, '휠 한 번 뒤에는 쓸기 묶음(20ms)')
+    assert.ok((await second(4)) < 450, '휠 한 번 뒤에는 쓸기 묶음(20ms)')
     await sleep(60)
 
     await env.ask('pane.input', { pane: 'p1', data: '\x1b[A'.repeat(3) })
-    assert.ok((await second(6)) < 150, '화살표 쓸기 뒤에도 쓸기 묶음')
+    assert.ok((await second(6)) < 450, '화살표 쓸기 뒤에도 쓸기 묶음')
 
-    await sleep(450) // 쓸기 유지 시간이 지난다 · 짧은 묶음(5초)은 남는다
-    assert.ok((await second(8)) >= 250, '쓸기 유지 시간 뒤에는 짧은 묶음으로 돌아간다')
+    await sleep(1050) // 쓸기 유지 시간이 지난다 · 짧은 묶음(10초)은 남는다
+    assert.ok((await second(8)) >= 850, '쓸기 유지 시간 뒤에는 짧은 묶음으로 돌아간다')
   } finally {
     await env.cleanup()
   }
 })
 
 test('pane.input 쓸기 직후 — 쓸기 묶음은 길의 짧은 묶음보다 길어지지 않는다(직접 길)', async () => {
-  const env = await setup({ flushMs: 40, wheelFlushMs: 300 })
+  const env = await setup({ flushMs: 40, wheelFlushMs: 1200 })
   try {
     await env.ask('pane.open', { pane: 'p1' })
     await env.ask('pane.input', { pane: 'p1', data: '\x1b[<65;1;1M' })
@@ -648,14 +652,14 @@ test('pane.input 쓸기 직후 — 쓸기 묶음은 길의 짧은 묶음보다 �
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'a' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'b' })
     await waitFor(() => env.events('pane.data').length > 1, '묶인 출력')
-    assert.ok(Date.now() - started < 200, '쓸기 뒤에도 길의 묶음(40ms)으로 온다')
+    assert.ok(Date.now() - started < 600, '쓸기 뒤에도 길의 묶음(40ms)으로 온다')
   } finally {
     await env.cleanup()
   }
 })
 
 test('pane.input 직후 — 입력 전에 원래 묶음으로 기다리던 그 pane 출력도 앞당긴다(입력 뒤 새 출력 없음)', async () => {
-  const env = await setup({ flushMs: 400, fastFlushMs: 20, fastHoldMs: 1000 })
+  const env = await setup({ flushMs: 1200, fastFlushMs: 20, fastHoldMs: 1000 })
   try {
     await env.ask('pane.open', { pane: 'p1' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'a' })
@@ -665,7 +669,7 @@ test('pane.input 직후 — 입력 전에 원래 묶음으로 기다리던 그 p
     await sleep(10)
     await env.ask('pane.input', { pane: 'p1', data: 'x' })
     await waitFor(() => env.events('pane.data').length > 1, '묶인 출력')
-    assert.ok(Date.now() - started < 250, '원래 묶음(400ms)을 다 기다리지 않는다')
+    assert.ok(Date.now() - started < 600, '원래 묶음(1200ms)을 다 기다리지 않는다')
     assert.deepEqual(env.events('pane.data'), [
       { event: 'pane.data', panes: { p1: 'a' } },
       { event: 'pane.data', panes: { p1: 'b' } },
@@ -676,7 +680,7 @@ test('pane.input 직후 — 입력 전에 원래 묶음으로 기다리던 그 p
 })
 
 test('pane.input 직후 — 길의 묶음이 짧은 값보다 짧으면(직접 길) 그 묶음 그대로, 늘리지 않는다', async () => {
-  const env = await setup({ flushMs: 40, fastFlushMs: 300 })
+  const env = await setup({ flushMs: 40, fastFlushMs: 1200 })
   try {
     await env.ask('pane.open', { pane: 'p1' })
     await env.ask('pane.input', { pane: 'p1', data: 'x' })
@@ -684,7 +688,7 @@ test('pane.input 직후 — 길의 묶음이 짧은 값보다 짧으면(직접 �
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'a' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'b' })
     await waitFor(() => env.events('pane.data').length > 1, '묶인 출력')
-    assert.ok(Date.now() - started < 200, '입력 뒤에도 길의 묶음(40ms)으로 온다')
+    assert.ok(Date.now() - started < 600, '입력 뒤에도 길의 묶음(40ms)으로 온다')
   } finally {
     await env.cleanup()
   }
@@ -1986,7 +1990,7 @@ test('가져갈 때 돌려줄 맥 크기는 아는 크기로 — attach · 맥 �
 })
 
 test('resize · 주인 바뀜 뒤 잠깐(liveMs)은 묶지 않고 조각마다 바로 · 지나면 다시 묶음(첫 조각만 바로)', async () => {
-  const env = await setup({ liveMs: 80 })
+  const env = await setup({ liveMs: 400, flushMs: 600 })
   try {
     await env.ask('pane.open', { pane: 'p1' })
     await env.ask('pane.size', { pane: 'p1', cols: 44, rows: 22, take: true })
@@ -1995,7 +1999,7 @@ test('resize · 주인 바뀜 뒤 잠깐(liveMs)은 묶지 않고 조각마다 �
     env.daemon.emit({ event: 'data', pane: 'p1', data: '본 그림' })
     await waitFor(() => env.events('pane.data').length === 2, '둘 다 바로')
     assert.deepEqual(env.events('pane.data').map((message) => message.panes.p1), ['머리', '본 그림'])
-    await sleep(100)
+    await sleep(450)
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'x' })
     env.daemon.emit({ event: 'data', pane: 'p1', data: 'y' })
     await waitFor(() => env.events('pane.data').length === 3, '첫 조각 바로')

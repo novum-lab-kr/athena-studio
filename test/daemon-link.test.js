@@ -120,8 +120,8 @@ test('gh170: 옛 연결의 닫힘이 새 연결이 붙은 뒤에 와도 연결�
     await sleep(40)
     // 새 연결이 살아 있는데 앱이 잃어버렸으면 다음 요청이 연결을 하나 더 만든다
     await ctx.attachScreen()
-    await waitFor(() => daemon.live() >= 1, '연결')
-    assert.equal(daemon.live(), 1, '살아 있는 연결이 하나여야 한다')
+    // 가짜 데몬이 옛 연결의 닫힘을 늦게 알아챌 수 있다 — 하나로 줄 때까지 기다린다(앱이 연결을 더 만들었으면 줄지 않아 실패)
+    await waitFor(() => daemon.live() === 1, '살아 있는 연결 하나')
     sent.length = 0
     daemon.broadcastData('p1', 'x')
     await waitFor(() => dataChunks(sent).length > 0, '출력')
@@ -146,7 +146,7 @@ test('gh170: 떼어 낸 옛 연결이 새 연결이 붙는 중에 닫혀도 끊�
     await attaching
     assert.equal(sent.filter(([channel]) => channel === 'screen:disconnected').length, 0)
     assert.equal(ctx.screenDetached(), false)
-    assert.equal(daemon.live(), 1)
+    await waitFor(() => daemon.live() === 1, '살아 있는 연결 하나')
   } finally {
     await cleanup()
   }
