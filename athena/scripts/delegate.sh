@@ -585,8 +585,9 @@ PYEOF
 # exec 를 쓰지 않는다. exec 는 셸을 교체해 EXIT trap 이 돌지 않아 임시 파일이 남는다.
 {
   echo '#!/usr/bin/env bash'
-  echo "cleanup() { rm -f $(shq "$PROMPT_FILE") $(shq "$RUNNER") $EXTRA_FILES; }"
+  echo "cleanup() { rm -f $(shq "$PROMPT_FILE") $(shq "$RUNNER") $(shq "$RUNNER.started") $EXTRA_FILES; }"
   echo 'trap cleanup EXIT INT TERM'
+  echo ": > $(shq "$RUNNER.started")"   # 실행 줄이 셸 시작 질문에 먹히지 않고 돌았다는 표시(아래 "셸 시작 때의 질문")
   echo "cd $(shq "$WORKDIR") || exit 1"
   # 앱 [Claude Code 설치] 의 공식 설치기는 ~/.local/bin 에 깔고 PATH 를 고치지 않는다 — 셸 설정과 상관없이 claude 를 찾게 뒤에 붙인다
   echo 'export PATH="$PATH:$HOME/.local/bin"'
@@ -793,12 +794,20 @@ fi
 # 셸 시작 때의 질문이 실행 줄을 먹었으면(닫히지 않은 따옴표 quote> · 아직 답을 기다리는 [Y/n]) 실행기는 돈 적이 없다 — 한 번만 다시 넣는다.
 # 새 pane(RUNNER 가 있음)이 시작하지 못했을 때, 그리고 시작을 기다리지 않는 새 workspace 에서만 본다
 if [ -f "${RUNNER:-}" ] && { [ "${START_STATE:-}" = idle ] || { [ -z "${START_STATE:-}" ] && [ -n "${NEW_WS_PANE:-}" ]; }; }; then
-  LAST_LINE="$("$SCREEN" pane read "$PANE" --lines 10 2>/dev/null | sed 's/[[:space:]]*$//' | grep -v '^$' | tail -1)"
+  # 방금 연 workspace 는 셸이 아직 뜨는 중이라 질문이 늦게 나온다 — 실행기가 돌거나 질문이 보일 때까지 다시 읽는다(현황판 30초 한도보다 짧게).
+  # idle 은 위에서 이미 기다렸으니 한 번만
   STUCK=""
-  case "$LAST_LINE" in
-    *'quote>') STUCK=1; "$SCREEN" pane send-keys "$PANE" C-c >/dev/null 2>&1 || true ;;
-    *'[Y/n]') STUCK=1; "$SCREEN" pane send-text "$PANE" n >/dev/null 2>&1 || true ;;   # C-c 는 읽던 .zshrc 까지 끊는다
-  esac
+  STUCK_UNTIL=$SECONDS
+  [ -n "${START_STATE:-}" ] || STUCK_UNTIL=$(( SECONDS + ${ATHENA_SHELL_START_SECONDS:-10} ))
+  while [ -f "$RUNNER" ] && [ ! -f "$RUNNER.started" ]; do
+    LAST_LINE="$("$SCREEN" pane read "$PANE" --lines 10 2>/dev/null | sed 's/[[:space:]]*$//' | grep -v '^$' | tail -1)"
+    case "$LAST_LINE" in
+      *'quote>') STUCK=1; "$SCREEN" pane send-keys "$PANE" C-c >/dev/null 2>&1 || true ;;
+      *'[Y/n]') STUCK=1; "$SCREEN" pane send-text "$PANE" n >/dev/null 2>&1 || true ;;   # C-c 는 읽던 .zshrc 까지 끊는다
+    esac
+    if [ -n "$STUCK" ] || [ "$SECONDS" -ge "$STUCK_UNTIL" ]; then break; fi
+    sleep 1
+  done
   if [ -n "$STUCK" ]; then
     echo "   ⚠ 셸 시작 질문(oh-my-zsh 업데이트 등)이 실행 명령을 먹어 한 번 다시 넣었다"
     sleep 1

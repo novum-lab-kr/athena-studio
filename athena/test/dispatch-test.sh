@@ -72,7 +72,10 @@ elif a[:2] == ['pane','list']: print(json.dumps({'panes':[{'id':'web-pane','tab_
 elif a[:2] == ['pane','split']: print(json.dumps({'pane':{'id':'new-pane'}}))
 elif a[:2] == ['workspace','create']: print(json.dumps({'workspace':{'id':'new-ws','active_tab_id':'web-tab'}}))
 elif a[:2] == ['pane','wait-start']: print('started' if os.path.exists(os.environ['CAPTURE']) else 'idle')
-elif a[:2] == ['pane','read']: print(os.environ.get('FAKE_STUCK') or '$ ')
+elif a[:2] == ['pane','read']:
+    # FAKE_STUCK_LATE — 셸이 아직 뜨는 중이라 첫 읽기는 비고 다음 읽기부터 질문이 보인다
+    reads = [json.loads(line)[:2] for line in open(os.environ['SCREEN_LOG'])].count(['pane','read'])
+    print('' if os.environ.get('FAKE_STUCK_LATE') and reads == 1 else os.environ.get('FAKE_STUCK') or '$ ')
 elif a[:2] == ['pane','run'] and os.environ.get('FAKE_STUCK') and [json.loads(line)[:2] for line in open(os.environ['SCREEN_LOG'])].count(['pane','run']) == 1:
     pass   # 셸 시작 질문이 첫 실행 줄을 먹었다 — 실행기가 돌지 않는다
 elif a[:2] == ['pane','run']:
@@ -133,7 +136,13 @@ elif a[:2] == ['pane','run']:
     env['FAKE_NEW_WS'] = '1'; env['ATHENA_NO_WAIT_START'] = '1'
     result, got, calls = run('claude')
     check('새 workspace · 시작을 기다리지 않아도(현황판) 다시 넣는다', got is not None and count('pane','run')==2, (result.stdout+result.stderr)[-500:])
-    del env['FAKE_NEW_WS'], env['ATHENA_NO_WAIT_START'], env['FAKE_STUCK']
+    env['FAKE_STUCK'] = 'dquote> \n\nquote>'; env['FAKE_STUCK_LATE'] = '1'
+    result, got, calls = run('claude')
+    check('새 workspace 의 질문이 늦게 보여도(첫 읽기는 빔) 다시 읽어 넣는다', got is not None and count('pane','read')==2 and count('pane','run')==2, (result.stdout+result.stderr)[-500:])
+    del env['FAKE_STUCK'], env['FAKE_STUCK_LATE']
+    result, got, calls = run('claude')
+    check('새 workspace 에서 바로 떴으면 화면을 읽지 않고 다시 넣지도 않는다', got is not None and count('pane','read')==0 and count('pane','run')==1, (result.stdout+result.stderr)[-500:])
+    del env['FAKE_NEW_WS'], env['ATHENA_NO_WAIT_START']
     # 에이전트는 Claude Code 로만 — Codex 는 PR 자동 리뷰의 리뷰어만(처리기가 codex exec 를 직접 부른다 · 2026-12-10)
     result, got, calls = run('claude,codex', extra=('--engine','codex'))
     check('--engine codex → pane 생성 전 거부', result.returncode==2 and got is None and not calls and 'Codex 로는 에이전트를 띄우지 않는다' in result.stderr)

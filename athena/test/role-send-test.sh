@@ -58,7 +58,8 @@ case "$1 $2" in
   'pane get') python3 -c 'import json,sys;src=sys.argv[1];panes=json.load(open(src)) if src else [];print(json.dumps({"pane":next((p for p in panes if p["id"]==sys.argv[2]),{})}))' \
       "$([ -f "$FAKE_DIR/panes-get" ] && echo "$FAKE_DIR/panes-get" || echo "$FAKE_DIR/panes")" "$3" ;;   # panes-get 이 있으면 다시 확인 때 그 목록(그사이 바뀐 pane)
   'pane read') if [ -f "$FAKE_DIR/screen-$3" ]; then cat "$FAKE_DIR/screen-$3"; else printf '❯ \n────────\n'; fi ;;   # 기본은 빈 Claude 입력칸
-  'pane run') printf '%s\n' "$4" >> "$FAKE_DIR/sent" ;;   # send-text --enter 는 화면 계층이 pane run 으로 넣는다
+  'pane run') printf '%s\n' "$4" >> "$FAKE_DIR/sent"; cat "$FAKE_REPLIES"/.reply-tech-pm-*.json > "$FAKE_DIR/replies-at-run" 2>/dev/null
+    [ -f "$FAKE_DIR/run-fail" ] && { echo '넣기 실패' >&2; exit 1; } ;;   # send-text --enter 는 화면 계층이 pane run 으로 넣는다
 esac
 exit 0
 CLIEOF
@@ -67,6 +68,7 @@ chmod +x "$WORK/cli/athena-studio-cli"
 cat > "$BODY/scripts/delegate.sh" <<'DELEOF'
 #!/usr/bin/env bash
 { printf '%s\n' "$@"; echo "NO_WAIT=${ATHENA_NO_WAIT_START:-}"; echo '--'; } >> "$FAKE_DIR/delegate"
+cat "$FAKE_REPLIES"/.reply-tech-pm-*.json > "$FAKE_DIR/replies-at-launch" 2>/dev/null   # 띄우는 순간의 답장 기록
 [ -f "$FAKE_DIR/delegate-fail" ] && { echo "pane split 실패" >&2; exit 1; }
 # delegate-register 면 진짜처럼 조금 뒤 목록에 그 역할 pane(p50) 이 잡힌다 — 동시 넘김 시험
 if [ -f "$FAKE_DIR/delegate-register" ]; then
@@ -78,7 +80,7 @@ echo "  (안내 줄)"
 echo "p50  ($1 — 계획서 $3 · workspace 'tea-box' · cwd: x)"
 DELEOF
 chmod +x "$BODY/scripts/delegate.sh"
-export FAKE_DIR="$WORK" FAKE_SESSIONS="$DATA/state/pane-sessions"
+export FAKE_REPLIES="$SEND/sent" FAKE_DIR="$WORK" FAKE_SESSIONS="$DATA/state/pane-sessions"
 
 check() { if [ "$2" = "$3" ]; then echo "  ✔ $1"; else echo "  ✖ $1 (기대 $3 · 실제 $2)"; FAIL=1; fi; }
 has() { if grep -qF -- "$3" "$2" 2>/dev/null; then echo "  ✔ $1"; else echo "  ✖ $1 ($2 에 '$3' 없음)"; FAIL=1; fi; }
@@ -597,6 +599,30 @@ has "ID 없는 답 — 기다리는 pane 이 하나면 그 pane 으로(옛 동�
 check "ID 없는 답은 기록을 지운다(옛 동작)" "$(waiting)" 없음
 printf '{"to":"p25"}' > "$REPLY"; reply '옛 기록의 답\n'
 has "ID 가 없던 옛 기록도 읽는다" "$WORK/log" "pane run p25 [tech → pm] 옛 기록의 답"
+rm -f "$REPLY"
+ASKED="$(ask p25 '넣는 순간 볼 물음')"
+has "요청은 넣기 전에 적는다(받자마자 답해도 ID 로 찾는다)" "$WORK/replies-at-run" "\"${ASKED:-없음}\": \"p25\""
+cp "$WORK/panes" "$WORK/panes.both"
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p26","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+rm -f "$WORK/delegate"; reply "답: ${ASKED:-0}\n닫힌 p25 에게 할 답\n"
+check "요청자 pane 이 닫혔으면 다른 pm 에게 넣지도 새로 띄우지도 않는다" "$(grep -c 'pane run p24' "$WORK/log")-$([ -f "$WORK/delegate" ] && echo 띄움 || echo 안띄움)" 0-안띄움
+check "못 전한 답의 요청 기록은 남는다" "$(waiting)" "p25 1"
+has "보낸 pane 에 못 전한 까닭을 알린다" "$WORK/log" "pane run p26 [role-send] ⚠️ pm 에게 넘기지 못했다 — 요청 ${ASKED:-없음} 을 보낸 pane p25"
+cp "$WORK/panes.both" "$WORK/panes"; touch "$WORK/run-fail"
+ask p24 '넣지 못할 물음' > /dev/null; rm -f "$WORK/run-fail"
+check "넣지 못한 요청만 거둔다(p25 의 요청은 그대로)" "$(waiting)" "p25 1"
+rm -f "$SEND/sent/".reply-*
+printf '[{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"}]' > "$WORK/panes"
+ask p25 '새로 띄울 물음' > /dev/null
+has "새로 띄울 때도 띄우기 전에 적는다" "$WORK/replies-at-launch" '": "p25"'
+check "띄운 pane 이 정해지면 그 pane 기록으로 옮긴다" "$(cd "$SEND/sent" && ls .reply-* 2>/dev/null | tr '\n' ' ')" ".reply-tech-pm-p50.json "
+rm -f "$SEND/sent/".reply-*; touch "$WORK/delegate-fail"
+ask p25 '띄우지 못할 물음' > /dev/null; rm -f "$WORK/delegate-fail"
+check "띄우지 못한 요청은 거둔다" "$(ls "$SEND/sent/".reply-* 2>/dev/null | wc -l | tr -d ' ')" 0
+cp "$WORK/panes.both" "$WORK/panes"; printf '{"to":["p25"],"asks":{"abcd1234":"p25"}}' > "$SEND/sent/.reply-tech-pm-new.json"
+reply '답: abcd1234\n띄우는 중에 온 답\n'
+has "띄우는 중에 온 답도 ID 로 요청자에게" "$WORK/log" "pane run p25 [tech → pm] 띄우는 중에 온 답"
+check "답한 요청은 띄우는 중 기록에서도 지운다" "$(ls "$SEND/sent/".reply-tech-pm-new.json 2>/dev/null | wc -l | tr -d ' ')" 0
 rm -f "$REPLY"
 python3 - "$BODY/scripts/hooks/role-send.py" "$SEND/sent/x.md" <<'PYTEST'
 import importlib.util, multiprocessing, sys

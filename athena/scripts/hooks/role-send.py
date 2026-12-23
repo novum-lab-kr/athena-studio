@@ -218,6 +218,9 @@ def reply_file(job: dict, sender: str, receiver: str, pane: str):
     return pathlib.Path(job['sent']).parent / f'.reply-{sender}-{receiver}-{pane}.json' if PANE_ID.match(pane or '') else None
 
 
+NEW_PANE = 'new'   # 새로 띄우는 동안 pane 번호 대신 — reply_file 이름 자리(진짜 pane 이 정해지면 settle_ask 가 옮긴다)
+
+
 def read_replies(path) -> tuple:
     """답장 기록 — (답을 기다리는 pane 들, {요청 ID: 물은 pane}). 없거나 못 읽으면 빈 값 · 요청 ID 가 없던 옛 기록({'to': pane})도 읽는다"""
     try:
@@ -248,6 +251,66 @@ def reply_pane(waiting: list) -> str:
     return waiting[0] if len(waiting) == 1 else ''
 
 
+def write_replies(path: pathlib.Path, waiting: list, asks: dict) -> None:
+    """답장 기록 쓰기 — 기다리는 pane 이 없으면 지운다. reply_lock 안에서 부른다"""
+    if waiting:
+        path.write_text(json.dumps({'to': waiting, 'asks': asks}), encoding='utf-8')
+    else:
+        path.unlink(missing_ok=True)
+
+
+def add_ask(path: pathlib.Path, ask: str, pane: str) -> None:
+    """요청 하나를 더한다 — reply_lock 안에서 부른다"""
+    waiting, asks = read_replies(path)
+    asks[ask] = pane
+    write_replies(path, waiting if pane in waiting else [*waiting, pane], asks)
+
+
+def drop_ask(path: pathlib.Path, ask: str) -> str:
+    """그 요청만 지우고 물은 pane 을 돌려준다(없으면 '') — reply_lock 안에서 부른다"""
+    waiting, asks = read_replies(path)
+    asked = asks.pop(ask, '')
+    if asked:
+        # 같은 pane 의 다른 요청이 남았으면 계속 기다린다
+        write_replies(path, waiting if asked in asks.values() else [other for other in waiting if other != asked], asks)
+    return asked
+
+
+def forget_ask(job: dict, pane: str) -> None:
+    """넣지 못한 새 요청의 기록만 거둔다. 실패는 무시"""
+    path = reply_file(job, job['to'], job['from'], pane)
+    try:
+        if path:
+            with reply_lock(path):
+                drop_ask(path, job['id'])
+    except OSError:
+        pass
+
+
+def settle_ask(job: dict, pane: str) -> None:
+    """띄우기 전에 적어 둔 요청(NEW_PANE)을 진짜 pane 기록으로 옮긴다 — 이미 없으면 그사이 답이 온 것이라 옮기지 않는다. 실패는 무시(ID 로는 NEW_PANE 기록에서도 찾는다)"""
+    pending, path = reply_file(job, job['to'], job['from'], NEW_PANE), reply_file(job, job['to'], job['from'], pane)
+    try:
+        if path:
+            with reply_lock(path):
+                asked = drop_ask(pending, job['id'])
+                if asked:
+                    add_ask(path, job['id'], asked)
+    except OSError:
+        pass
+
+
+def replies_of(job: dict) -> tuple:
+    """이 넘김을 쓴 pane 이 답할 곳 — (기다리는 pane 들, {요청 ID: 물은 pane}). 띄우는 중에 온 답이면 ID 는 NEW_PANE 기록에 있다.
+    쓰는 쪽과 같은 잠금 안에서 읽는다(쓰는 도중 읽으면 빈 기록으로 보인다)"""
+    path = reply_file(job, job['from'], job['to'], job['pane'])
+    if not path:
+        return [], {}
+    with reply_lock(path):
+        waiting, asks = read_replies(path)
+        return waiting, {**read_replies(reply_file(job, job['from'], job['to'], NEW_PANE))[1], **asks}
+
+
 def remember_reply(job: dict, pane: str, waited: bool) -> None:
     """답이면 답장 기록에서 지운다 — 요청 ID 가 있으면 그 요청만(모르는 ID 면 그대로), 없으면 기다리던 요청 모두(어느 pane 으로 갔든 · 요청자가 여럿이라 못 가렸어도 · 다음 넘김은 새 요청이다).
     답장은 반대 방향 답장 기록을 만들지 않는다(만들면 왕복 뒤 요청한 pane 의 새 요청이 답장으로 오인돼 끝난 pane 으로 간다 · 2026-12-08 리뷰).
@@ -258,21 +321,11 @@ def remember_reply(job: dict, pane: str, waited: bool) -> None:
         return
     try:
         with reply_lock(path):
-            waiting, asks = read_replies(path)
             if not answering:
-                asks[job['id']] = job['pane']
-                if job['pane'] not in waiting:
-                    waiting.append(job['pane'])
+                add_ask(path, job['id'], job['pane'])
             elif job.get('answer'):
-                asked = asks.pop(job['answer'], '')
-                if not asked:
-                    return
-                if asked not in asks.values():  # 같은 pane 의 다른 요청이 남았으면 계속 기다린다
-                    waiting = [other for other in waiting if other != asked]
-            else:
-                waiting = []
-            if waiting:
-                path.write_text(json.dumps({'to': waiting, 'asks': asks}), encoding='utf-8')
+                if not drop_ask(path, job['answer']):
+                    drop_ask(reply_file(job, job['from'], job['to'], NEW_PANE), job['answer'])
             else:
                 path.unlink(missing_ok=True)
     except OSError:
@@ -496,18 +549,34 @@ def deliver(job: dict) -> None:
                          'toPlan': receiver_plan, 'result': 'sent'})
 
 
+def asked_space(backend, job: dict, pane: str) -> str:
+    """요청을 보낸 pane 의 작업 공간 — 지금도 그 역할의 에이전트 pane 이고 다른 아이템으로 바뀌지 않았을 때만. 아니면 ''"""
+    try:
+        info = backend.get_pane(pane)
+        space = str(info.get('workspace_id') or '')
+        return space if role_pane(info, space, job['to']) and item_matches(pane, job['to'], job['item'], True, pane) else ''
+    except Exception:
+        return ''
+
+
 def place(job: dict, head: str) -> tuple:
     """잠금 안 — 받는 pane 을 (다시) 찾아 넣거나 띄운다. (pane, 받는 계획서, 한 일)"""
     backend = screen.get_backend()
     spaces, beside = item_spaces(backend, job)
-    waiting, asks = read_replies(reply_file(job, job['from'], job['to'], job['pane']))
+    waiting, asks = replies_of(job)
     answer_to = asks.get(job['answer'], '') if job.get('answer') else reply_pane(waiting)
     job['ask'] = not job.get('answer') and not waiting  # 답장 기록에 남길 새 요청만 요청 ID 를 보인다
-    found = [(space, *receiver_pane(backend, space, job['to'], job['item'], answer_to, sure)) for space, sure in spaces]
-    found = [hit for hit in found if hit[1]]
-    # 답장이면 요청을 보낸 pane 이 있는 칸이 먼저 · 아니면 앞 칸
-    space, pane, why = next((hit for hit in found if hit[1] == answer_to), found[0] if found else ('', '', ''))
-    state = ready_pane(backend, pane, space, job['to']) if pane else 'gone'
+    known = bool(job.get('answer') and answer_to)  # 요청 ID 로 요청자를 안다 — 그 pane 에만 넣는다(다른 pane 으로 고르거나 새로 띄우지 않는다)
+    if known:
+        space, pane, why = asked_space(backend, job, answer_to), answer_to, ''
+    else:
+        found = [(space, *receiver_pane(backend, space, job['to'], job['item'], answer_to, sure)) for space, sure in spaces]
+        found = [hit for hit in found if hit[1]]
+        # 답장이면 요청을 보낸 pane 이 있는 칸이 먼저 · 아니면 앞 칸
+        space, pane, why = next((hit for hit in found if hit[1] == answer_to), found[0] if found else ('', '', ''))
+    state = ready_pane(backend, pane, space, job['to']) if pane and space else 'gone'
+    if known and state == 'gone':
+        raise RuntimeError(f"요청 {job['answer']} 을 보낸 pane {answer_to} 가 닫혔거나 다른 일을 맡아 넣지 않았다(요청 기록은 남겼다)")
     if state == 'draft':
         raise RuntimeError(f'pane {pane} 입력칸에 보내지 않은 글이 있어(또는 입력칸을 읽지 못해) 넣지 않았다 — 원문 {job["sent"]}')
     if state == 'ok':
@@ -515,16 +584,33 @@ def place(job: dict, head: str) -> tuple:
         if len(line) > LINE_MAX:
             line = line[:LINE_MAX - 1].rstrip() + '…'
         text = f"{head} {line} {tail_of(job)}"
-        done = subprocess.run([str(ATHENA_DIR / 'scripts' / 'screen'), 'pane', 'send-text', pane, text, '--enter', '--wait-start'],
-                              capture_output=True, text=True, timeout=DELIVER_TIMEOUT)
-        if done.returncode != 0:
-            raise RuntimeError(f'pane {pane} 에 넣지 못했다: {(done.stderr or done.stdout).strip()[-200:]}')
+        if job['ask']:
+            remember_reply(job, pane, False)  # 넣기 전에 — 받자마자 답해도 ID 로 찾게
+        try:
+            done = subprocess.run([str(ATHENA_DIR / 'scripts' / 'screen'), 'pane', 'send-text', pane, text, '--enter', '--wait-start'],
+                                  capture_output=True, text=True, timeout=DELIVER_TIMEOUT)
+            if done.returncode != 0:
+                raise RuntimeError(f'pane {pane} 에 넣지 못했다: {(done.stderr or done.stdout).strip()[-200:]}')
+        except Exception:
+            if job['ask']:
+                forget_ask(job, pane)
+            raise
         receiver_plan, how = pane_plan(pane), f"pane {pane} 에 넣음({done.stdout.strip()[-40:] or '확인 못 함'})" + (f' · {why}' if why else '')
     else:
-        pane, receiver_plan = launch(job, beside)
+        if job['ask']:
+            remember_reply(job, NEW_PANE, False)
+        try:
+            pane, receiver_plan = launch(job, beside)
+        except Exception:
+            if job['ask']:
+                forget_ask(job, NEW_PANE)
+            raise
+        if job['ask']:
+            settle_ask(job, pane)
         how = f'pane {pane} 새로 띄움 · 계획서 {receiver_plan}'
         wait_registered(backend, pane, job['to'])
-    remember_reply(job, pane, bool(waiting))
+    if not job['ask']:
+        remember_reply(job, pane, bool(waiting))
     if job.get('answer') and not answer_to:
         how += f" · 요청 {job['answer']} 를 답장 기록에서 못 찾음"
     return pane, receiver_plan, how

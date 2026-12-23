@@ -249,7 +249,7 @@ check "p2mk 번호를 물려받은 나루 대화 → p2mj" "$(fresh_target p2mk 
 record p2mk "$NARU" 2026-12-21T00:00:00+00:00
 check "환경 pane 에도 같은 대화가 잘못 적혔으면 다른 pane 이 먼저" "$(fresh_target p2mk "$NARU")" p2mj
 panes p2mk
-check "다른 pane 이 닫혔으면 이 대화가 적힌 환경 pane" "$(fresh_target p2mk "$NARU")" p2mk
+check "실제 pane 이 닫혀 환경 pane 만 남으면 거절(그 기록은 물려받은 번호로 잘못 적힌 것일 수 있다)" "$(fresh_target p2mk "$NARU")" 거절
 panes p2mj p2mk p2ml; record p2mk "$SHUNG"; record p2ml "$NARU"
 check "떠 있는 다른 pane 둘에 적혀 하나로 못 좁히면 거절" "$(fresh_target p2mk "$NARU")" 거절
 reset; touch "$WORK/bg"; record p2mk "$SHUNG"
@@ -301,6 +301,9 @@ compact pre p2mk "$NARU" >/dev/null
 check "스냅샷도 안 적는다" "$(snapshots)" ""
 check "요청 pane 도 모름" "$(request_pane p2mk "$NARU")" 모름
 check "질문은 요청으로 열지 않고 고르기 창을 둔다(열면 환경 pane 으로 답이 간다)" "$(ask p2mk "$NARU")" "안내 안 엶"
+panes p2mk; record p2mk "$NARU"
+check "실제 pane 이 닫혀 이 대화가 잘못 적힌 환경 pane 만 남아도 요청 pane 은 모름" "$(request_pane p2mk "$NARU")" 모름
+panes p2mj p2mk; record p2mk "$SHUNG"
 rm -f "$WORK/bg"
 compact pre p2mk "$SHUNG" >/dev/null
 check "백그라운드가 아니면 옛 동작(스냅샷)" "$(snapshots)" shung.md

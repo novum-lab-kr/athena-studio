@@ -47,21 +47,22 @@ def headless_claude() -> bool:
 
 
 def background_pane(env_pane: str, session: str = '') -> str:
-    """백그라운드 대화의 실제 pane — 대화 번호(session · 없으면 환경 값)가 적힌 떠 있는 pane. 환경 pane 은 백그라운드 호스트를 띄운 남의 pane 일 수 있어
-    다른 pane 이 없을 때만 쓴다(lead-send.py caller_lead 와 같은 순서). 하나로 좁혀지지 않으면 '' — 남의 pane 에 넣거나 적을 수 있어 고르지 않는다"""
+    """백그라운드 대화의 실제 pane — 대화 번호(session · 없으면 환경 값)가 적힌 떠 있는 pane. 환경 pane 은 백그라운드 호스트를 띄운 남의 pane 일 수 있고
+    그 기록도 물려받은 번호로 잘못 적혔을 수 있어(2026-12-20 p2mk) 이 대화가 적혀 있어도 근거로 치지 않는다.
+    환경 pane 말고 하나로 좁혀지지 않으면 '' — 남의 pane 에 넣거나 적을 수 있어 고르지 않는다"""
     base = pack_state()
     if base is None:
         return ''
     alive = []
     for pane in pane_owner.panes_of_session(base, session or os.environ.get('CLAUDE_CODE_SESSION_ID') or ''):
+        if pane == env_pane:
+            continue
         try:
             screen.get_backend().get_pane(pane)
         except Exception:
             continue   # 닫혔거나 확인하지 못한 pane
         alive.append(pane)
-    others = [pane for pane in alive if pane != env_pane]
-    found = others or alive
-    return found[0] if len(found) == 1 else ''
+    return alive[0] if len(alive) == 1 else ''
 
 
 def caller_pane(session: str = '') -> str:
