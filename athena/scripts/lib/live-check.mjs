@@ -57,6 +57,8 @@ const MARKER = /^([-*+]|\d{1,9}[.)])( +|$)/
 const RULE = /^([-*_])(?: *\1){2,} *$/
 // 문단을 이어 쓴 줄이 될 수 없는 시작(제목 · 인용)
 const BLOCK = /^(?:#{1,6}(?: |$)|>)/
+// 문단 바로 아래에 오면 그 문단을 제목으로 만드는 밑줄
+const UNDERLINE = /^(?:=+|-+)$/
 
 /** 탭을 4칸 자리로 편다 @param {string} line */
 const spreadTabs = (line) => line.split('\t').reduce((joined, part) => `${joined}${' '.repeat(4 - (joined.length % 4))}${part}`)
@@ -64,7 +66,8 @@ const spreadTabs = (line) => line.split('\t').reduce((joined, part) => `${joined
 /**
  * 코드 블록 밖의 줄(원문 그대로) — 규칙은 scripts/lib/markdown_code.py outside_code 와 같다(고치면 같이):
  * 닫는 울타리는 같은 글자 · 같거나 긴 길이 · 뒤에 글 없음 · 앞 공백 3칸까지(목록 항목 안에서는 그 항목의 내용 칸부터 센다) ·
- * 내용 칸보다 덜 들여쓴 글이 나오면 항목과 그 안의 울타리가 같이 끝난다
+ * 내용 칸보다 덜 들여쓴 글이 나오면 항목과 그 안의 울타리가 같이 끝난다 ·
+ * 문단 바로 뒤의 목록 표시는 글이 있고 번호가 1 일 때만 목록이다(이미 연 목록의 다음 항목은 아무 번호나)
  * @param {string} text
  */
 const outsideCode = (text) => {
@@ -74,6 +77,7 @@ const outsideCode = (text) => {
   const columns = []
   let fence = ''
   let paragraph = false
+  let emptyItem = false
   const base = () => columns.at(-1) ?? 0
   for (const line of text.split('\n')) {
     const spread = spreadTabs(line).trimEnd()
@@ -88,28 +92,48 @@ const outsideCode = (text) => {
       fence = '' // 항목이 끝났다 — 이 줄은 코드 밖 글로 다시 본다
     }
     if (!rest) {
+      if (emptyItem) columns.pop() // 글 없는 항목은 빈 줄에서 끝난다
+      emptyItem = false
       paragraph = false
       kept.push(line)
       continue
     }
-    const starts = [FENCE, MARKER, RULE, BLOCK].some((pattern) => pattern.test(rest))
-    if (starts || !paragraph) while (columns.length && indent < base()) columns.pop()
+    emptyItem = false
+    // 네 칸 넘게 들여쓴 줄은 새 블록을 열지 못한다 — 열린 문단이 있으면 그 문단의 이어진 줄이다
+    const outer = columns.findLast((column) => column <= indent) ?? 0
+    const starts = indent - outer <= 3 && [FENCE, MARKER, RULE, BLOCK].some((pattern) => pattern.test(rest))
+    const leaves = indent < base()
+    if (leaves && paragraph && !starts) {
+      kept.push(line)
+      continue
+    }
+    while (columns.length && indent < base()) columns.pop()
+    const continues = paragraph && !leaves
+    if (continues && (indent - base() > 3 || UNDERLINE.test(rest))) {
+      paragraph = indent - base() > 3
+      kept.push(line)
+      continue
+    }
     let column = indent
     while (column - base() <= 3 && !RULE.test(rest)) {
       const [whole = '', mark = '', gap = ''] = rest.match(MARKER) ?? []
       if (!whole) break
-      rest = rest.slice(whole.length)
+      const after = rest.slice(whole.length)
+      if (continues && column === indent && (!after || (/\d/.test(mark) && parseInt(mark, 10) !== 1))) break
+      rest = after
       // 표시 뒤 공백이 다섯 칸 이상이거나 글이 없으면 내용 칸은 표시 다음 한 칸이다
       columns.push(column + mark.length + (rest && gap.length <= 4 ? gap.length : 1))
       column += whole.length
     }
-    const opened = column - base() <= 3 ? rest.match(FENCE)?.[1] : undefined
+    emptyItem = !rest
+    const indentedCode = column - base() > 3
+    const opened = indentedCode ? undefined : rest.match(FENCE)?.[1]
     if (opened) {
       fence = opened
       paragraph = false
       continue
     }
-    paragraph = rest !== '' && !RULE.test(rest) && !BLOCK.test(rest)
+    paragraph = rest !== '' && !indentedCode && !RULE.test(rest) && !BLOCK.test(rest)
     kept.push(line)
   }
   return kept

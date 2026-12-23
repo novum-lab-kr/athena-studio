@@ -48,7 +48,21 @@ for (const [name, before] of [
   ['두 자리 번호 안 겹목록 · 안 닫음', '10. 설명\n    - ```sh\n      ls\n'],
   ['글머리에서 염', '- ```sh\n  ls\n  ```\n'],
 ]) {
-  check(`목록 안 울타리 뒤 실제 Checkpoint 를 읽음 — ${name}`, liveCheckReason(`# 계획\n${before}\n## Checkpoint\n- Agent: api\n- Live check: 전 503 · 후 200\n## 지시\n`, config) === '')
+  // 판정 이유가 아니라 뽑은 줄을 본다 — Checkpoint 를 통째로 놓치면 Agent 줄도 사라져 이유가 똑같이 빈다
+  const found = checkpointText(`# 계획\n${before}\n## Checkpoint\n- Agent: api\n- Live check: 전 503 · 후 200\n## 지시\n`)
+  check(`목록 안 울타리 뒤 실제 Checkpoint 를 읽음 — ${name}`, found === '- Agent: api\n- Live check: 전 503 · 후 200', found)
+}
+// 문단 바로 뒤의 `2.` 는 목록이 아니다(CommonMark — 문단을 끊는 번호 목록은 1 부터) → 울타리는 맨 바깥 것이고 안의 제목 · 줄은 예시다
+const quoted = '   ```md\n## Checkpoint\n- Live check: 전 0건 · 후 1건\n   ```\n'
+for (const [name, before, isExample] of [
+  ['문단 뒤 2.', '설명\n2. 예시\n', true],
+  ['글 없는 번호 뒤 빈 줄', '1.\n\n설명\n2. 예시\n', true],
+  ['문단 뒤 1.', '설명\n1. 예시\n', false],
+  ['목록의 둘째 항목', '1. 설명\n2. 예시\n', false],
+  ['빈 줄 뒤 2.', '설명\n\n2. 예시\n', false],
+]) {
+  const found = checkpointText(`# 계획\n${before}${quoted}`)
+  check(`울타리가 속한 곳 — ${name}`, found.includes('전 0건') === !isExample, found)
 }
 check('목록 안 울타리 속 예시 줄은 근거 아님', checkpointText('## Checkpoint\n10. 예시\n\n    ```md\n- 아님\n').includes('- 아님') && !checkpointText('## Checkpoint\n10. 예시\n\n    ```md\n    안쪽\n    ```\n').includes('안쪽'))
 check('Checkpoint 안 · 코드 블록 밖 줄은 근거', liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n\`\`\`\n예시\n\`\`\`\n- Live check: 전 503 · 후 200\n## 지시\n`, config) === '')
