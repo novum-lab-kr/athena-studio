@@ -96,9 +96,13 @@
 
 **읽을 때**: 모바일 앱(Expo · React Native · 네이티브) 화면을 고쳤을 때 — 사용자가 폰을 들지 않고 바뀐 화면을 보게. 폰(Expo Go · 터널 Metro) 흐름은 그대로 두고 그 옆에 쓴다.
 
-- 도구: `node <athena>/scripts/sim.mjs` — `list` · `boot <기기>` · `open <URL>` · `shot` · `tap <x> <y>` · `swipe`(Android) · `serve` · `unserve`(쓰는 법 파일 맨 위). 좌표는 화면 비율 0..1. iOS 는 `xcrun simctl` · 누르기는 `npx -y serve-sim@0.1.49`(판 고정 · 처음 한 번 내려받기), Android 는 `adb`(PATH → `ANDROID_HOME` → `ANDROID_SDK_ROOT` → `~/Library/Android/sdk`). 도구가 없으면 그 플랫폼만 `list` 에 이유가 나오고 종료 3 — 설치하지 말고 보고에 적는다
-- 순서: `list` → 켜진 기기가 있으면 그것을 쓴다(없을 때만 `boot` — `heavy.sh` 자리를 잡고 켠다) → Metro 가 떠 있는지 본다(없으면 `expo start` 를 `heavy.sh` 로 — 개발 서버라 시작만 자리를 쓴다) → `open exp://127.0.0.1:<포트>` 나 앱 딥링크(`<scheme>://…`)로 바뀐 화면까지 → `shot --plan <계획서>`(계획서 옆 `<이름>.shots/`) → 보고에 붙인다(`reporting.md` "앱 화면 캡처")
-- **켜져 있는 시뮬레이터 · 에뮬레이터 · Metro 는 끄지 않는다** — 사용자가 폰이나 Studio 시뮬레이터 칸에서 쓰는 중일 수 있다. 내가 켠 serve-sim 서버만 `unserve` 로 끈다(시뮬레이터는 그대로). 끝난 뒤 예상 못 한 종료를 보면 다시 켜기 전에 원인부터(`reporting.md`)
+- 도구: `node <athena>/scripts/sim.mjs` — `list` · `boot <기기>` · `shutdown <기기>` · `open <URL>` · `shot` · `tap <x> <y>` · `swipe`(Android) · `serve` · `unserve`(쓰는 법 파일 맨 위). 좌표는 화면 비율 0..1. iOS 는 `xcrun simctl` · 누르기는 `npx -y serve-sim@0.1.49`(판 고정 · 처음 한 번 내려받기), Android 는 `adb`(PATH → `ANDROID_HOME` → `ANDROID_SDK_ROOT` → `~/Library/Android/sdk`). 도구가 없으면 그 플랫폼만 `list` 에 이유가 나오고 종료 3 — 설치하지 말고 보고에 적는다
+- **만드는 동안은 브라우저로 본다** — 브라우저로 볼 수 있는 앱 · 화면이면 폰 크기 창에서 확인하고 캡처한다. 앱마다 브라우저로 되는지 · 켜는 명령은 레포 지식(`docs/knowledge/<레포>/`)에 적는다. 적혀 있지 않으면 레포 스크립트 · 설정을 보고 확인한다
+- **시뮬레이터 · 에뮬레이터는 마지막에 한 번** — 브라우저로 못 보는 것(네이티브 화면 · 제스처 · iOS 에서만 생기는 문제)만 모아서 본다. 볼 것이 없으면 켜지 않는다. 동시에 한 대만 — iOS · Android 를 둘 다 봐야 하면 하나를 끄고 다음 것을 켠다
+- 시뮬레이터 순서: `list` → 켜진 기기가 있으면 그것을 쓴다(없을 때만 `boot` — `heavy.sh` 자리를 잡고 켠다) → Metro 가 떠 있는지 본다(없으면 `expo start` 를 `heavy.sh` 로 — 개발 서버라 시작만 자리를 쓴다) → `open exp://127.0.0.1:<포트>` 나 앱 딥링크(`<scheme>://…`)로 바뀐 화면까지 → `shot --plan <계획서>`(계획서 옆 `<이름>.shots/`) → 내가 켠 serve-sim 서버가 있으면 `unserve` → `shutdown <기기>` → 보고에 붙인다(`reporting.md` "앱 화면 캡처")
+- **켠 에이전트가 확인이 끝나면 바로 끈다** — `shutdown` 은 같은 pane 이 `boot` 로 켠 기기만 끈다. 사용자 · Studio 칸 · 다른 pane 이 켰거나 다른 쪽이 쓰는 중이면 끄지 않고 이유를 찍는다(종료 1). 그때는 `simctl shutdown` · `adb emu kill` 로 우회하지 말고 켜 둔 채 이유를 보고에 적는다. 내가 켜지 않은 기기를 쓴 pane 도 다 보면 `shutdown` 을 부른다 — 기기는 그대로 두고 내 사용 표시만 지워 켠 pane 이 끌 수 있다
+- **Simulator 앱 창을 사용자가 눈으로 보는 중인지는 `shutdown` 이 모른다** — 사용자가 그 기기를 보고 있다고 했거나 이어서 보겠다고 했으면 끄지 않는다
+- **Metro 는 끄지 않는다** — 사용자가 폰 Expo Go 로 쓰는 중일 수 있다. 끝난 뒤 예상 못 한 종료를 보면 다시 켜기 전에 원인부터(`reporting.md`)
 - **루프백 포트는 시뮬레이터끼리 같이 쓴다** — 시뮬레이터 앱은 맥의 127.0.0.1 을 그대로 쓰니, 앱이 고정 포트로 서버를 여는 경우 두 시뮬레이터에 같은 앱을 켜면 둘째가 그 포트를 못 연다. 예: 슝(syung) 앱 지도 서버 `MAP_PORT` 38127(2026-10-30 learn). 하나만 켜서 보거나 그 포트를 쓰는 쪽을 먼저 닫게 사용자에게 알린다
 - 시뮬레이터로 확인하지 못하는 것: 푸시 알림(실기 토큰) · 카메라 · 생체 인증 · 실제 센서 · 성능 · 실기 전용 네이티브 모듈 · 앱스토어 빌드 서명. 이것들은 "실기에서만 확인 가능"으로 보고에 나눠 적는다
-- Studio 의 옆 브라우저 서랍(⌘⇧B) [시뮬레이터] 탭이 같은 `sim.mjs` 를 불러 사용자가 직접 누르며 본다 — 에이전트가 띄운 화면을 사용자가 이어서 볼 수 있다
+- Studio 의 옆 브라우저 서랍(⌘⇧B) [시뮬레이터] 탭이 같은 `sim.mjs` 를 불러 사용자가 직접 누르며 본다 — 에이전트가 띄운 화면을 사용자가 이어서 볼 수 있다(칸이 열려 있으면 `shutdown` 이 끄지 않는다)
