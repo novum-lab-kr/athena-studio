@@ -33,8 +33,10 @@ export const recoverShellStart = async ({ started, readPane, sendKeys, sendText,
       if (now() + SETTLE_MS >= deadline) return false
       // [Y/n] 에 C-c 를 넣으면 읽던 .zshrc 까지 끊는다
       await (isQuote ? sendKeys('C-c') : sendText('n'))
-      await wait(SETTLE_MS)
-      if (started() || now() >= deadline) return false
+      // 넣는 데 오래 걸려 1초를 다 못 기다리면 다시 넣지 않는다 — 마감까지만 기다린다
+      const settle = Math.min(SETTLE_MS, deadline - now())
+      if (settle > 0) await wait(settle)
+      if (settle < SETTLE_MS || started() || now() >= deadline) return false
       return (await rerun()) !== null
     }
     const left = deadline - now()
