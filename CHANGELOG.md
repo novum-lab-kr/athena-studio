@@ -47,14 +47,16 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add simulator shutdown for agents — only devices they started and nothing else is using
 
+### Fixed
+- Fix finished work staying on the board when its learning review kept failing
+- Fix `$` characters changing when a saved lesson is updated
+
 ## 0.101 (v0.101.0 – · Dec 22, 2026)
 
 ### New
 - Simplify agent flow — close panes idle for 24 hours, skip review for docs-only PRs
 
 ### Fixed
-- Fix finished work staying on the board when its learning review kept failing
-- Fix `$` characters changing when a saved lesson is updated
 - Fix new panes stuck on the oh-my-zsh update prompt instead of starting the agent
 - Fix background chats restarting, saving progress or asking questions as another pane
 - Fix role agent replies reaching the wrong pane when several panes asked
