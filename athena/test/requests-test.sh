@@ -525,6 +525,28 @@ m.main()
 PYLC
 }
 check "아테나 맡은 계획서 — Checkpoint 절의 Lead pane 이 이 pane · done · cancelled 아님 · 가장 최근 것(원문에 인용된 Lead pane · Status · 코드 블록 안 Checkpoint 는 안 읽음)" '[ "$(python3 -c "import sys, importlib.util; sys.argv=[\"x\"]; spec=importlib.util.spec_from_file_location(\"hook\", \"scripts/hooks/ask-to-request.py\"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(m.lead_plan(\"pl1\"), m.lead_plan(\"pl9\") or \"-\", m.lead_plan(\"pl3\"), m.lead_plan(\"pl2\"))")" = "plans/task/20261021-lead-new.md - plans/task/20261021-lead-quote-done.md plans/task/20261021-lead-code.md" ]'
+# 목록 항목에서 시작한 코드 울타리 — 같은 항목의 닫는 울타리와 짝짓고(뒤의 실제 Checkpoint 를 놓치지 않게) 그 안의 인용은 읽지 않는다
+FENCED='## Checkpoint\n- Status: in_progress\n- Lead pane: pl4\n'
+printf -- "# 옛 일\n\n$FENCED" > plans/task/20261021-lead-list-old.md
+touch -t 202610210800 plans/task/20261021-lead-list-old.md
+lead_of() { python3 -c 'import sys, importlib.util; pane = sys.argv[1]; sys.argv = ["x"]; spec = importlib.util.spec_from_file_location("hook", "scripts/hooks/ask-to-request.py"); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); print(m.lead_plan(pane))' "$1"; }
+LIST_BAD=""
+list_case() { # $1=이름 $2=Checkpoint 앞 글(printf) — 뒤의 실제 Checkpoint(pl4)를 골라야 한다
+  printf -- "# 목록\n\n## 요청 원문\n$2\n$FENCED" > plans/task/20261021-lead-list.md
+  [ "$(lead_of pl4)" = plans/task/20261021-lead-list.md ] || LIST_BAD="$LIST_BAD $1"
+}
+list_case 글머리 '- ```sh\n  ls\n  ```\n'
+list_case 번호 '1. ~~~\n   ls\n   ~~~\n'
+list_case 겹목록 '- 가\n  - ```\n    ls\n    ```\n'
+list_case 안닫힘 '- ```sh\n  ls\n\n다음 문단\n'
+list_case 두자리번호 '10. 설명\n\n    ```sh\n    ls\n    ```\n'
+list_case 두자리안겹목록 '10. 설명\n    - ```sh\n      ls\n'
+list_case 번호네칸 '1. 확인 절차\n    ```sh\n    ls\n   ```\n'
+list_case 한줄코드 '- ```ls``` 를 돌린다\n'
+check "아테나 맡은 계획서 — 목록 항목 안 코드 블록 뒤의 실제 Checkpoint 를 읽음" '[ -z "$LIST_BAD" ]' "실패:$LIST_BAD"
+printf -- '# 목록 인용\n\n- ```md\n  글\n  ```\n\n```md\n## Checkpoint\n- Lead pane: pl4\n```\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: pl2\n' > plans/task/20261021-lead-list.md
+check "목록 코드 블록 뒤 진짜 코드 블록 안의 Checkpoint 는 여전히 안 읽음" '[ "$(lead_of pl4)" = plans/task/20261021-lead-list-old.md ]' "$(lead_of pl4)"
+rm -f plans/task/20261021-lead-list.md plans/task/20261021-lead-list-old.md
 BEFORE_ROLE="$(ls "$DIR" | wc -l)"
 lead_console pl1 > "$WORK/ask-lead-console.out"
 LCQ="$(python3 -c 'import json,sys,re; print(re.findall(r"r-\d{8}-\d{6}-\w{4}", json.load(open(sys.argv[1]))["hookSpecificOutput"]["permissionDecisionReason"])[0])' "$WORK/ask-lead-console.out")"

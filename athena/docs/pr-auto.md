@@ -193,7 +193,8 @@ PR #267(autoPr + autoMerge)은 PR 하나에 45.9분 · 리뷰 3번 · 검증 5�
 - **그림자** — 처리기가 PR 을 머지한 뒤 `scripts/full-verify.mjs --shadow --repo <레포> --sha <PR HEAD> --pr <번호>` 를 뒤에서 띄운다. 머지 전 검증을 통과한 같은 커밋을 재사용 없이 전체로 다시 — 실패면 "골라 돌린 결과는 통과인데 전체가 실패"(시험 고르기가 놓쳤거나 머지된 코드 문제). 기간은 `lib/full-verify.mjs` `SHADOW_SINCE`(2026-11-08)부터 `SHADOW_DAYS`(7)일 — 지나면 저절로 꺼진다. 팩 설정 `"shadowVerify": false` 면 바로 끔 · `true` 면 기간 뒤에도 켬
 - **하루 한 번** — 현황판이 한 시간마다 `scripts/full-verify.mjs --daily` 를 띄우고, 자동 PR 레포(Actions 로 넘기는 레포는 Actions 가 전체를 돌리니 뺀다)의 `origin/<prBase>` 끝을 오늘(서울 날짜) 아직 안 돌렸으면 돈다(`<상태>/full-verify/daily.json`). `"dailyVerify": false` 면 끔 · 손으로 다시 `--daily --force`
 - 돌리는 법(둘 다) — 레포 커밋을 `<상태>/full-verify/<레포>-<shadow|daily>` 에 따로 둔 워크트리(`git worktree add --detach` — PR 워크트리는 머지 뒤 정리되고 사용자가 고치는 중일 수 있어서)로 꺼내 레포 `scripts/worktree-setup.sh`(`heavy.sh` 로 · 있을 때만)를 돌린 뒤, `reuse.sh` 를 거치지 않고 `scripts/verify/<레포>.sh` 를 `ATHENA_VERIFY_FULL=1` · `ATHENA_VERIFY_NO_REUSE_CORE=1` · `ATHENA_VERIFY_STRICT=1`(건너뜀 허용 · 계획서 · 위임 표시는 걷음)로. 같은 레포 · 종류는 한 번에 하나
-- **실행 못 함은 통과도 실패도 아니다** — 엄격 모드 건너뜀만으로 실패했거나 · 레포 · 검증 스크립트가 없거나 · 워크트리 준비가 실패하면 이슈 없이 `verify.full` 사건 `outcome: unrun` 과 이유만 남긴다(하루 검증은 그날 다시 돌지 않는다 — 한 시간마다 무거운 준비를 되풀이하지 않게)
+- **실행 못 함은 통과도 실패도 아니다** — 엄격 모드 건너뜀이나 차례를 못 얻음(`heavy.sh` 75)만으로 실패했거나 · 레포 · 검증 스크립트가 없거나 · 워크트리 준비가 실패하면 이슈 없이 `verify.full` 사건 `outcome: unrun` 과 이유만 남긴다(하루 검증은 그날 다시 돌지 않는다 — 한 시간마다 무거운 준비를 되풀이하지 않게)
+- **실패 이슈는 레포마다 열린 것 하나** — 같은 레포의 전체 검증 실패 이슈가 아직 열려 있으면(`open` · `planned` · `in_progress`) 새로 만들지 않고 그 이슈에 `## 다시 실패 — <종류> @<커밋>` 절을 이어 적는다(같은 커밋 · 종류는 한 번만)
 - 시험 `test/full-verify-test.sh`(몇 초 · 임시 코어 사본 · 임시 git 레포 · 가짜 검증 스크립트)
 
 ## 리뷰어 — Claude · Codex (결정 D2)

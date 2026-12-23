@@ -568,14 +568,16 @@ print_summary() { # print_summary <레포명> <레포경로>
   echo
   echo "| 단계 | 결과 | 소요 |"
   echo "|---|---|---|"
-  local i
+  local i fence
   for i in "${!STEP_NAMES[@]}"; do
     echo "| \`${STEP_NAMES[$i]}\` | ${STEP_RESULTS[$i]} | ${STEP_SECS[$i]}s |"
   done
   for i in "${!STEP_NAMES[@]}"; do
     case "${STEP_RESULTS[$i]}" in ❌*)
-      echo; echo "### ❌ ${STEP_NAMES[$i]} 로그 (마지막 40줄)"; echo '```'
-      tail -40 "${STEP_LOGS[$i]}"; echo '```' ;;
+      echo; echo "### ❌ ${STEP_NAMES[$i]} 로그 (마지막 40줄)"
+      # 로그 안에 울타리가 있어도 거기서 닫히지 않게 — 로그 줄 머리의 가장 긴 백틱 줄보다 하나 길게(끝 줄에 줄바꿈이 없어도 닫는 울타리는 새 줄에)
+      fence="$(tail -40 "${STEP_LOGS[$i]}" | LC_ALL=C awk 'BEGIN { ticks = "```" } { while (index($0, ticks)) ticks = ticks "`" } END { print ticks }')"
+      echo "$fence"; tail -40 "${STEP_LOGS[$i]}" | LC_ALL=C awk '{ print }'; echo "$fence" ;;
     esac
   done
   # 줄서기 — heavy.sh 가 30초마다 찍는 "⏳" 줄을 부르는 쪽이 걸러도 결과에는 남는다(실행 시간 소요와 따로)
