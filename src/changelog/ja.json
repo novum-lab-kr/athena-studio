@@ -1,4 +1,5 @@
 {
+  "Improve Board issue list — three columns: Action required, In progress, Backlog": "ボードのイシュー一覧の UI を刷新 — Action required・In progress・Backlog の3列",
   "Fix agents sometimes unable to shut down a simulator they started on a busy Mac": "Mac の負荷が高いとき、エージェントが自分で起動したシミュレーターを終了できないことがある問題を修正",
   "Fix late replies to shell startup prompts in new Athena panes — none after 10 seconds": "新しい Athena pane のシェル起動時の質問に遅れて答える問題を修正 — 10秒を過ぎたら答えない",
   "Fix finished work staying on the board when its learning review kept failing": "学習レビューが失敗し続けると、完了した作業がボードに残る問題を修正",

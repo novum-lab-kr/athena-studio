@@ -1,4 +1,5 @@
 {
+  "Improve Board issue list — three columns: Action required, In progress, Backlog": "改版看板问题列表 — Action required、In progress、Backlog 三列",
   "Fix agents sometimes unable to shut down a simulator they started on a busy Mac": "修复 Mac 繁忙时 Agent 有时无法关闭自己启动的模拟器的问题",
   "Fix late replies to shell startup prompts in new Athena panes — none after 10 seconds": "修复新 Athena pane 过晚回答 shell 启动提示的问题 — 超过 10 秒不再回答",
   "Fix finished work staying on the board when its learning review kept failing": "修复学习审查持续失败时已完成的工作一直留在看板上的问题",
