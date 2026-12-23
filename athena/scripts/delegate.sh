@@ -469,6 +469,7 @@ for p in json.load(sys.stdin)['panes']:
     if p.get('tab_id') == '$TAB': print(p['id']); break
 ")"
       PLACEMENT="새 workspace '$REPO_NAME'"
+      NEW_WS_PANE=1   # workspace create 는 --env 를 못 받는다 — 업데이트 질문에 걸렸는지 띄운 뒤 본다(아래 "시작 확인")
     fi
   else
     # 이미 있으면 그 workspace 의 활성 탭에 pane 을 덧붙인다
@@ -485,7 +486,8 @@ except Exception: pass
     BASE="${PICK%% *}"; AUTO_DIR="${PICK#* }"
     [ "$DIR_GIVEN" = 0 ] && [ -n "$AUTO_DIR" ] && DIR="$AUTO_DIR"
     if [ -n "$BASE" ]; then
-      PANE="$("$SCREEN" pane split --target "$BASE" --direction "$DIR" --ratio 0.5 --cwd "$WORKDIR" --no-focus 2>/dev/null | python3 -c "
+      # DISABLE_AUTO_UPDATE — oh-my-zsh 가 셸 시작 때 묻는 "Would you like to update? [Y/n]" 가 실행 줄 첫 글자를 먹는다(2026-12-03). 이 pane 에만 끈다
+      PANE="$("$SCREEN" pane split --target "$BASE" --direction "$DIR" --ratio 0.5 --cwd "$WORKDIR" --env DISABLE_AUTO_UPDATE=true --no-focus 2>/dev/null | python3 -c "
 import sys, json
 try: print(json.load(sys.stdin)['pane']['id'])
 except Exception: pass
@@ -503,7 +505,7 @@ fi
 # 포커스된 pane 을 쓰면 뒤에서 부른 에이전트의 reviewer 가 사용자가 보던 다른 탭(아테나 탭)에 뜬다(2026-10-26 실측).
 # 부른 pane 을 모르면(환경 없음) 화면 계층이 포커스된 pane 으로 대신한다 · --beside 면 그 pane 옆
 if [ -z "$PANE" ]; then
-  OUT="$("$SCREEN" pane split --target "${BESIDE:-self}" --direction "$DIR" --ratio 0.5 --cwd "$WORKDIR" --no-focus)" \
+  OUT="$("$SCREEN" pane split --target "${BESIDE:-self}" --direction "$DIR" --ratio 0.5 --cwd "$WORKDIR" --env DISABLE_AUTO_UPDATE=true --no-focus)" \
     || { echo "pane split 실패: $OUT"; exit 1; }
   PANE="$(printf '%s' "$OUT" | python3 -c 'import sys,json; print(json.load(sys.stdin)["pane"]["id"])')" \
     || { echo "pane id 파싱 실패"; exit 1; }
@@ -787,6 +789,25 @@ if [ -n "${RULE_DOC_NOTES:-}" ]; then printf '%s\n' "$RULE_DOC_NOTES"; fi
 # pane 줄보다 앞에 찍는다
 if [ -z "${START_STATE:-}" ] && [ -n "$LEAD_PANE" ] && [ "${ATHENA_NO_WAIT_START:-}" != 1 ]; then
   START_STATE="$("$SCREEN" pane wait-start "$PANE" --timeout "$(( ${ATHENA_WAIT_START_SECONDS:-30} * 1000 ))" 2>/dev/null)" || START_STATE=""
+fi
+# 셸 시작 때의 질문이 실행 줄을 먹었으면(닫히지 않은 따옴표 quote> · 아직 답을 기다리는 [Y/n]) 실행기는 돈 적이 없다 — 한 번만 다시 넣는다.
+# 새 pane(RUNNER 가 있음)이 시작하지 못했을 때, 그리고 시작을 기다리지 않는 새 workspace 에서만 본다
+if [ -f "${RUNNER:-}" ] && { [ "${START_STATE:-}" = idle ] || { [ -z "${START_STATE:-}" ] && [ -n "${NEW_WS_PANE:-}" ]; }; }; then
+  LAST_LINE="$("$SCREEN" pane read "$PANE" --lines 10 2>/dev/null | sed 's/[[:space:]]*$//' | grep -v '^$' | tail -1)"
+  STUCK=""
+  case "$LAST_LINE" in
+    *'quote>') STUCK=1; "$SCREEN" pane send-keys "$PANE" C-c >/dev/null 2>&1 || true ;;
+    *'[Y/n]') STUCK=1; "$SCREEN" pane send-text "$PANE" n >/dev/null 2>&1 || true ;;   # C-c 는 읽던 .zshrc 까지 끊는다
+  esac
+  if [ -n "$STUCK" ]; then
+    echo "   ⚠ 셸 시작 질문(oh-my-zsh 업데이트 등)이 실행 명령을 먹어 한 번 다시 넣었다"
+    sleep 1
+    if ! "$SCREEN" pane run "$PANE" "$(shell_line "$RUNNER")" >/dev/null; then
+      START_STATE="실패 — 다시 넣지 못했다"
+    elif [ -n "${START_STATE:-}" ]; then
+      START_STATE="$("$SCREEN" pane wait-start "$PANE" --timeout "$(( ${ATHENA_WAIT_START_SECONDS:-30} * 1000 ))" 2>/dev/null)" || START_STATE=""
+    fi
+  fi
 fi
 [ -z "${START_STATE:-}" ] || echo "   시작 확인: $START_STATE"
 echo "$SHIP_LINE"

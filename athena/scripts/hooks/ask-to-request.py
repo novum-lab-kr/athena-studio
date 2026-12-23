@@ -394,7 +394,13 @@ def main() -> None:
     if not questions:
         return
     ids = []
-    pane = caller_pane()
+    pane = caller_pane(str(event.get('session_id') or ''))
+    if not pane and screen.self_info().get('inside'):
+        # 화면 안인데 이 대화의 pane 을 모른다(백그라운드 대화) — 요청을 열면 `request open` 이 환경 pane(남의 pane)을 부른 곳으로 적어 답이 거기로 간다. 고르기 창을 그대로 둔다
+        if not lead:
+            notice = '이 대화의 pane 을 찾지 못해 질문을 스튜디오 [작업] 에 올리지 않았다 — 이 고르기 창에서 사람이 답한다. 답이 늦으면 아테나에 알린다.'
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': notice}}, ensure_ascii=False))
+        return
     # 아테나 pane — 안 보고 있으면 요청으로 바꾸고 막는다. 보고 있거나 포커스를 모르면 pane 창은 두고 [작업] 에도 올린다(막지 않는다)
     watched = lead and not pane_unwatched(pane)
     if watched and not pane:

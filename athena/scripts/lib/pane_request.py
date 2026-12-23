@@ -19,6 +19,7 @@ import time
 ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 import screen  # noqa: E402 — 화면 계층 — pane 을 다루는 곳은 scripts/lib/screen.py 하나
+import pane_owner  # noqa: E402 — 백그라운드 대화는 다른 pane 번호를 물려받는다 — 대화 번호로 실제 pane 찾기
 from studio_lang import language, pick  # noqa: E402 — [작업] 요청 제목 · 본문은 사람이 본다 — 앱 언어로
 
 PANE_ID = re.compile(r'^[\w-]{1,32}$')
@@ -45,9 +46,30 @@ def headless_claude() -> bool:
     return os.environ.get('CLAUDE_CODE_ENTRYPOINT', '').startswith('sdk')
 
 
-def caller_pane() -> str:
+def background_pane(env_pane: str, session: str = '') -> str:
+    """백그라운드 대화의 실제 pane — 대화 번호(session · 없으면 환경 값)가 적힌 떠 있는 pane. 환경 pane 은 백그라운드 호스트를 띄운 남의 pane 일 수 있어
+    다른 pane 이 없을 때만 쓴다(lead-send.py caller_lead 와 같은 순서). 하나로 좁혀지지 않으면 '' — 남의 pane 에 넣거나 적을 수 있어 고르지 않는다"""
+    base = pack_state()
+    if base is None:
+        return ''
+    alive = []
+    for pane in pane_owner.panes_of_session(base, session or os.environ.get('CLAUDE_CODE_SESSION_ID') or ''):
+        try:
+            screen.get_backend().get_pane(pane)
+        except Exception:
+            continue   # 닫혔거나 확인하지 못한 pane
+        alive.append(pane)
+    others = [pane for pane in alive if pane != env_pane]
+    found = others or alive
+    return found[0] if len(found) == 1 else ''
+
+
+def caller_pane(session: str = '') -> str:
+    """이 대화의 pane — 백그라운드 대화면 환경 pane 이 아니라 대화 번호(훅은 이벤트의 session_id)가 적힌 pane. 모르면 ''"""
     try:
         pane = str(screen.self_info().get('pane_id') or '')
+        if pane and pane_owner.in_claude_background(os.getpid()):
+            pane = background_pane(pane, session)
     except Exception:
         return ''
     return pane if PANE_ID.match(pane) else ''

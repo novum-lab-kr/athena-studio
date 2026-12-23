@@ -42,6 +42,7 @@ ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 import screen  # noqa: E402 — 화면 계층 — pane 을 다루는 곳은 scripts/lib/screen.py 하나
 import pane_request  # noqa: E402 — 선택 창(pane_menu) · 기다리는 값 · 팩 데이터 자리
+import pane_owner  # noqa: E402 — 백그라운드 대화는 다른 pane 번호를 물려받는다 — 대화 번호로 실제 pane 찾기
 import lead_rebind  # noqa: E402 — 대화가 바뀐 뒤 계획서 Lead session · lead-send 대기열 옮기기
 import lead_fresh_mark  # noqa: E402 — 물은 때 · 지운 때(30분 안에는 다시 묻지 않는다)
 
@@ -354,6 +355,11 @@ def start(plan: str) -> int:
         return 1
     info = screen.self_info()
     pane = str(info.get('pane_id') or '')
+    if info.get('inside') and pane_owner.in_claude_background(os.getpid()):
+        pane = pane_request.background_pane(pane)
+        if not pane:
+            print('백그라운드 대화가 어느 pane 인지 확인하지 못했다 — 남의 pane 을 비울 수 있어 아무것도 넣지 않는다', file=sys.stderr)
+            return 1
     if not info.get('inside') or not PANE_ID.fullmatch(pane):
         print('화면 pane 안에서만 부른다 — 이 세션의 pane 을 찾지 못했다', file=sys.stderr)
         return 1

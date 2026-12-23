@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 백그라운드 대화가 물려받은 pane 번호 시험 — scripts/hooks/pane-session.py · scripts/lead-send.py caller_lead · scripts/lib/pane_owner.py.
+# 백그라운드 대화가 물려받은 pane 번호 시험 — scripts/hooks/pane-session.py · scripts/lead-send.py caller_lead · scripts/lead-fresh.py · scripts/hooks/compact-checkpoint.py · scripts/lib/pane_request.py · scripts/lib/pane_owner.py.
 # Claude Code 백그라운드 호스트는 처음 띄운 pane 의 환경(ATHENA_STUDIO_PANE_ID)을 물려준다 — 나루 대화(p2mj)가 p2mk 번호로
 # p2mk 기록 · 위임 Lead pane 을 덮은 일(2026-12-20 · issues/20261220-athena-studio-백그라운드-대화가-다른-아테나-pane-번호로-기록됨.md)을
 # pane 기록 흉내 · 가짜 화면 CLI · 가짜 ps(프로세스 조상)로 재현한다. 화면 · claude 를 부르지 않는다 · 몇 초
 #
 # 사용: test/pane-owner-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
-#       HOOK_SRC=<옛 pane-session.py> SEND_SRC=<옛 lead-send.py> test/pane-owner-test.sh → 고치기 전과 비교(옛 코드는 ✖ 가 나야 한다)
+#       HOOK_SRC=<옛 pane-session.py> SEND_SRC=<옛 lead-send.py> FRESH_SRC=<옛 lead-fresh.py> COMPACT_SRC=<옛 compact-checkpoint.py> REQUEST_SRC=<옛 pane_request.py> ASK_SRC=<옛 ask-to-request.py> test/pane-owner-test.sh → 고치기 전과 비교(옛 코드는 ✖ 가 나야 한다)
 . "$(dirname "$0")/_lib.sh"
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,6 +18,10 @@ mkdir -p "$BODY/scripts/lib" "$BODY/scripts/hooks" "$BODY/plans/task" "$SESSIONS
 cp "$SRC"/scripts/lib/*.py "$SRC"/scripts/lib/*.mjs "$SRC"/scripts/lib/*.json "$BODY/scripts/lib/"
 cp "${HOOK_SRC:-$SRC/scripts/hooks/pane-session.py}" "$BODY/scripts/hooks/pane-session.py"
 cp "${SEND_SRC:-$SRC/scripts/lead-send.py}" "$BODY/scripts/lead-send.py"
+cp "${FRESH_SRC:-$SRC/scripts/lead-fresh.py}" "$BODY/scripts/lead-fresh.py"
+cp "${COMPACT_SRC:-$SRC/scripts/hooks/compact-checkpoint.py}" "$BODY/scripts/hooks/compact-checkpoint.py"
+cp "${ASK_SRC:-$SRC/scripts/hooks/ask-to-request.py}" "$BODY/scripts/hooks/ask-to-request.py"
+[ -n "${REQUEST_SRC:-}" ] && cp "$REQUEST_SRC" "$BODY/scripts/lib/pane_request.py"
 ln -s "$DATA" "$BODY/.pack-data"
 BODY_REAL="$(cd "$BODY" && pwd -P)"
 
@@ -60,7 +64,7 @@ panes() {   # <id>… — 떠 있는 본체 아테나 pane(claude)
   printf '[%s]' "$out" > "$WORK/panes"
 }
 plan() {   # <이름> <Lead pane> <Lead session>
-  printf '# %s\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: %s\n- Lead session: %s\n' "$1" "$2" "$3" > "$BODY/plans/task/$1.md"
+  printf '# %s\n\n## Checkpoint\n- Status: in_progress\n- Lead pane: %s\n- Lead session: %s\n- Work ref: 없음\n' "$1" "$2" "$3" > "$BODY/plans/task/$1.md"
 }
 plan_session() { sed -n 's/^- Lead session: //p' "$BODY/plans/task/$1.md"; }
 transcript() {   # <파일> [앞 대화…] — Claude Code 대화 기록 앞쪽(derived-from 줄은 옛 것부터)
@@ -221,6 +225,87 @@ hook.owner_pane = lambda env, event: ('p2mj', ['$NARU_OLD'], '$NARU_OLD')
 sys.stdin = io.StringIO(json.dumps({'session_id': '$NARU', 'prompt': '계속', 'cwd': '$BODY'}))
 hook.main()" >/dev/null
 check "근거가 그대로면 p2mj 를 이어진 대화로" "$(session_of p2mj)" "$NARU"
+
+echo "▶ 새로 시작(lead-fresh.py) — 백그라운드 대화는 환경 pane(p2mk · 남의 창)이 아니라 대화가 적힌 pane 을 비운다 · 모르면 아무것도 안 넣는다"
+fresh_target() {   # <환경 pane> <대화> — lead-fresh.py 가 처리기를 붙이는 pane(실제로 띄우지 않고 고른 인자만 본다) · 거절이면 "거절"
+  printf '# 새로\n\n## Checkpoint\n- Updated: %s / 아테나\n- Status: in_progress\n' "$(date '+%Y-%m-%d %H:%M')" > "$BODY/plans/task/fresh.md"
+  env -u ATHENA_AGENT -u ATHENA_PLAN -u ATHENA_ROLE -u CODEX_THREAD_ID PATH="$WORK/bin:$PATH" ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID="$1" CLAUDE_CODE_SESSION_ID="$2" \
+    ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" python3 -c '
+import contextlib, importlib.util, io, sys
+sys.path.insert(0, sys.argv[1].rsplit("/", 1)[0] + "/lib")
+spec = importlib.util.spec_from_file_location("fresh", sys.argv[1]); fresh = importlib.util.module_from_spec(spec); spec.loader.exec_module(fresh)
+started = []
+real = fresh.subprocess.Popen
+def popen(args, **more):
+    if "--worker" not in args: return real(args, **more)   # 가짜 ps · 화면 CLI 는 그대로
+    started.append(args[args.index("--worker") + 1])
+fresh.subprocess.Popen = popen
+with contextlib.redirect_stdout(io.StringIO()): code = fresh.start("plans/task/fresh.md")
+print(started[0] if code == 0 and started else "거절")' "$BODY/scripts/lead-fresh.py" 2>/dev/null
+}
+reset; touch "$WORK/bg"
+record p2mj "$NARU"; record p2mk "$SHUNG"
+check "p2mk 번호를 물려받은 나루 대화 → p2mj" "$(fresh_target p2mk "$NARU")" p2mj
+record p2mk "$NARU" 2026-12-21T00:00:00+00:00
+check "환경 pane 에도 같은 대화가 잘못 적혔으면 다른 pane 이 먼저" "$(fresh_target p2mk "$NARU")" p2mj
+panes p2mk
+check "다른 pane 이 닫혔으면 이 대화가 적힌 환경 pane" "$(fresh_target p2mk "$NARU")" p2mk
+panes p2mj p2mk p2ml; record p2mk "$SHUNG"; record p2ml "$NARU"
+check "떠 있는 다른 pane 둘에 적혀 하나로 못 좁히면 거절" "$(fresh_target p2mk "$NARU")" 거절
+reset; touch "$WORK/bg"; record p2mk "$SHUNG"
+check "대화가 어디에도 안 적혔으면 거절(p2mk 를 비우지 않는다)" "$(fresh_target p2mk "$NARU")" 거절
+check "대화 번호가 없으면 거절" "$(fresh_target p2mk "")" 거절
+rm -f "$WORK/bg"
+check "백그라운드가 아니면 옛 동작(환경 pane)" "$(fresh_target p2mk "$SHUNG")" p2mk
+
+echo "▶ 압축 훅 · 요청 — 백그라운드 대화는 환경 pane(p2mk)의 계획서에 스냅샷 · 안내를 적지 않고 요청도 그 pane 으로 열지 않는다"
+pane_env() {   # <환경 pane> <명령…> — 아테나 대화의 훅 환경(대화 번호는 환경이 아니라 훅 입력으로만)
+  local pane="$1"; shift
+  env -u ATHENA_AGENT -u ATHENA_PLAN -u ATHENA_ROLE -u CLAUDE_CODE_SESSION_ID -u CODEX_THREAD_ID PATH="$WORK/bin:$PATH" ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID="$pane" \
+    ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/cli/athena-studio-cli" "$@" 2>/dev/null
+}
+compact() {   # <pre|post> <환경 pane> <대화>
+  printf '{"session_id":"%s","trigger":"auto","source":"compact","cwd":"%s"}' "$3" "$BODY" | pane_env "$2" python3 "$BODY/scripts/hooks/compact-checkpoint.py" "$1"
+}
+snapshots() { grep -l '^- Auto snapshot:' "$BODY"/plans/task/*.md 2>/dev/null | xargs -n1 basename 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+told() { compact post "$1" "$2" | python3 -c 'import sys; text=sys.stdin.read(); print("못 찾음" if "묶인 계획서를 찾지 못했다" in text else " ".join(name for name in ("naru.md", "shung.md") if name in text))'; }
+request_pane() {   # <환경 pane> <대화>
+  pane_env "$1" python3 -c '
+import inspect, sys
+sys.path.insert(0, sys.argv[1])
+import pane_request
+print(pane_request.caller_pane(*([sys.argv[2]] if inspect.signature(pane_request.caller_pane).parameters else [])) or "모름")' "$BODY/scripts/lib" "$2"
+}
+# 가짜 bin/athena — 요청 열기 인자를 적는다. ask <환경 pane> <대화> → "<훅 결정 deny|안내|없음> <연 요청의 --pane|안 엶>"
+mkdir -p "$BODY/bin"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$FAKE_DIR/asked"\necho '"'"'{"ok":true,"request":{"id":"r-20261223-000000-abcd"}}'"'"'\n' > "$BODY/bin/athena"; chmod +x "$BODY/bin/athena"
+ask() {
+  rm -f "$WORK/asked"
+  local out; out="$(printf '{"session_id":"%s","tool_input":{"questions":[{"question":"어느 쪽?","options":[{"label":"가"},{"label":"나"}]}]}}' "$2" | pane_env "$1" env ATHENA_AGENT=athena-studio-fe python3 "$BODY/scripts/hooks/ask-to-request.py")"
+  case "$out" in *'"deny"'*) printf 'deny ' ;; *additionalContext*) printf '안내 ' ;; *) printf '없음 ' ;; esac
+  if [ -f "$WORK/asked" ]; then sed -n 's/.*--pane \([^ ]*\).*/\1/p;t
+s/.*/pane 없이 엶/p' "$WORK/asked"; else echo '안 엶'; fi
+}
+reset; touch "$WORK/bg"
+record p2mj "$NARU"; record p2mk "$SHUNG"
+plan naru p2mj "$NARU"; plan shung p2mk "$SHUNG"
+check "압축 뒤 안내는 나루 계획서만" "$(told p2mk "$NARU")" naru.md
+compact pre p2mk "$NARU" >/dev/null
+check "압축 직전 스냅샷은 나루 계획서에만" "$(snapshots)" naru.md
+check "요청은 p2mj 로" "$(request_pane p2mk "$NARU")" p2mj
+check "질문도 p2mj 요청으로 연다" "$(ask p2mk "$NARU")" "deny p2mj"
+reset; touch "$WORK/bg"
+record p2mk "$SHUNG"; plan shung p2mk "$SHUNG"
+check "대화가 어디에도 안 적혔으면 묶인 계획서를 못 찾았다고 안내(p2mk 계획서로 이어 가라고 하지 않는다)" "$(told p2mk "$NARU")" "못 찾음"
+compact pre p2mk "$NARU" >/dev/null
+check "스냅샷도 안 적는다" "$(snapshots)" ""
+check "요청 pane 도 모름" "$(request_pane p2mk "$NARU")" 모름
+check "질문은 요청으로 열지 않고 고르기 창을 둔다(열면 환경 pane 으로 답이 간다)" "$(ask p2mk "$NARU")" "안내 안 엶"
+rm -f "$WORK/bg"
+compact pre p2mk "$SHUNG" >/dev/null
+check "백그라운드가 아니면 옛 동작(스냅샷)" "$(snapshots)" shung.md
+check "백그라운드가 아니면 옛 동작(안내)" "$(told p2mk "$SHUNG")" shung.md
+check "백그라운드가 아니면 옛 동작(요청)" "$(request_pane p2mk "$SHUNG")" p2mk
 
 echo "▶ derived-from 읽기 — 가까운 앞 대화부터 · 없는 파일 · 깨진 줄"
 python3 - "$BODY/scripts/lib" "$WORK" <<'PYTEST'

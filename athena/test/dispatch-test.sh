@@ -66,10 +66,15 @@ a=sys.argv[1:]
 with open(os.environ['SCREEN_LOG'], 'a') as f: f.write(json.dumps(a)+'\\n')
 if a == ['inside']: sys.exit(0)
 if a[:1] == ['self']: print('SCREEN_PANE_ID=lead1'); sys.exit(0)
-if a == ['workspace','list']: print(json.dumps({'workspaces':[{'id':'web-ws','label':'web'}]}))
+if a == ['workspace','list']: print(json.dumps({'workspaces':[] if os.environ.get('FAKE_NEW_WS') else [{'id':'web-ws','label':'web'}]}))
 elif a[:2] == ['workspace','get']: print(json.dumps({'workspace':{'active_tab_id':'web-tab'}}))
 elif a[:2] == ['pane','list']: print(json.dumps({'panes':[{'id':'web-pane','tab_id':'web-tab','cols':100,'rows':30}]}))
 elif a[:2] == ['pane','split']: print(json.dumps({'pane':{'id':'new-pane'}}))
+elif a[:2] == ['workspace','create']: print(json.dumps({'workspace':{'id':'new-ws','active_tab_id':'web-tab'}}))
+elif a[:2] == ['pane','wait-start']: print('started' if os.path.exists(os.environ['CAPTURE']) else 'idle')
+elif a[:2] == ['pane','read']: print(os.environ.get('FAKE_STUCK') or '$ ')
+elif a[:2] == ['pane','run'] and os.environ.get('FAKE_STUCK') and [json.loads(line)[:2] for line in open(os.environ['SCREEN_LOG'])].count(['pane','run']) == 1:
+    pass   # 셸 시작 질문이 첫 실행 줄을 먹었다 — 실행기가 돌지 않는다
 elif a[:2] == ['pane','run']:
     # 실행기 내용도 남긴다(reviewer 쓰기 자리 확인용) — 실행이 끝나면 delegate.sh 가 지운다
     # 맥 bash 3.2 printf %q 는 한글 바이트마다 역슬래시를 넣어 UTF-8 로는 깨진다(bash 는 그대로 읽는다 — 한글 계획서 경로 · --plan new)
@@ -115,6 +120,20 @@ elif a[:2] == ['pane','run']:
             check(name+' → Claude --add-dir 은 본체 하나', dirs == [os.path.realpath(core)])
         check(name+' → 주 도구 기록 파일을 쓰지 않는다', not (core / '.athena-main-tool.json').exists())
         check(name+' → 임시 실행기·컨텍스트 정리', not any(root.glob('hermes-*')))
+    # oh-my-zsh 업데이트 질문이 실행 줄을 먹는 일(2026-12-03) — 나눈 pane 은 질문을 끄고, 그래도 먹혔으면 한 번만 다시 넣는다
+    result, got, calls = run('claude')
+    count = lambda *head: sum(1 for call in calls if isinstance(call, list) and call[:len(head)] == list(head))
+    check('나눈 pane 은 oh-my-zsh 업데이트 질문을 끈다', any(isinstance(call, list) and call[:2]==['pane','split'] and 'DISABLE_AUTO_UPDATE=true' in call and call[call.index('DISABLE_AUTO_UPDATE=true')-1]=='--env' for call in calls))
+    check('정상으로 떴으면 다시 넣지 않는다', count('pane','run')==1 and '다시 넣었다' not in result.stdout)
+    for stuck, fix in (("dquote> \n\nquote>", ['pane','send-keys','new-pane','C-c']), ('[oh-my-zsh] Would you like to update? [Y/n] ', ['pane','send-text','new-pane','n'])):
+        env['FAKE_STUCK'] = stuck
+        result, got, calls = run('claude')
+        lines = result.stdout.strip().splitlines()
+        check(f'{fix[1]} 로 풀고 한 번 다시 넣기 → 시작 · 알림은 pane 줄보다 앞', got is not None and count('pane','run')==2 and fix in calls and '다시 넣었다' in result.stdout and '시작 확인: started' in result.stdout and bool(lines) and lines[-1].startswith('new-pane  ('), (result.stdout+result.stderr)[-500:])
+    env['FAKE_NEW_WS'] = '1'; env['ATHENA_NO_WAIT_START'] = '1'
+    result, got, calls = run('claude')
+    check('새 workspace · 시작을 기다리지 않아도(현황판) 다시 넣는다', got is not None and count('pane','run')==2, (result.stdout+result.stderr)[-500:])
+    del env['FAKE_NEW_WS'], env['ATHENA_NO_WAIT_START'], env['FAKE_STUCK']
     # 에이전트는 Claude Code 로만 — Codex 는 PR 자동 리뷰의 리뷰어만(처리기가 codex exec 를 직접 부른다 · 2026-12-10)
     result, got, calls = run('claude,codex', extra=('--engine','codex'))
     check('--engine codex → pane 생성 전 거부', result.returncode==2 and got is None and not calls and 'Codex 로는 에이전트를 띄우지 않는다' in result.stderr)

@@ -370,7 +370,7 @@ os.environ.pop('ATHENA_PLAN', None)  # 아테나 세션에는 계획서 환경�
 mode = sys.argv[1]
 sys.argv = ['ask-to-request.py', 'lead']
 spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/ask-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.caller_pane = lambda: '' if mode == 'nopane' else 'pt1'
+m.caller_pane = lambda session='': '' if mode == 'nopane' else 'pt1'
 class Backend:
     def get_pane(self, pane):
         if mode == 'error': raise RuntimeError('x')
@@ -419,7 +419,7 @@ import sys, io, os, importlib.util
 os.environ['ATHENA_AGENT'] = sys.argv[1]
 sys.argv = ['ask-to-request.py']
 spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/ask-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.caller_pane = lambda: 'pr1'
+m.caller_pane = lambda session='': 'pr1'
 sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
 m.main()
 PYROLE
@@ -487,7 +487,7 @@ import sys, io, os, importlib.util
 os.environ['ATHENA_AGENT'] = 'athena-studio-fe'; os.environ.pop('ATHENA_PLAN', None)
 sys.argv = ['ask-to-request.py']
 spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/ask-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.caller_pane = lambda: 'pf1'
+m.caller_pane = lambda session='': 'pf1'
 sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
 m.main()
 PYFE
@@ -518,7 +518,7 @@ os.environ.pop('ATHENA_AGENT', None); os.environ.pop('ATHENA_PLAN', None)
 pane = sys.argv[1]
 sys.argv = ['ask-to-request.py', 'lead']
 spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/ask-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.caller_pane = lambda: pane
+m.caller_pane = lambda session='': pane
 m.pane_unwatched = lambda value: True
 sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
 m.main()
@@ -540,7 +540,7 @@ import sys, io, os, importlib.util
 os.environ['ATHENA_AGENT'] = 'athena-studio-fe'; os.environ.pop('ATHENA_PLAN', None)
 sys.argv = ['ask-to-request.py']
 spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/ask-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.caller_pane = lambda: 'pw1'
+m.caller_pane = lambda session='': 'pw1'
 sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
 m.main()
 PYWAIT
@@ -552,7 +552,7 @@ python3 - <<'PYNOPLAN' > "$WORK/ask-role-noplan.out"
 import sys, io, os, importlib.util
 os.environ['ATHENA_AGENT'] = 'pm'; os.environ.pop('ATHENA_PLAN', None)
 spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/ask-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.caller_pane = lambda: 'pr2'
+m.caller_pane = lambda session='': 'pr2'
 sys.stdin = io.StringIO(os.environ['ASK_EVENT'])
 m.main()
 PYNOPLAN
@@ -589,7 +589,7 @@ sys.argv = ['permission-to-request.py'] + (['lead'] if mode == 'lead' else [])
 if mode == 'agent': os.environ['ATHENA_AGENT'] = 'athena-studio-fe'
 else: os.environ.pop('ATHENA_AGENT', None)
 spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/permission-to-request.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.pane_request.caller_pane = lambda: pane
+m.pane_request.caller_pane = lambda session='': pane
 def record(args):
     open(os.environ['SPAWN_LOG'], 'a').write(' '.join(map(str, args)) + '\n')
     open(os.environ['SPAWN_LOG'] + '.payload', 'w').write(open(args[1]).read())

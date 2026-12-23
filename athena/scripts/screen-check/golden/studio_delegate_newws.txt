@@ -13,6 +13,7 @@ p7  (fe — 계획서 plans/task/20261001-fe-test.md · 새 workspace 'shop-web'
 ["@studio", "pane", "list"]
 ["@studio", "pane", "run", "p7", "'<TMP>/hermes-runner.X'"]
 ["@studio", "pane", "rename", "p7", "🤖 fe · main"]
+["@studio", "pane", "read", "p7", "--lines", "10"]
 # 검사 작업
 
 ## 요청 원문

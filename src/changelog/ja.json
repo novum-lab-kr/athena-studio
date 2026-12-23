@@ -1,4 +1,7 @@
 {
+  "Fix new panes stuck on the oh-my-zsh update prompt instead of starting the agent": "新しい pane が oh-my-zsh の更新確認で止まり、エージェントが起動しない問題を修正",
+  "Fix background chats restarting, saving progress or asking questions as another pane": "バックグラウンドに移した会話が、別の pane として再開・進捗記録・質問を行う問題を修正",
+  "Fix role agent replies reaching the wrong pane when several panes asked": "複数の pane が質問したとき、役割エージェントの回答が別の pane に届く問題を修正",
   "Simplify agent flow — close panes idle for 24 hours, skip review for docs-only PRs": "エージェントの流れを簡素化 — 24時間休んだ pane を閉じ、文書だけの PR はレビューを省略",
   "Lightweight tasks default to Opus 5.6": "軽量タスクの既定モデルを Opus 5.6 に変更",
   "Fix Athena background chats writing over another Athena pane's record and handoffs": "バックグラウンドに移したアテナの会話が、別のアテナ pane の記録・委任元を上書きする問題を修正",
