@@ -252,11 +252,18 @@ def reply_pane(waiting: list) -> str:
 
 
 def write_replies(path: pathlib.Path, waiting: list, asks: dict) -> None:
-    """답장 기록 쓰기 — 기다리는 pane 이 없으면 지운다. reply_lock 안에서 부른다"""
-    if waiting:
-        path.write_text(json.dumps({'to': waiting, 'asks': asks}), encoding='utf-8')
-    else:
+    """답장 기록 쓰기 — 기다리는 pane 이 없으면 지운다. reply_lock 안에서 부른다.
+    옆 파일에 다 쓴 뒤 바꿔 끼운다 — 쓰다 실패해도(디스크 부족 등) 먼저 적힌 요청이 사라지지 않는다"""
+    if not waiting:
         path.unlink(missing_ok=True)
+        return
+    draft = path.with_suffix('.tmp')
+    try:
+        draft.write_text(json.dumps({'to': waiting, 'asks': asks}), encoding='utf-8')
+        draft.replace(path)
+    except OSError:
+        draft.unlink(missing_ok=True)
+        raise
 
 
 def add_ask(path: pathlib.Path, ask: str, pane: str) -> None:
@@ -288,14 +295,16 @@ def forget_ask(job: dict, pane: str) -> None:
 
 
 def settle_ask(job: dict, pane: str) -> None:
-    """띄우기 전에 적어 둔 요청(NEW_PANE)을 진짜 pane 기록으로 옮긴다 — 이미 없으면 그사이 답이 온 것이라 옮기지 않는다. 실패는 무시(ID 로는 NEW_PANE 기록에서도 찾는다)"""
+    """띄우기 전에 적어 둔 요청(NEW_PANE)을 진짜 pane 기록으로 옮긴다 — 이미 없으면 그사이 답이 온 것이라 옮기지 않는다.
+    진짜 pane 기록에 적은 뒤에만 지운다 — 못 적으면 NEW_PANE 기록에 남아 ID 로 찾는다(replies_of)"""
     pending, path = reply_file(job, job['to'], job['from'], NEW_PANE), reply_file(job, job['to'], job['from'], pane)
     try:
         if path:
             with reply_lock(path):
-                asked = drop_ask(pending, job['id'])
+                asked = read_replies(pending)[1].get(job['id'], '')
                 if asked:
                     add_ask(path, job['id'], asked)
+                    drop_ask(pending, job['id'])
     except OSError:
         pass
 
@@ -314,7 +323,8 @@ def replies_of(job: dict) -> tuple:
 def remember_reply(job: dict, pane: str, waited: bool) -> None:
     """답이면 답장 기록에서 지운다 — 요청 ID 가 있으면 그 요청만(모르는 ID 면 그대로), 없으면 기다리던 요청 모두(어느 pane 으로 갔든 · 요청자가 여럿이라 못 가렸어도 · 다음 넘김은 새 요청이다).
     답장은 반대 방향 답장 기록을 만들지 않는다(만들면 왕복 뒤 요청한 pane 의 새 요청이 답장으로 오인돼 끝난 pane 으로 간다 · 2026-12-08 리뷰).
-    새 요청이면 받은 pane(pane)의 기록에 요청 ID 와 보낸 pane(job.pane)을 더한다(같은 받은 pane 에 여럿이 물으면 덮지 않고 모은다). 실패는 무시"""
+    새 요청이면 받은 pane(pane)의 기록에 요청 ID 와 보낸 pane(job.pane)을 더한다(같은 받은 pane 에 여럿이 물으면 덮지 않고 모은다).
+    새 요청을 못 적으면 오류를 낸다 — 적지 못한 ID 를 보내면 답이 다른 pane 으로 간다. 답 기록을 못 지운 것은 무시(이미 전했다)"""
     answering = bool(job.get('answer')) or waited
     path = reply_file(job, job['from'], job['to'], job['pane']) if answering else reply_file(job, job['to'], job['from'], pane)
     if not path or not job['pane']:
@@ -324,12 +334,13 @@ def remember_reply(job: dict, pane: str, waited: bool) -> None:
             if not answering:
                 add_ask(path, job['id'], job['pane'])
             elif job.get('answer'):
-                if not drop_ask(path, job['answer']):
-                    drop_ask(reply_file(job, job['from'], job['to'], NEW_PANE), job['answer'])
+                drop_ask(path, job['answer'])
+                drop_ask(reply_file(job, job['from'], job['to'], NEW_PANE), job['answer'])
             else:
                 path.unlink(missing_ok=True)
-    except OSError:
-        pass
+    except OSError as error:
+        if not answering:
+            raise RuntimeError(f"요청 {job['id']} 을 답장 기록에 적지 못해 보내지 않았다: {error}") from error
 
 
 def item_matches(pane: str, receiver: str, item: str, sure: bool, answer_to: str) -> bool:

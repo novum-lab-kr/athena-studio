@@ -624,6 +624,24 @@ reply '답: abcd1234\n띄우는 중에 온 답\n'
 has "띄우는 중에 온 답도 ID 로 요청자에게" "$WORK/log" "pane run p25 [tech → pm] 띄우는 중에 온 답"
 check "답한 요청은 띄우는 중 기록에서도 지운다" "$(ls "$SEND/sent/".reply-tech-pm-new.json 2>/dev/null | wc -l | tr -d ' ')" 0
 rm -f "$REPLY"
+# 답장 기록 자리에 폴더를 두어 쓰기를 실패시킨다
+mkdir "$REPLY"; ask p25 '적지 못할 물음' > /dev/null
+check "요청 ID 를 못 적으면 넣지 않는다" "$(grep -c 'pane run p26' "$WORK/log")" 0
+has "못 적은 까닭을 보낸 pane 에 알린다" "$WORK/log" "pane run p25 [role-send] ⚠️ tech 에게 넘기지 못했다 — 요청"
+rmdir "$REPLY"
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"}]' > "$WORK/panes"
+mkdir "$SEND/sent/.reply-tech-pm-new.json"; rm -f "$WORK/delegate"; ask p25 '띄우기 전에 적지 못할 물음' > /dev/null
+check "요청 ID 를 못 적으면 새로 띄우지도 않는다" "$([ -f "$WORK/delegate" ] && echo 띄움 || echo 안띄움)" 안띄움
+rmdir "$SEND/sent/.reply-tech-pm-new.json"
+mkdir "$SEND/sent/.reply-tech-pm-p50.json"; ask p25 '옮기지 못할 물음' > /dev/null
+ASKED="$(python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["asks"])' "$SEND/sent/.reply-tech-pm-new.json" 2>/dev/null)"
+check "띄운 pane 기록에 못 적으면 띄우는 중 기록에 ID 가 남는다" "$([ -n "$ASKED" ] && echo 남음 || echo 없음)" 남음
+printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p25","workspace_id":"w1","agent":"claude","label":"🤖 pm · tea-box"},{"id":"p50","workspace_id":"w1","agent":"claude","label":"🤖 tech · tea-box"}]' > "$WORK/panes"
+: > "$WORK/log"; printf "답: ${ASKED:-0}\n옮기지 못한 요청의 답\n" > "$SEND/pm.md"; FROM_PANE=p50 hook tech "$SEND/pm.md" > /dev/null
+has "그 ID 의 답은 원래 요청자에게 간다" "$WORK/log" "pane run p25 [tech → pm] 옮기지 못한 요청의 답"
+rmdir "$SEND/sent/.reply-tech-pm-p50.json"
+check "쓰기에 실패해도 임시 파일이 남지 않는다" "$(ls "$SEND/sent/".reply-*.tmp 2>/dev/null | wc -l | tr -d ' ')" 0
+rm -f "$SEND/sent/".reply-*; cp "$WORK/panes.both" "$WORK/panes"
 python3 - "$BODY/scripts/hooks/role-send.py" "$SEND/sent/x.md" <<'PYTEST'
 import importlib.util, multiprocessing, sys
 spec = importlib.util.spec_from_file_location('role_send', sys.argv[1]); hook = importlib.util.module_from_spec(spec); spec.loader.exec_module(hook)
