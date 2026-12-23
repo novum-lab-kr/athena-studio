@@ -631,6 +631,33 @@ esac
   assert.equal(call('pa', 'shutdown', 'U1').ok, true)
 })
 
+test('CLI(가짜 simctl): serve 가 다른 TMPDIR 에 이미 뜬 서버를 다시 쓰면 — 끝난 뒤에도 그 서버가 살아 있는 동안 shutdown 이 끄지 않는다', async (t) => {
+  const { root, call, envOf, state } = fakeSimulator(t)
+  call('pa', 'boot', 'U1')
+  // pane 밖 터미널이 serve-sim 을 직접 띄웠다 — 상태 파일은 그 TMPDIR 에만 있다
+  const server = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+  t.after(() => server.kill())
+  const folder = path.join(envOf('').TMPDIR, 'serve-sim')
+  fs.mkdirSync(folder)
+  fs.writeFileSync(path.join(folder, 'server-U1.json'), JSON.stringify({ pid: server.pid }))
+  fs.writeFileSync(
+    path.join(root, 'bin', 'npx'),
+    `#!/bin/sh
+[ -f "$TMPDIR/serve-sim/server-U1.json" ] || exit 1
+echo '{"url":"http://127.0.0.1:3100"}'
+`,
+    { mode: 0o755 },
+  )
+  assert.equal(call('', 'serve', '--device', 'U1').ok, true)
+  assert.match(call('pa', 'shutdown', 'U1').error ?? '껐다', /쓰고 있다/)
+  assert.equal(state(), 'Booted')
+  const closed = new Promise((resolve) => server.on('close', resolve))
+  server.kill()
+  await closed
+  assert.equal(call('pa', 'shutdown', 'U1').ok, true)
+  assert.equal(state(), 'Shutdown')
+})
+
 test('CLI(가짜 simctl): 기록 자리가 링크면 켜기 전에 멈춘다 · 남이 읽을 수 있는 폴더면 권한을 좁힌다', (t) => {
   const { root, call, state } = fakeSimulator(t)
   const folder = path.join(root, 'athena-sim')

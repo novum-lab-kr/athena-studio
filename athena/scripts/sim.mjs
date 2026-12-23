@@ -57,7 +57,7 @@ import {
   touchCommand,
 } from './lib/sim.mjs'
 import { SCREEN, screenSync } from './lib/screen.mjs'
-import { addUse, clearBoot, clearOff, deviceLock, dropUse, hasServer, isAlive, isGoingOff, listUses, portLock, readBoot, serveTemp, tryLock, writeBoot, writeOff } from './lib/sim-owner.mjs'
+import { addUse, clearBoot, clearOff, deviceLock, dropUse, hasServer, isAlive, isGoingOff, listUses, portLock, readBoot, serveTemp, strayServerPid, tryLock, writeBoot, writeOff } from './lib/sim-owner.mjs'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const HEAVY = join(ROOT, 'scripts', 'heavy.sh')
@@ -914,6 +914,11 @@ async function serve() {
   await registerUse(picked.device.id, '', () => addProcessUse(picked.device.id, ''))
   // --detach 는 같은 기기에 켜진 서버가 있으면 그것을 돌려준다. --exit-on-simulator-shutdown 은 넘기지 않아 시뮬레이터가 꺼져도 서버는 남는다 — 끄는 것은 unserve
   const text = await runServeSim(picked.device.id, ['--detach', '-q', picked.device.id], { timeout: 180_000 })
+  // 다른 TMPDIR 에 이미 뜬 서버를 다시 썼으면 다른 pane 은 그 상태 파일을 못 본다 — 이 명령의 표시가 지워지기 전에 서버 pid 를 남긴다
+  await registerUse(picked.device.id, '', () => {
+    const pid = strayServerPid(picked.device.id)
+    if (pid && bootOf(picked.device.id, '')) addUse(picked.device.id, `pid-${pid}`)
+  })
   const line = text.trim().split('\n').reverse().find((row) => row.startsWith('{'))
   /** @type {{ url?: unknown }} */
   let info = {}

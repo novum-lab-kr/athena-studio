@@ -7,6 +7,7 @@
 # 사용: test/agent-done-notify-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
 . "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
 set -uo pipefail
+unset HOOK_RUN   # 느린 gh 사례만 스스로 준다 — 바깥 값이 있으면 모든 훅 호출이 그 파일로 돈다
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 FAIL=0
