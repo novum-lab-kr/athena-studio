@@ -253,6 +253,7 @@ export function createWorkPeek(deps: WorkPeekDeps): (options?: WorkPeekOptions) 
   let ensured: { dir: string | null; at: number } | null = null
   let ensuring = false // 지금 띄우는 중(카드만 읽는 중은 아니다)
   const waiting = new Set<() => void>() // 띄우는 중으로 먼저 답한 곳
+  const onEnsure = new Set<() => void>() // 제한 시간을 넘겨 카드를 기다리는 곳 — 띄우기로 넘어가면 바로 부른다
   let failed: { dir: string | null; at: number; work: MobileWork } | null = null
   async function peek(): Promise<MobileWork> {
     const dir = deps.dir()
@@ -261,6 +262,7 @@ export function createWorkPeek(deps: WorkPeekDeps): (options?: WorkPeekOptions) 
     if (!cards) {
       ensured = null
       ensuring = true
+      for (const begin of [...onEnsure]) begin()
       const board = await deps.ensure().finally(() => {
         ensuring = false
       })
@@ -287,9 +289,18 @@ export function createWorkPeek(deps: WorkPeekDeps): (options?: WorkPeekOptions) 
     const work = await Promise.race([reading, late])
     clearTimeout(timer)
     if (work) return work
-    if (!ensuring) return reading
-    waiting.add(onReady)
-    return noMobileWork(deps.starting ? deps.starting() : null)
+    const starting = () => {
+      waiting.add(onReady)
+      return noMobileWork(deps.starting ? deps.starting() : null)
+    }
+    if (ensuring) return starting()
+    // 아직 카드를 읽는 중 — 읽히면 그대로, 못 읽어 띄우기로 넘어가면 그때 바로 '띄우는 중'
+    let begin = () => {}
+    const began = new Promise<MobileWork>((resolve) => {
+      begin = () => resolve(starting())
+      onEnsure.add(begin)
+    })
+    return Promise.race([reading, began]).finally(() => onEnsure.delete(begin))
   }
   return (options) => {
     if (options && options.launch === false) return look().catch(() => noMobileWork())

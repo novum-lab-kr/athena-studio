@@ -331,6 +331,38 @@ test('폰 작업 읽기(createWorkPeek onReady): 현황판을 띄우는 동안 �
   open()
 })
 
+test('폰 작업 읽기(createWorkPeek onReady): 카드 읽기가 제한 시간을 넘긴 뒤 띄우기로 넘어가면 바로 띄우는 중으로 답하고 다 뜨면 알린다', { timeout: 5000 }, async () => {
+  const cards = [plan('plans/task/work.md', { working: true })]
+  let ensures = 0, open = null, readCards = async () => cards
+  const peek = work.createWorkPeek({
+    dir: () => '/body',
+    ensure: () => {
+      ensures += 1
+      return ensures === 1 ? Promise.resolve({ ok: true }) : new Promise((resolve) => (open = () => resolve({ ok: true })))
+    },
+    cards: () => readCards(),
+    requests: () => [],
+    now: () => NOW,
+    startWaitMs: 5,
+    starting: () => '띄우는 중',
+  })
+  assert.equal((await peek()).boardUp, true)
+  // 재사용 기간 안 — 떠 있던 현황판이 제한 시간(5ms)을 넘겨서야 못 읽음으로 끝나고, 다시 띄우기는 계속 걸린다
+  readCards = () => new Promise((resolve) => setTimeout(() => resolve(null), 40))
+  let settle
+  const told = new Promise((resolve) => (settle = resolve))
+  assert.deepEqual(await peek({ onReady: () => settle() }), { boardUp: false, boardError: '띄우는 중', doing: [], done: [], stale: [] })
+  assert.equal(ensures, 2)
+  readCards = async () => cards
+  open()
+  await told
+  assert.equal((await peek()).boardUp, true)
+  // 늦어도 카드가 읽히면 띄우는 중이라고 하지 않는다
+  readCards = () => new Promise((resolve) => setTimeout(() => resolve(cards), 40))
+  assert.equal((await peek({ onReady: () => assert.fail('띄우지 않았는데 알림') })).boardUp, true)
+  assert.equal(ensures, 2)
+})
+
 test('폰 작업 읽기(createWorkPeek launch:false): 띄우지 않고 떠 있는 것만 읽는다', async () => {
   let ensures = 0, up = false
   const peek = work.createWorkPeek({
