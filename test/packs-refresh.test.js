@@ -232,7 +232,8 @@ test('팩 목록: 업데이트 중이어도 저장한 목록이 없으면(처음
 })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-// 조건이 참이 될 때까지 기다린다(감시 디바운스 300ms). 맥 fs.watch 이벤트가 부하 13 쯤에서 1~10초 늦게 오는 것을 재 봤다(이벤트는 빠지지 않는다) — 넉넉히 30초
+// 조건이 참이 될 때까지 기다린다(감시 디바운스 300ms). 맥 fs.watch 이벤트가 부하 13 쯤에서 1~10초 늦게 오는 것을 재 봤다 — 넉넉히 30초.
+// 감시를 건 직후에 쓴 것은 이벤트가 아예 안 올 수 있다(바로 쓰기 40번 중 2번 · 200ms 뒤 쓰기 40번 중 0번) — 먼저 watchAlive 로 감시가 산 것을 본다
 async function until(check, ms = 30000) {
   const end = Date.now() + ms
   while (Date.now() < end) {
@@ -240,6 +241,16 @@ async function until(check, ms = 30000) {
     await sleep(50)
   }
   return check()
+}
+
+// 감시가 이벤트를 주기 시작할 때까지 앱이 무시하는 다른 파일을 거듭 쓴다 — 빠진 이벤트는 기다려도 오지 않는다
+async function watchAlive(dir, seen, ms = 30000) {
+  const end = Date.now() + ms
+  while (!seen.includes('watch-probe') && Date.now() < end) {
+    fs.writeFileSync(path.join(dir, 'watch-probe'), String(Date.now()))
+    await sleep(200)
+  }
+  return seen.includes('watch-probe')
 }
 
 // 창이 계속 앞에 있어도(focus 가 다시 오지 않아도) pane 안 /setup 이 레지스트리를 바꾸면 목록을 다시 읽는다 — 레지스트리는 임시 파일 → rename 으로 쓴다
@@ -260,6 +271,7 @@ test('팩 목록: 레지스트리(config.json)가 바뀌면 창이 앞에 있어
     return listOf(all, options.dir)
   })
   assert.ok(ctx.stopPackWatch)
+  assert.ok(await watchAlive(data, seen), '감시가 이벤트를 주지 않는다')
   fs.writeFileSync(path.join(data, 'config.json'), '{}')
   assert.ok(await until(() => lists > 0), '레지스트리를 처음 썼는데 목록을 읽지 않았다')
   holdRegistry = true

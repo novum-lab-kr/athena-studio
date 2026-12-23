@@ -173,15 +173,20 @@ function callerScreen() {
   return socket ? createHash('sha256').update(socket).digest('hex').slice(0, 12) : ''
 }
 
-/** 이 명령을 부른 pane "<pane 번호>@<데몬>" — pane 밖이거나 데몬을 모르면 '' */
+/**
+ * 이 명령을 부른 pane "<pane 번호>@<데몬>" — pane 밖이거나 데몬을 모르면 ''.
+ * 확인에 실패하면 멈춘다 — pane 밖으로 보면 켠 기록 · 사용 표시가 조용히 빠져, 켠 에이전트가 못 끄거나 남이 쓰는 기기를 끈다.
+ * self 는 환경만 읽지만 python 이 뜨는 시간이 든다(맥이 바쁘면 5초를 넘는다)
+ */
 function callerPane() {
+  let pane = ''
   try {
-    const pane = String(screenSync(['self'], { timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] }).pane_id ?? '')
-    const screen = callerScreen()
-    return pane && screen ? `${pane}@${screen}` : ''
+    pane = String(screenSync(['self'], { timeout: 30_000, stdio: ['ignore', 'pipe', 'ignore'] }).pane_id ?? '')
   } catch {
-    return ''
+    throw new SimError('부른 pane 을 확인하지 못했다(scripts/screen self) — 잠시 뒤 다시')
   }
+  const screen = callerScreen()
+  return pane && screen ? `${pane}@${screen}` : ''
 }
 
 /** 이유 글에 쓰는 pane 이름 @param {string} owner "<pane 번호>@<데몬>" */
