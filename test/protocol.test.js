@@ -28,8 +28,9 @@ test('프레이밍: 큰 한 줄을 작은 조각으로 받아도 한 번에 · �
     assert.deepEqual(messages[1], { event: 'data', text: '다음' })
     return took
   }
-  // 고치기 전에는 늘 2초 넘게 걸렸다(조각마다 앞부분을 다시 잇고 찾기) · 지금은 수십 ms — 바쁜 러너에서 한 번 밀릴 수 있어 세 번 가운데 가장 빠른 것으로 본다
-  const fastest = Math.min(feedOnce(), feedOnce(), feedOnce())
+  // 고치기 전에는 늘 2초 넘게 걸렸다(조각마다 앞부분을 다시 잇고 찾기) · 지금은 수십 ms — 바쁜 러너에서 한 번 밀릴 수 있어 최대 세 번 재고, 1초 안에 들면 끝낸다
+  let fastest = Infinity
+  for (let round = 0; round < 3 && fastest >= 1000; round += 1) fastest = Math.min(fastest, feedOnce())
   assert.ok(fastest < 1000, `32MB 한 줄 ${Math.round(fastest)}ms`)
 })
 

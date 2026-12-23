@@ -21,7 +21,7 @@
  * 모델: 팩 pack.json "models.learnReview"(docs/pack.md "pack.json" · 새 팩 기본 claude-opus-5-6) — 없으면 기본 모델. learn-reviewer.md 의 frontmatter model: 은 보지 않는다
  */
 import { closeSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { spawn, spawnSync } from 'node:child_process'
@@ -37,7 +37,7 @@ import { selfIssueRepo } from './lib/athena-bug-issue.mjs'
 import { maskSecrets } from './lib/mask.mjs'
 import { FORMAL_PLAN, planJudgment } from './lib/judgment.mjs'
 import { modelArgs, modelOf } from './lib/models.mjs'
-import { claudeLimited, claudeTokens, codexReviewArgs, codexTokens, reviewToolState } from './lib/review-cli.mjs'
+import { claudeLimited, claudeTokens, codexReviewArgs, codexTokens, reviewToolState, spawnFailure } from './lib/review-cli.mjs'
 import { decideGate, readSeen, seenIdOf, writeSeen } from './lib/learn-seen.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -104,18 +104,21 @@ export { maskSecrets }
 // ── 대화 기록 찾기 — delegate.sh 가 띄운 세션은 첫 지시 맨 앞이 "이 작업의 계획서: <절대경로> —" 또는 "리뷰할 계획서: <절대경로> —" ──
 const projectsDir = join(homedir(), '.claude/projects')
 const firstUserText = async (path) => {
-  const lines = createInterface({ input: createReadStream(path, 'utf8'), crlfDelay: Infinity })
-  let seen = 0
-  for await (const line of lines) {
-    if (++seen > 40) break
-    // Codex 가 넣은 AGENTS.md · 환경 문맥 블록은 transcriptRecord 가 걸러 빈 글이 된다
-    const text = userText(line)
-    if (text) {
-      lines.close()
-      return text
+  const input = createReadStream(path, 'utf8')
+  try {
+    let seen = 0
+    for await (const line of createInterface({ input, crlfDelay: Infinity })) {
+      if (++seen > 40) break
+      // Codex 가 넣은 AGENTS.md · 환경 문맥 블록은 transcriptRecord 가 걸러 빈 글이 된다
+      const text = userText(line)
+      if (text) return text
     }
+    return ''
+  } finally {
+    // 중간에 그만 읽으면 readline 을 닫아도 파일은 열린 채 남는다 — 검토마다 기록 수천 개가 쌓여
+    // 열린 파일이 1만 개를 넘으면 claude · gh 실행이 EBADF 로 모두 실패했다(2026-12-23)
+    input.destroy()
   }
-  return ''
 }
 export const findTranscripts = async (planFile) => {
   const found = []
@@ -316,7 +319,9 @@ const MAX_DIFF_CHARS = 15000
 const MAX_REVIEW_CHARS = 6000
 const gh = (args) => {
   const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 30 * 1024 * 1024, timeout: 60_000 })
-  return result.status === 0 ? result.stdout : ''
+  if (result.status === 0) return result.stdout
+  console.log(`  ⚠️ gh ${args.slice(0, 2).join(' ')} 실패(${spawnFailure(result)})`)
+  return ''
 }
 // 계획서의 "- PR:" 줄에 있는 PR 들(<조직>/<레포>/pull/<번호> — 조직은 설정 github.org)
 export const planPullRequests = (planText) => [...new Set([...planText.matchAll(prLinkPattern(ORG))].map((match) => `${match[1]}#${match[2]}`))]
@@ -397,7 +402,7 @@ const askCodex = (prompt, currentConfig) => {
     const result = spawnSync('codex', codexReviewArgs(workDir, schemaFile, outFile, modelOf(currentConfig, 'learnReview', 'codex')), {
       input: prompt, cwd: workDir, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024, timeout: 10 * 60 * 1000,
     })
-    if (result.status !== 0) throw new Error(`codex 학습 검토 실패(코드 ${result.status})`)
+    if (result.status !== 0) throw new Error(`codex 학습 검토 실패(${spawnFailure(result)})`)
     const answer = JSON.parse(readFileSync(outFile, 'utf8'))
     if (!Array.isArray(answer.items)) throw new Error('검토자 답 모양이 틀림(JSON 형식)')
     return { items: answer.items, cost: 0, tool: 'codex', tokens: codexTokens(result.stdout) }
@@ -416,7 +421,7 @@ const askClaude = (prompt, currentConfig) => {
     timeout: 10 * 60 * 1000,
   })
   if (claudeLimited(result.stdout)) return { limited: true }
-  if (result.status !== 0) throw new Error(`claude -p 실패(코드 ${result.status}): ${clip((result.stderr || result.stdout || '').trim(), 300)}`)
+  if (result.status !== 0) throw new Error(`claude -p 실패(${spawnFailure(result)}): ${clip((result.stderr || result.stdout || '').trim(), 300)}`)
   const answer = JSON.parse(result.stdout)
   if (answer.is_error) throw new Error(`검토자 오류: ${clip(String(answer.result ?? ''), 300)}`)
   return { items: answer.structured_output?.items ?? [], cost: answer.total_cost_usd ?? 0, tool: 'claude', tokens: claudeTokens(result.stdout) }
@@ -628,6 +633,23 @@ ${line}
   return out
 }
 
+// 계획서 Checkpoint 의 "- Learn review:" 한 줄 — 현황판 자동 보관(server.mjs planReadyToArchive)이 이 줄의 PR 표시를 보고 보관한다.
+// 잠금 안에서 지금 내용을 다시 읽어 이 줄만 바꾼다(scripts/lib/plan-update.mjs) · 정식 계획서면 html 의 md 사본도 맞춘다
+const writeLearnLine = (planPath, line) => updatePlan(planPath, (current) => (/^- Learn review:.*$/m.test(current)
+  ? current.replace(/^- Learn review:.*$/m, () => line)
+  : current.replace(/^(- Work ref:.*)$/m, (workRef) => `${workRef}\n${line}`)))
+
+// 검토하고 줄을 적어도 되는 계획서 경로 — plans/ 안에 있는 파일만(대기열 글을 그대로 믿지 않는다). 검토와 실패 기록이 같이 쓴다
+const livePlanPath = (planArg) => {
+  const planPath = resolve(ROOT, planArg)
+  const refuse = () => new Error(`plans/ 안의 계획서가 아니거나 없다: ${planArg}`)
+  if (!relative(ROOT, planPath).startsWith('plans/') || !existsSync(planPath)) throw refuse()
+  // 링크로 plans/ 밖을 가리킬 수 있어 실제 자리로 다시 본다(plans 자체가 팩 데이터로 가는 링크라 양쪽 다 푼다)
+  const realPath = realpathSync(planPath)
+  if (relative(realpathSync(join(ROOT, 'plans')), realPath).split(sep)[0] === '..') throw refuse()
+  return realPath
+}
+
 // ── 한 계획서 검토 ──────────────────────────────────────────────────────
 const reviewPlan = async (planArg, { head = '', dryRun = false, force = false } = {}) => {
   let planPath = resolve(ROOT, planArg)
@@ -640,10 +662,12 @@ const reviewPlan = async (planArg, { head = '', dryRun = false, force = false } 
     planPath = join(ROOT, bundle, 'plan.md')
     planFile = meta.from?.plan || ''
     if (!planFile || !existsSync(planPath)) throw new Error(`보관본에 계획서가 없다: ${bundle}`)
-  } else if (!planFile.startsWith('plans/') || !existsSync(planPath)) throw new Error(`plans/ 안의 계획서가 아니거나 없다: ${planArg}`)
+  } else planPath = livePlanPath(planArg)
   const planText = readFileSync(planPath, 'utf8')
   const mark = head ? `@${head}` : ''
-  if (!force && mark && planText.includes(`- Learn review:`) && planText.match(/^- Learn review:.*$/m)?.[0].includes(mark)) {
+  const doneLine = planText.match(/^- Learn review:.*$/m)?.[0] ?? ''
+  // 포기한 줄(실패 N번)은 검토한 것이 아니다 — 대기열에 다시 넣으면 검토한다
+  if (!force && mark && doneLine.includes(mark) && !/ · 실패 \d+번 — /.test(doneLine)) {
     console.log(`⏭  ${planFile} — 같은 HEAD ${head} 는 이미 검토했다(--force 로 다시)`)
     return
   }
@@ -679,9 +703,7 @@ const reviewPlan = async (planArg, { head = '', dryRun = false, force = false } 
   }
   // 계획서 Checkpoint 에 한 줄 — 같은 HEAD 는 다시 돌지 않는다
   // 검토자를 기다리는 동안 ship.sh --yes(PR 줄)·리뷰·에이전트가 계획서를 고쳤을 수 있다 — 쓰기 직전에 다시 읽고 이 줄만 바꾼다
-  const line = `- Learn review: ${today}${mark ? ` ${mark}` : ''} · ${items.length}건 (배우기 검토자)`
-  // 잠금 안에서 지금 내용을 다시 읽어 이 줄만 바꾼다(scripts/lib/plan-update.mjs) · 정식 계획서면 html 의 md 사본도 맞춘다
-  updatePlan(planPath, (current) => (/^- Learn review:.*$/m.test(current) ? current.replace(/^- Learn review:.*$/m, line) : current.replace(/^(- Work ref:.*)$/m, `$1\n${line}`)))
+  writeLearnLine(planPath, `- Learn review: ${today}${mark ? ` ${mark}` : ''} · ${items.length}건 (배우기 검토자)`)
 }
 
 // ── 대기열 · 검토 ──────────────────────────────────────────────────────
@@ -782,6 +804,14 @@ function settleFailure(working, job, error) {
     mkdirSync(FAILED_DIR, { recursive: true })
     writeFileSync(join(FAILED_DIR, `${base}.json`), JSON.stringify({ ...job, attempts, failedAt: new Date().toISOString(), lastError: error.message }, null, 2))
     console.log(`  ✖ 포기 — ${relative(ROOT, FAILED_DIR) || FAILED_DIR}/${base}.json 에 남겼다(다시 하려면 그 파일을 대기열 폴더로 옮긴다)`)
+    // 끝내 못 한 검토 때문에 완료 계획서가 현황판에 영원히 남지 않게 이유를 적는다(기다리거나 다시 해 보는 동안은 적지 않는다). 다른 체크아웃의 일은 이 계획서가 아니다
+    if (job.foreign || !job.plan) return
+    try {
+      const reason = clip(maskSecrets(String(error.message)).masked.replace(/\s+/g, ' ').trim(), 200)
+      writeLearnLine(livePlanPath(job.plan), `- Learn review: ${today}${job.head ? ` @${job.head}` : ''} · 실패 ${attempts}번 — ${reason} (배우기 검토자)`)
+    } catch (writeError) {
+      console.log(`  ⚠️ 계획서에 실패 이유를 적지 못했다: ${writeError.message}`)
+    }
   }
 }
 

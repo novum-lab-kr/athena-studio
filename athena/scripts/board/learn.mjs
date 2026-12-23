@@ -288,7 +288,7 @@ export const applyLearn = (id, edits = {}) => {
     if (!existsSync(ledgerPath)) return { error: `이어받을 학습 기록(${found.learnedId})이 없어요 — [학습한 내용]을 확인해 주세요` }
     replaceLine(notebook, found.learnedId, item.rule)
     const ledger = readFileSync(ledgerPath, 'utf8')
-      .replace(/(## (?:지식 베이스|공책)에 넣을 문장\n)[^\n]*/, `$1${oneLine(item.rule)}`)
+      .replace(/(## (?:지식 베이스|공책)에 넣을 문장\n)[^\n]*/, (_, head) => `${head}${oneLine(item.rule)}`)
     writeFileSync(ledgerPath, `${ledger.trimEnd()}\n\n## 덧붙임 (${today()} · ${item.source})\n- ${oneLine(item.explain)}\n- 이전 문장: ${bare(found.row)}\n`)
     toTrash(path)
     bumpStat('applied')
@@ -476,8 +476,8 @@ export const tidyLine = (id, index, act, line) => {
   }
   if (act === 'keep') rememberKeep(entry)
   data.stale.splice(index, 1)
-  text = text.replace(/## 낡았을 수 있는 줄\n[\s\S]*?(?=\n## |\n<!-- tidy:)/, tidyStaleSection(data.stale).trimEnd())
-    .replace(/<!-- tidy: .* -->/, `<!-- tidy: ${JSON.stringify(data).replace(/-->/g, '--\\>')} -->`)
+  text = text.replace(/## 낡았을 수 있는 줄\n[\s\S]*?(?=\n## |\n<!-- tidy:)/, () => tidyStaleSection(data.stale).trimEnd())
+    .replace(/<!-- tidy: .* -->/, () => `<!-- tidy: ${JSON.stringify(data).replace(/-->/g, '--\\>')} -->`)
   const done = !data.stale.length && !data.split?.length
   if (done) text = text.replace(/^status:\s*open$/m, 'status: done').replace(/^reason:\s*$/m, `reason: ${today()} [학습] 탭에서 정리 끝`)
   writeFileSync(path, text)

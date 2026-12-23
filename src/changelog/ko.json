@@ -1,4 +1,6 @@
 {
+  "Fix finished work staying on the board when its learning review kept failing": "배우기 검토가 계속 실패하면 끝난 작업이 현황판에서 안 빠지던 문제 수정",
+  "Fix `$` characters changing when a saved lesson is updated": "저장한 학습 줄을 고칠 때 `$` 글자가 바뀌던 문제 수정",
   "Add simulator shutdown for agents — only devices they started and nothing else is using": "에이전트가 켠 시뮬레이터 끄기 추가 — 직접 켠 디바이스만 · 다른 쪽이 쓰는 중이면 그대로",
   "Fix new panes stuck on the oh-my-zsh update prompt instead of starting the agent": "새 pane 이 oh-my-zsh 업데이트 질문에 멈춰 에이전트가 시작되지 않던 문제 수정",
   "Fix background chats restarting, saving progress or asking questions as another pane": "백그라운드로 옮긴 대화가 다른 pane 이름으로 새로 시작 · 진행 기록 · 질문을 하던 문제 수정",

@@ -629,12 +629,17 @@ with big.open("w") as stream:
     for _ in range(1000):
         stream.write(filler + "\n")
     stream.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in many[2:5]))
+# 훅을 띄우는 시간은 빼고 읽는 시간만 본다 — 바로 앞에서 같은 post 를 짧은 기록으로 재고 두 값의 차이로 판정한다
+short = tmp / "short.jsonl"
+short.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in many[:5]))
+started = time.monotonic()
+run("post", {"source": "compact", "cwd": str(body), "transcript_path": str(short)}, pane="p21", env_extra={"ATHENA_AGENT": "fe"})
+short_elapsed = time.monotonic() - started
 started = time.monotonic()
 code, out = run("post", {"source": "compact", "cwd": str(body), "transcript_path": str(big)}, pane="p21", env_extra={"ATHENA_AGENT": "fe"})
 elapsed = time.monotonic() - started
 text = json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
-# 훅을 띄우는 시간(위에서 기다리지 않은 실행)은 뺀다 — 느린 기계에서 읽는 시간만 본다
-check(f"4MB 기록도 1초 안에 끝까지 거꾸로 읽는다({elapsed:.2f}초 · 훅 띄우기 {prompt_waited:.2f}초)", big.stat().st_size > 4_000_000 and elapsed - prompt_waited < 1.0 and "되풀이된 말" in text, f"{elapsed:.2f}초")
+check(f"4MB 기록도 1초 안에 끝까지 거꾸로 읽는다({elapsed:.2f}초 · 짧은 기록 {short_elapsed:.2f}초)", big.stat().st_size > 4_000_000 and elapsed - short_elapsed < 1.0 and "되풀이된 말" in text, f"{elapsed:.2f}초")
 check("같은 글은 하나만", text.count("되풀이된 말") == 1, text)
 full = tmp / "full.jsonl"
 full.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in many))

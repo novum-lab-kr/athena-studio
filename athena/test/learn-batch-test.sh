@@ -103,6 +103,34 @@ check "수정은 지식 베이스에 넣지 않음" '[ "$(j o.noteUntouched)" = 
 check "묶음 대상이 아닌 후보 수정은 거절" '[ -n "$(j o.editBad.error)" ] && [ "$(j o.editBad.error)" != undefined ]'
 check "삭제 — 합쳐진 후보 전부 사라짐(남은 후보가 다시 안 나타남)" '[ "$(j "o.afterDiscard.join(\",\")")" = "issues/20261030-gamma-learn-g3.md" ]'
 check "삭제한 후보는 휴지통에 있음" '[ "$(find "$TMP/.board-trash" -name "*gamma-learn-g[12]*" | wc -l | tr -d " ")" = 2 ]'
+
+# 문장 속 $1 · $& 는 치환 기호가 아니다 — 학습된 줄 강화 · 정리 후보 다시 쓰기(2026-12-23)
+mkdir -p "$TMP/docs/knowledge/learned"
+cat > "$TMP/dollar.mjs" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { applyLearn, tidyLine } from './scripts/board/learn.mjs'
+const rule = "셸에서 $1 · $& · $$ · $' 는 그대로 쓴다"
+const id = '20261223-alpha-learn-old'
+writeFileSync('docs/knowledge/alpha/gotchas.md', `# alpha 함정\n\n- 옛 규칙 <!-- learn:${id} -->\n`)
+writeFileSync(`docs/knowledge/learned/${id}.md`, `---\ntitle: 옛 규칙\nkind: knowledge\ntarget: docs/knowledge/alpha/gotchas.md#학습\n---\n\n## 지식 베이스에 넣을 문장\n옛 규칙\n`)
+writeFileSync('issues/20261223-alpha-learn-new.md', `---\ntitle: 새 규칙\nstatus: open\nkind: knowledge\nsignal: review\nsource: plans/x.md\nbasis: run\ntarget: docs/knowledge/alpha/gotchas.md#학습\nstrengthen: 옛 규칙\n---\n\n## 무엇을 배웠나\n설명\n\n## 지식 베이스에 넣을 문장\n${rule}\n`)
+const applied = applyLearn('issues/20261223-alpha-learn-new.md')
+const ledger = readFileSync(`docs/knowledge/learned/${id}.md`, 'utf8')
+const stale = ['지울 줄', rule].map((text) => ({ file: 'docs/knowledge/beta/gotchas.md', line: `- ${text}`, missing: ['src/$&.ts'] }))
+const tidyFile = 'issues/20261223-beta-learn-gotchas-tidy.md'
+writeFileSync(tidyFile, `---\ntitle: 정리\nstatus: open\nkind: tidy\nreason:\n---\n\n## 낡았을 수 있는 줄\n- 옛 목록\n\n<!-- tidy: ${JSON.stringify({ stale })} -->\n`)
+const tidied = tidyLine(tidyFile, 0, 'keep', '- 지울 줄')
+const tidyText = readFileSync(tidyFile, 'utf8')
+console.log(JSON.stringify({
+  ledger: Boolean(applied.ok) && ledger.includes(`## 지식 베이스에 넣을 문장\n${rule}\n`),
+  list: Boolean(tidied.ok) && tidyText.includes(`## 낡았을 수 있는 줄\n- ${rule}\n  - 사라진 경로: \`src/$&.ts\``),
+  data: tidyText.includes(`<!-- tidy: ${JSON.stringify({ stale: stale.slice(1) })} -->`),
+  applied, tidied,
+}))
+JS
+OUT="$(cd "$TMP" && node dollar.mjs)"
+check "학습된 줄 강화 — 문장 속 \$1 · \$& 가 기록에 그대로" '[ "$(j o.ledger)" = true ]'
+check "정리 후보 — 문장 속 \$1 · \$& 가 목록과 데이터에 그대로" '[ "$(j "o.list && o.data")" = true ]'
 echo
 [ "$FAIL" = 0 ] && echo "✔ 모두 통과" || echo "✖ 실패 있음"
 exit "$FAIL"

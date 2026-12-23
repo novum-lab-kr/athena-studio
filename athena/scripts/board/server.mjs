@@ -62,6 +62,7 @@ import { paneNameOf, repoLabelOfValue } from '../lib/pane-name.mjs'
 import { createDelivery, menuOpen } from './pane-delivery.mjs'
 import { reconcileTurns } from './turn-watch.mjs'
 import { createLeadNotifier } from '../lib/lead-notice.mjs'
+import { recoverShellStart } from './shell-start.mjs'
 import { memoryDirOf, projectDirOf } from './claude-paths.mjs'
 import { codexMemorySources } from './codex-memory.mjs'
 import { createGithubIssueWatch, GITHUB_ISSUES_EVERY_MS, watchedRepos } from './github-issues.mjs'
@@ -1774,9 +1775,11 @@ const openHermesPane = async (issueId, text) => {
   const promptFile = join(tmpdir(), `hermes-issue-prompt-${stamp}`)
   const runner = join(tmpdir(), `hermes-issue-runner-${stamp}`)
   writeFileSync(promptFile, prompt)
+  const startedFile = `${runner}.started`
   writeFileSync(runner, [
     '#!/usr/bin/env bash',
-    `trap "rm -f '${promptFile}' '${runner}'" EXIT INT TERM`,
+    `trap "rm -f '${promptFile}' '${runner}' '${startedFile}'" EXIT INT TERM`,
+    `: > '${startedFile}'`, // 실행 줄이 셸 시작 질문에 먹히지 않고 돌았다는 표시
     `cd '${ROOT}' || exit 1`,
     // 앱 [Claude Code 설치] 는 ~/.local/bin 에 깔고 PATH 를 고치지 않는다 — 뒤에 붙여 찾게 한다
     'export PATH="$PATH:$HOME/.local/bin"',
@@ -1784,7 +1787,18 @@ const openHermesPane = async (issueId, text) => {
     `claude "$(cat '${promptFile}')"`,
   ].join('\n') + '\n', { mode: 0o755 })
   // pane run 은 한 줄로 친다 — 경로를 셸 작은따옴표로 감싼다(TMPDIR 에 띄어쓰기가 있어도 · 경로에 ' 는 없다)
-  if ((await screen(['pane', 'run', pane, `'${runner}'`])) === null) return { error: say('srv.err.run', { pane }) }
+  const run = () => screen(['pane', 'run', pane, `'${runner}'`])
+  if ((await run()) === null) return { error: say('srv.err.run', { pane }) }
+  // 화면을 최대 10초 지켜본다 — 응답은 기다리게 하지 않는다
+  recoverShellStart({
+    started: () => existsSync(startedFile) || !existsSync(runner),
+    readPane: () => screenText(['pane', 'read', pane, '--lines', '10']),
+    sendKeys: (keys) => screen(['pane', 'send-keys', pane, keys]),
+    sendText: (keyText) => screen(['pane', 'send-text', pane, keyText]),
+    rerun: run,
+  }).then((again) => {
+    if (again) console.log(`⚠️ ${pane} — 셸 시작 질문이 실행 줄을 먹어 한 번 다시 넣었다`)
+  }).catch((error) => console.log(`⚠️ ${pane} — 셸 시작 확인 실패: ${error.message}`))
   return { pane }
 }
 

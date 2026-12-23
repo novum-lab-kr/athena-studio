@@ -192,7 +192,8 @@ const readSession = async (path) => {
 const readCodexSession = async (path, worktrees) => {
   const reader = createSessionReader()
   const adapt = createCodexAdapter()
-  const lines = createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity })
+  const input = createReadStream(path, { encoding: 'utf8' })
+  const lines = createInterface({ input, crlfDelay: Infinity })
   let first = true
   for await (const line of lines) {
     let record
@@ -203,6 +204,7 @@ const readCodexSession = async (path, worktrees) => {
       const cwd = typeof meta?.cwd === 'string' ? await realpath(meta.cwd).catch(() => meta.cwd) : null
       if (!cwd || meta.parent_thread_id || !(cwd === worktrees || cwd.startsWith(`${worktrees}${sep}`))) {
         lines.close()
+        input.destroy() // readline 만 닫으면 파일이 열린 채 남는다(현황판은 오래 떠 있어 쌓인다)
         return null
       }
       continue

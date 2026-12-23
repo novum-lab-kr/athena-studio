@@ -159,6 +159,39 @@ process.exit(fail)
 EOF
 UNIT=$?
 
+echo "── 셸 시작 질문 복구"
+cat > "$TMP/shell-start.mjs" <<EOF
+import { recoverShellStart } from '$SRC/scripts/board/shell-start.mjs'
+EOF
+cat >> "$TMP/shell-start.mjs" <<'EOF'
+let fail = 0
+const check = (name, ok, detail = '') => { console.log(`  ${ok ? '✔' : '✖'} ${name}${ok ? '' : ` — ${detail}`}`); if (!ok) fail = 1 }
+const play = async (screens, startedAfter = Infinity) => {
+  const did = []
+  let reads = 0
+  const again = await recoverShellStart({
+    started: () => reads >= startedAfter,
+    readPane: async () => screens[Math.min(reads++, screens.length - 1)],
+    sendKeys: async (keys) => did.push(`keys ${keys}`),
+    sendText: async (text) => did.push(`text ${text}`),
+    rerun: async () => did.push('run'),
+    wait: async () => {},
+  })
+  return `${again} ${did.join(' · ')}`.trim()
+}
+const cases = [
+  ['질문이 늦게 떠도 n 으로 답하고 한 번 다시', await play(['', null, 'update? [Y/n]  \n\n']), 'true text n · run'],
+  ['닫히지 않은 따옴표는 C-c 뒤 다시', await play(['~ quote>']), 'true keys C-c · run'],
+  ['이미 돌았으면 화면을 건드리지 않음', await play(['update? [Y/n]'], 0), 'false'],
+  ['화면을 읽는 사이 돌기 시작했으면 건드리지 않음', await play(['update? [Y/n]'], 1), 'false'],
+  ['질문이 없으면 그대로 두고 끝', await play(['~ $']), 'false'],
+]
+for (const [name, got, want] of cases) check(name, got === want, got)
+process.exit(fail)
+EOF
+node "$TMP/shell-start.mjs"
+SHELL_START=$?
+
 echo "── 현황판 서버 한 주기"
 CORE="$TMP/core"
 mkdir -p "$CORE"
@@ -169,7 +202,14 @@ mkdir -p "$CORE/issues" "$CORE/testpack"
 printf '{ "pack": "./testpack" }\n' > "$CORE/athena.config.json"
 printf '{ "id": "acme", "name": "acme", "github": { "org": "acme" }, "repos": [ { "name": "demo", "branch": "main", "prBase": "main", "kind": "single", "agents": ["demo-fe"], "githubIssues": true }, { "name": "quiet", "branch": "main", "prBase": "main", "kind": "single", "agents": ["quiet-fe"] } ] }\n' > "$CORE/testpack/pack.json"
 printf -- '---\ntitle: x\n---\n' > "$CORE/issues/20261028-demo-gh100-이미-있는-것.md"
-cp "$SRC/scripts/screen-check/fake-bin/athena-studio-cli" "$TMP/bin/"
+# 화면 읽기만 셸 시작 질문을 돌려준다(실행 줄이 먹힌 pane 흉내) — 나머지는 가짜 CLI 그대로
+cp "$SRC/scripts/screen-check/fake-bin/athena-studio-cli" "$TMP/bin/fake-cli"
+cat > "$TMP/bin/athena-studio-cli" <<'SH'
+#!/usr/bin/env bash
+case " $* " in *" pane read "*) printf '[oh-my-zsh] Would you like to update? [Y/n]\n'; exit 0 ;; esac
+exec "$(dirname "$0")/fake-cli" "$@"
+SH
+chmod +x "$TMP/bin/athena-studio-cli"
 SCREEN_LOG="$TMP/screen.log"
 : > "$SCREEN_LOG"
 PORT=$((47000 + RANDOM % 900))
@@ -183,6 +223,11 @@ SERVER_PID=$!
 athena_test_guard "$SERVER_PID"
 for _ in $(seq 1 100); do
   curl -s "http://127.0.0.1:$PORT/api/github-issues" -o "$TMP/recent.json" 2>/dev/null && grep -q '"number":102' "$TMP/recent.json" && break
+  sleep 0.2
+done
+# 셸 시작 질문 복구(뒤에서 돈다) — 두 pane 모두 실행 줄이 다시 들어갈 때까지
+for _ in $(seq 1 100); do
+  [ "$(grep -c '"pane", "run"' "$SCREEN_LOG")" -ge 4 ] && break
   sleep 0.2
 done
 node - "$TMP" "$CORE" <<'EOF'
@@ -200,7 +245,9 @@ const screen = read(join(tmp, 'screen.log')).trim().split('\n').filter(Boolean).
 const splits = screen.filter((args) => args[1] === 'pane' && args[2] === 'split')
 const runs = screen.filter((args) => args[1] === 'pane' && args[2] === 'run')
 const renames = screen.filter((args) => args[1] === 'pane' && args[2] === 'rename')
-check('아테나 pane 띄우기 — 현황판 [작업 시작] 과 같은 길(split → rename → run) 2번', splits.length === 2 && runs.length === 2 && renames.length === 2 && renames.every((args) => /^demo · /.test(args[4]) && !args[4].includes('🧭')), JSON.stringify(screen.filter((args) => args[2] !== 'list')))
+check('아테나 pane 띄우기 — 현황판 [작업 시작] 과 같은 길(split → rename → run) 2번', splits.length === 2 && new Set(runs.map((args) => args[4])).size === 2 && renames.length === 2 && renames.every((args) => /^demo · /.test(args[4]) && !args[4].includes('🧭')), JSON.stringify(screen.filter((args) => args[2] !== 'list')))
+const answers = screen.filter((args) => args[1] === 'pane' && args[2] === 'send-text')
+check('셸 시작 질문이 실행 줄을 먹음 → n 으로 답하고 같은 실행 줄을 한 번만 다시', answers.length === 2 && answers.every((args) => args[4] === 'n') && runs.length === 4, JSON.stringify([answers, runs]))
 let recent = []
 try { recent = JSON.parse(read(join(tmp, 'recent.json'))).issues } catch {}
 check('GET /api/github-issues — 맡긴 것(모니터 줄 재료)', JSON.stringify(recent.map((entry) => [entry.repo, entry.number])) === '[["demo",101],["demo",102]]' && recent.every((entry) => entry.at && entry.title), JSON.stringify(recent))
@@ -209,6 +256,6 @@ EOF
 SERVER=$?
 
 echo
-if [ "$UNIT" = 0 ] && [ "$SERVER" = 0 ]; then echo 'github-issues-test: 모두 통과'; exit 0; fi
+if [ "$UNIT" = 0 ] && [ "$SHELL_START" = 0 ] && [ "$SERVER" = 0 ]; then echo 'github-issues-test: 모두 통과'; exit 0; fi
 echo 'github-issues-test: 실패 있음'
 exit 1

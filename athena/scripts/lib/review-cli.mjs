@@ -21,6 +21,14 @@ export const reviewToolState = (tool) => {
   if (spawnSync('sh', ['-c', `command -v ${tool}`], { stdio: 'ignore' }).status !== 0) return 'missing'
   return spawnSync(tool, tool === 'claude' ? ['auth', 'status'] : ['login', 'status'], { stdio: 'ignore', timeout: 30_000 }).status === 0 ? 'ready' : 'logged-out'
 }
+// 실행이 실패한 이유 한 줄 — 프로세스를 못 띄우면 종료 코드가 null 이고 이유는 error.code(ENOENT · EBADF · ETIMEDOUT …) · signal 에만 있다
+/** @param {{ status: number | null, signal?: string | null, error?: Error }} result */
+export const spawnFailure = ({ status, signal, error }) => [
+  `코드 ${status}`,
+  ...(error ? [`오류 ${/** @type {NodeJS.ErrnoException} */ (error).code ?? error.message}`] : []),
+  ...(signal ? [`신호 ${signal}`] : []),
+].join(' · ')
+
 // Claude 사용량 한도 — claude -p --output-format json 결과로만 가른다(종료 코드는 1 · 다른 실패와 같아 쓰지 않는다).
 // 근거: 2026-11-03 PR 235 · 236 · 237 · 238 · 240 자동 리뷰 실행의 Claude 대화 기록(~/.claude/projects · 작업 폴더 athena-pr-auto-claude-*)이
 // error "rate_limit" · apiError "usage_limit_reached" · 글 "You've hit your weekly limit · resets 4am (Asia/Seoul)" 였고,

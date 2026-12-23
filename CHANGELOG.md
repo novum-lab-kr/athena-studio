@@ -47,6 +47,10 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add simulator shutdown for agents — only devices they started and nothing else is using
 
+### Fixed
+- Fix finished work staying on the board when its learning review kept failing
+- Fix `$` characters changing when a saved lesson is updated
+
 ## 0.101 (v0.101.0 – · Dec 22, 2026)
 
 ### New
