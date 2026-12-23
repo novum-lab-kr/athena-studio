@@ -21,7 +21,7 @@
  * 모델: 팩 pack.json "models.learnReview"(docs/pack.md "pack.json" · 새 팩 기본 claude-opus-5-6) — 없으면 기본 모델. learn-reviewer.md 의 frontmatter model: 은 보지 않는다
  */
 import { closeSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { spawn, spawnSync } from 'node:child_process'
@@ -642,8 +642,12 @@ const writeLearnLine = (planPath, line) => updatePlan(planPath, (current) => (/^
 // 검토하고 줄을 적어도 되는 계획서 경로 — plans/ 안에 있는 파일만(대기열 글을 그대로 믿지 않는다). 검토와 실패 기록이 같이 쓴다
 const livePlanPath = (planArg) => {
   const planPath = resolve(ROOT, planArg)
-  if (!relative(ROOT, planPath).startsWith('plans/') || !existsSync(planPath)) throw new Error(`plans/ 안의 계획서가 아니거나 없다: ${planArg}`)
-  return planPath
+  const refuse = () => new Error(`plans/ 안의 계획서가 아니거나 없다: ${planArg}`)
+  if (!relative(ROOT, planPath).startsWith('plans/') || !existsSync(planPath)) throw refuse()
+  // 링크로 plans/ 밖을 가리킬 수 있어 실제 자리로 다시 본다(plans 자체가 팩 데이터로 가는 링크라 양쪽 다 푼다)
+  const realPath = realpathSync(planPath)
+  if (relative(realpathSync(join(ROOT, 'plans')), realPath).split(sep)[0] === '..') throw refuse()
+  return realPath
 }
 
 // ── 한 계획서 검토 ──────────────────────────────────────────────────────

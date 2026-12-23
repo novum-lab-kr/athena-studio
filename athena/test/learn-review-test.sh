@@ -183,30 +183,40 @@ echo '  ✔ 실패 이유 — 못 띄우면 오류 코드 · 끊기면 신호'
 QUEUE="$TASK_TMP/queue"; LEARN_HOME="$TASK_TMP/learn-home"
 mkdir -p "$QUEUE" "$LEARN_HOME/.claude/projects/-tmp-job" "$TASK_TMP/plans/task"
 mkdir -p docs/knowledge/common .claude/agents
+# 여러 팩 본체처럼 plans 는 팩 데이터로 가는 링크다 — 이 링크로 온 계획서는 안쪽으로 친다
+mkdir -p .pack-data && mv plans .pack-data/plans && ln -s .pack-data/plans plans
 echo '# 배우기' > docs/knowledge/common/learning.md; echo '# 검토자' > .claude/agents/learn-reviewer.md
 for name in retry giveup; do
   printf '# %s\n\n## Checkpoint\n- Status: done\n- Work ref: x\n\n### Progress\n- [x] a\n' "$name" > "plans/task/$name.md"
-  "$TASK_NODE" -e 'const { realpathSync, writeFileSync } = require("node:fs"); const [name, dir] = process.argv.slice(1)
-writeFileSync(`${dir}/${name}.jsonl`, `${JSON.stringify({ type: "user", message: { role: "user", content: `이 작업의 계획서: ${realpathSync(".")}/plans/task/${name}.md — 계속` } })}\n`)' "$name" "$LEARN_HOME/.claude/projects/-tmp-job"
+done
+# 대화 기록이 있어야 건너뛰지 않고 검토한다
+for plan in task/retry task/giveup linked/outside task/linked; do
+  "$TASK_NODE" -e 'const { realpathSync, writeFileSync } = require("node:fs"); const [plan, dir] = process.argv.slice(1)
+writeFileSync(`${dir}/${plan.replace("/", "-")}.jsonl`, `${JSON.stringify({ type: "user", message: { role: "user", content: `이 작업의 계획서: ${realpathSync(".")}/plans/${plan}.md — 계속` } })}\n`)' "$plan" "$LEARN_HOME/.claude/projects/-tmp-job"
 done
 printf '{"plan":"plans/task/retry.md","head":"merged-7","attempts":0}' > "$QUEUE/1-retry.json"
 printf '{"plan":"plans/task/giveup.md","head":"merged-8","attempts":2}' > "$QUEUE/2-giveup.json"
 # plans/ 밖 파일을 가리키는 일 — 검토도 거부하고 포기할 때도 그 파일을 건드리지 않는다
 printf '# 밖\n- Work ref: x\n- Learn review: 옛 줄\n' | tee docs/outside.md > "$TASK_TMP/outside.before"
 printf '{"plan":"plans/../docs/outside.md","head":"merged-9","attempts":2}' > "$QUEUE/0-outside.json"
+# plans/ 안의 폴더 링크 · 파일 링크로 밖을 가리켜도 같다
+ln -s "$TASK_TMP/docs" plans/linked
+ln -s "$TASK_TMP/docs/outside.md" plans/task/linked.md
+printf '{"plan":"plans/linked/outside.md","head":"merged-9","attempts":2}' > "$QUEUE/0-linkdir.json"
+printf '{"plan":"plans/task/linked.md","head":"merged-9","attempts":2}' > "$QUEUE/0-linkfile.json"
 learn_env() { env HOME="$LEARN_HOME" CODEX_HOME="$TASK_TMP/none" ATHENA_LEARN_QUEUE="$QUEUE" PATH="$TASK_TMP/bin:/usr/bin:/bin" "$@"; }
 learn_env FAKE_CLAUDE=killed "$TASK_NODE" scripts/learn-review.mjs --watch > "$TASK_TMP/watch.log" 2>&1 &
 WATCH_PID=$!
 trap 'kill "$WATCH_PID" 2>/dev/null || true; wait "$WATCH_PID" 2>/dev/null || true; rm -rf "$TASK_TMP"' EXIT
-for _ in $(seq 1 150); do [ "$(grep -c '대기 중' "$TASK_TMP/watch.log")" -ge 2 ] && break; sleep 0.2; done
+for _ in $(seq 1 150); do sed -n '/giveup.md @/,$p' "$TASK_TMP/watch.log" | grep -q '대기 중' && break; sleep 0.2; done
 kill "$WATCH_PID" 2>/dev/null || true; wait "$WATCH_PID" 2>/dev/null || true
 trap 'rm -rf "$TASK_TMP"' EXIT # 끈 프로세스의 pid 를 끝에서 다시 끄지 않는다
 grep -q '^- Learn review:' plans/task/retry.md && { echo '  ✖ 다시 해 볼 일인데 계획서에 줄이 생김'; exit 1; }
 ls "$QUEUE"/*-retry1.json >/dev/null
 grep -Eq '^- Learn review: [0-9-]+ @merged-8 · 실패 3번 — claude -p 실패\(코드 null · 신호 SIGTERM\)' plans/task/giveup.md || { echo '  ✖ 포기한 검토의 이유가 계획서에 없음'; cat plans/task/giveup.md "$TASK_TMP/watch.log"; exit 1; }
 grep -rq 'SIGTERM' "$QUEUE/failed"
-[ -f "$QUEUE/failed/0-outside.json" ] && cmp -s docs/outside.md "$TASK_TMP/outside.before" || { echo '  ✖ plans/ 밖 파일에 실패 줄을 적음'; cat docs/outside.md "$TASK_TMP/watch.log"; exit 1; }
-echo '  ✔ plans/ 밖을 가리키는 일은 포기해도 그 파일을 건드리지 않음'
+[ -f "$QUEUE/failed/0-outside.json" ] && [ -f "$QUEUE/failed/0-linkdir.json" ] && [ -f "$QUEUE/failed/0-linkfile.json" ] && [ -L plans/task/linked.md ] && cmp -s docs/outside.md "$TASK_TMP/outside.before" || { echo '  ✖ plans/ 밖 파일에 실패 줄을 적음'; cat docs/outside.md "$TASK_TMP/watch.log"; exit 1; }
+echo '  ✔ plans/ 밖을 가리키는 일(.. · 폴더 링크 · 파일 링크)은 포기해도 그 파일을 건드리지 않음'
 echo '  ✔ 재시도 중에는 계획서에 안 적고 · 포기하면 이유 한 줄(PR 표시 포함)과 failed/ 기록'
 learn_env "$TASK_NODE" scripts/learn-review.mjs --plan plans/task/giveup.md --head merged-8 > "$TASK_TMP/again.log" 2>&1
 grep -Eq '^- Learn review: [0-9-]+ @merged-8 · 0건 \(배우기 검토자\)$' plans/task/giveup.md && [ "$(grep -c '^- Learn review:' plans/task/giveup.md)" = 1 ] || { echo '  ✖ 포기한 검토를 다시 돌려도 검토하지 않음'; cat "$TASK_TMP/again.log"; exit 1; }
