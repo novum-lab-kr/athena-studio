@@ -313,6 +313,7 @@
   "board.title": "Worklist",
   "board.openTitle": "Worklist pages — Issues · Learning · Metrics · Archive",
   "board.openFailed": "Could not open the worklist",
+  "board.starting": "Starting the worklist",
   "diagrams.title": "Diagrams",
   "board.diagramsMissing": "No diagram list yet",
   "board.diagramsFailed": "Could not open the diagram list {message}",

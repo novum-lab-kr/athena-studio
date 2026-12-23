@@ -105,7 +105,7 @@ export type BridgeDeps = {
   mergeDetails?: MergeDetails // 머지 상세 캐시(createMergeDetails)
   gitMerges?: GitMerges // 팩 레포 git 기록 머지(createGitMerges) — 없으면 auto.merge 사건만
   mac?: () => { name: string | null }
-  work?: () => MobileWork | Promise<MobileWork> // 맥 [작업] 과 같은 작업 목록(doing · done · 현황판을 못 띄웠으면 boardUp:false + boardError)
+  work?: (onReady: () => void) => MobileWork | Promise<MobileWork> // onReady — 현황판을 띄우는 중으로 먼저 답했으면 다 뜬 뒤 부른다 · 맥 [작업] 과 같은 작업 목록(doing · done · 현황판을 못 띄웠으면 boardUp:false + boardError)
   usage?: () => MobileUsage | Promise<MobileUsage> // 맥 메뉴 막대와 같은 AI 사용량(현황판 header.usage · 꺼졌으면 boardUp:false) — work 다음에 읽는다
   devices?: () => DeviceView[]
   pushKey?: (publicKey: unknown) => boolean // 폰 푸시 공개 열쇠(push.key) — 그 기기 기록에 저장(mobile-relay setPushKey) · 못 받으면 false
@@ -1423,9 +1423,10 @@ export function createMobileBridge(deps: BridgeDeps) {
   }
 
   // 작업 목록 — 안 넘긴 부르는 쪽 · 읽다 실패한 것은 빈 값(snapshot 전체를 실패시키지 않는다)
+  const workReady = () => emit({ event: 'changed', parts: ['work', 'usage'] })
   const readWork = async (): Promise<MobileWork> => {
     try {
-      return deps.work ? await deps.work() : noMobileWork()
+      return deps.work ? await deps.work(workReady) : noMobileWork()
     } catch {
       return noMobileWork()
     }

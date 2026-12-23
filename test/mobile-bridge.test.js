@@ -263,6 +263,26 @@ test('snapshot.usage — 맥 메뉴 막대와 같은 사용량을 작업 목록�
   }
 })
 
+test('snapshot — 현황판을 띄우는 중으로 먼저 답한 작업 목록은 다 뜨면 changed work · usage 로 알린다', async () => {
+  let ready = null
+  const env = await setup({
+    work: (onReady) => {
+      ready = onReady
+      return { boardUp: false, boardError: '띄우는 중', doing: [], done: [], stale: [] }
+    },
+  })
+  try {
+    assert.equal((await env.ask('snapshot')).result.work.boardError, '띄우는 중')
+    const told = () => env.phone.received.filter((message) => message.event === 'changed' && message.parts.includes('work'))
+    assert.equal(told().length, 0)
+    ready()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.deepEqual(told().map((message) => message.parts), [['work', 'usage']])
+  } finally {
+    await env.cleanup()
+  }
+})
+
 test('snapshot.work — 맥 [작업] 과 같은 작업 목록(doing · done)을 넘긴 그대로 싣는다 · 부를 때마다 새로 읽는다', async () => {
   const item = { id: 'plans/task/a.md', title: '폰 작업 목록', line: '시험 추가 · 1/4', state: 'work', grade: 'light', maintenance: false, agents: ['p1'], mtime: 1000, doneAt: 1000 }
   let work = { boardUp: true, boardError: null, doing: [item], done: [] }

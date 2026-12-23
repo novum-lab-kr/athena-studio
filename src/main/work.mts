@@ -55,7 +55,7 @@ export type WorkCtx = {
   stopRequests?: () => void
   watchRequests?: () => void
   workState?: unknown
-  workPeek?: (options?: { launch?: boolean }) => Promise<workModel.MobileWork>
+  workPeek?: (options?: { launch?: boolean; onReady?: () => void }) => Promise<workModel.MobileWork>
   usagePeek?: () => Promise<MobileUsage>
   answerRequest?: unknown
   redeliverRequest?: unknown
@@ -310,6 +310,7 @@ export function installWork(ctx: WorkCtx, deps: WorkDeps): void {
       return state ? (Array.isArray(state.cards) ? state.cards : []) : null
     },
     requests: () => requestsState().requests,
+    starting: () => say('board.starting'),
   })
   // 폰(모바일 브리지 snapshot.usage) — 맥 메뉴 막대(tray.mts)처럼 띄우지 않고 지금 떠 있는 현황판의 /api/state header.usage 만 읽는다.
   // 꺼졌거나 못 읽었거나 읽는 사이 팩을 바꿨으면 boardUp:false(지난 값을 지금 값처럼 보이지 않게 — 트레이와 같다)

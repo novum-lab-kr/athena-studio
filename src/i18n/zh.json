@@ -313,6 +313,7 @@
   "board.title": "待办",
   "board.openTitle": "待办页面 — 问题 · 学习 · 指标 · 归档",
   "board.openFailed": "无法打开待办",
+  "board.starting": "正在启动待办",
   "diagrams.title": "图表",
   "board.diagramsMissing": "还没有图表列表",
   "board.diagramsFailed": "无法打开图表列表 {message}",

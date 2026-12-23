@@ -280,6 +280,57 @@ test('폰 작업 읽기(createWorkPeek): 못 띄우면 던지지 않고 boardUp:
   assert.deepEqual(await switched(), { boardUp: false, boardError: null, doing: [], done: [], stale: [] })
 })
 
+test('폰 작업 읽기(createWorkPeek onReady): 현황판을 띄우는 동안 붙잡지 않는다 · 다 뜨면 한 번 알린다 · 못 띄웠으면 알린 뒤 다시 읽어도 또 띄우지 않는다', async () => {
+  const cards = [plan('plans/task/work.md', { working: true })]
+  let clock = NOW, ensures = 0, up = false, open = null, outcome = { ok: true }
+  const peek = work.createWorkPeek({
+    dir: () => '/body',
+    ensure: () => {
+      ensures += 1
+      return new Promise((resolve) => (open = () => resolve(outcome)))
+    },
+    cards: async () => (up ? cards : null),
+    requests: () => [],
+    now: () => clock,
+    startWaitMs: 5,
+    starting: () => '띄우는 중',
+  })
+  const starting = { boardUp: false, boardError: '띄우는 중', doing: [], done: [], stale: [] }
+  let ready = 0
+  let settle
+  let told = new Promise((resolve) => (settle = resolve))
+  const onReady = () => {
+    ready += 1
+    settle()
+  }
+  // 띄우기가 안 끝나도 답은 온다 · 같은 폰이 여러 번 읽어도 알림은 한 번
+  assert.deepEqual(await peek({ onReady }), starting)
+  assert.deepEqual(await peek({ onReady }), starting)
+  assert.equal(ensures, 1)
+  assert.equal(ready, 0)
+  up = true
+  open()
+  await told
+  assert.equal(ready, 1)
+  assert.equal((await peek({ onReady })).boardUp, true)
+  assert.equal(ensures, 1, '방금 띄운 것은 읽기만')
+  // 못 띄움 — 알림을 받고 바로 다시 읽으면 까닭을 그대로 주고 또 띄우지 않는다(알림 → 읽기 → 띄우기가 돌지 않게)
+  up = false
+  outcome = { ok: false, error: '못 띄움' }
+  told = new Promise((resolve) => (settle = resolve))
+  assert.deepEqual(await peek({ onReady }), starting)
+  open()
+  await told
+  assert.equal(ready, 2)
+  assert.deepEqual(await peek({ onReady }), { ...starting, boardError: '못 띄움' })
+  assert.equal(ensures, 2)
+  // 잠깐 지나면 다시 띄워 본다
+  clock += 60_000
+  assert.deepEqual(await peek({ onReady }), starting)
+  assert.equal(ensures, 3)
+  open()
+})
+
 test('폰 작업 읽기(createWorkPeek launch:false): 띄우지 않고 떠 있는 것만 읽는다', async () => {
   let ensures = 0, up = false
   const peek = work.createWorkPeek({
