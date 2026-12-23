@@ -1,6 +1,7 @@
 {
   "Fix finished work staying on the board when its learning review kept failing": "修复学习审查持续失败时已完成的工作一直留在看板上的问题",
   "Fix `$` characters changing when a saved lesson is updated": "修复更新已保存的学习内容时 `$` 字符被改变的问题",
+  "Add simulator shutdown for agents — only devices they started and nothing else is using": "新增 Agent 关闭模拟器功能 — 仅限自己启动的设备，其他地方正在使用时保持开启",
   "Fix new panes stuck on the oh-my-zsh update prompt instead of starting the agent": "修复新 pane 停在 oh-my-zsh 更新提示、Agent 无法启动的问题",
   "Fix background chats restarting, saving progress or asking questions as another pane": "修复移到后台的对话以其他 pane 的身份重新开始、记录进度或提问的问题",
   "Fix role agent replies reaching the wrong pane when several panes asked": "修复多个 pane 提问时角色 Agent 的回答发到错误 pane 的问题",

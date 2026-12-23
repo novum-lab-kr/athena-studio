@@ -4,6 +4,10 @@
 // - 기기마다 serve · unserve 를 차례로 돌린다 — 한 창이 끄는 중에 다른 창이 켜면 뒤늦은 끄기가 켠 서버를 끄지 않는다
 // 실제 sim.mjs 호출은 창 쪽(src/main/simulator.mts)이 넘긴다(창마다 본체가 다르다)
 
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
 export type ServeReply = { ok: boolean; url?: unknown }
 
 export type SimServers = {
@@ -17,8 +21,22 @@ export type SimServers = {
   userCount(udid: string): number
 }
 
-// existed — 부르기 전에 그 기기 서버가 이미 있었나(serve-sim 상태 파일)
-export function createSimServers(existed: (udid: string) => boolean): SimServers {
+// 이 앱이 그 기기를 보는 중이라는 표시 — 에이전트의 sim.mjs shutdown 이 읽고 끄지 않는다(앱이 죽으면 pid 가 없어 무시된다).
+// 자리 · 이름은 코어 athena/scripts/lib/sim-owner.mjs 의 사용 표시와 같아야 한다(test/sim.test.js 가 함께 본다)
+export function markSimUse(udid: string, using: boolean): void {
+  const folder = path.join(os.tmpdir(), 'athena-sim', `${encodeURIComponent(udid)}.uses`)
+  const file = path.join(folder, `pid-${process.pid}`)
+  try {
+    if (!using) return fs.rmSync(file, { force: true })
+    fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(file, '')
+  } catch (error) {
+    console.error(`[sim] 사용 표시를 바꾸지 못했다: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+// existed — 부르기 전에 그 기기 서버가 이미 있었나(serve-sim 상태 파일) · onUse — 쓰는 창이 생기거나(참) 모두 놓았다(거짓)
+export function createSimServers(existed: (udid: string) => boolean, onUse: (udid: string, using: boolean) => void = () => {}): SimServers {
   const users = new Map<string, Set<object>>()
   const appServers = new Set<string>()
   const queue = new Map<string, Promise<unknown>>()
@@ -38,12 +56,14 @@ export function createSimServers(existed: (udid: string) => boolean): SimServers
       const set = users.get(udid) || new Set<object>()
       set.add(owner)
       users.set(udid, set)
+      onUse(udid, true)
     },
     release(owner, udid, unserve) {
       const set = users.get(udid)
       set?.delete(owner)
       if (set && set.size > 0) return
       users.delete(udid)
+      onUse(udid, false)
       if (!appServers.delete(udid)) return
       void inQueue(udid, async () => {
         // 차례를 기다리는 사이 다른 창이 다시 잡았으면 끄지 않는다 — 그 창이 이 서버를 쓴다

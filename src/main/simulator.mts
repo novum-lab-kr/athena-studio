@@ -18,7 +18,7 @@ import type { ChildProcess } from 'node:child_process'
 import { app, session, WebContentsView } from 'electron'
 import type { BrowserWindow } from 'electron'
 import * as core from '../lib/core.mts'
-import { createSimServers } from '../lib/sim-servers.mts'
+import { createSimServers, markSimUse } from '../lib/sim-servers.mts'
 import type { DrawerWindowCtx } from './drawer-window.mts'
 
 type Rect = { x: number; y: number; width: number; height: number }
@@ -72,7 +72,7 @@ const SIZE_LINE = /^size (\d{1,5}x\d{1,5})$/
 const serveStateFile = (udid: string) => path.join(os.tmpdir(), 'serve-sim', `server-${udid}.json`)
 
 // serve-sim 서버를 쓰는 창 · 앱이 켠 서버 · 기기별 차례 — main 프로세스에 하나(src/lib/sim-servers.mts)
-const simServers = createSimServers((udid) => fs.existsSync(serveStateFile(udid)))
+const simServers = createSimServers((udid) => fs.existsSync(serveStateFile(udid)), markSimUse)
 
 // sim.mjs 출력의 마지막 JSON 줄(heavy.sh 안내 줄이 앞에 섞일 수 있다)
 function lastJson(text: string): SimReply | null {
