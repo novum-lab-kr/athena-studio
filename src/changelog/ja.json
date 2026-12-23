@@ -1,6 +1,7 @@
 {
   "Fix daily check opening a new issue every day for checks that could not run": "実行できなかった一日一回の検証が毎日新しい失敗 Issue になる問題を修正",
   "Fix missing notice to Athena when a server plan is refused completion for lack of a live check": "本番確認がなく自動完了を拒否されたサーバー計画書が Athena に通知されない問題を修正",
+  "Fix slow phone list while the worklist starts — shows it is starting, then refreshes": "作業リストの起動中にスマホの一覧表示が遅れる問題を修正 — 起動中と表示し、その後更新",
   "Simplify agent flow — close panes idle for 24 hours, skip review for docs-only PRs": "エージェントの流れを簡素化 — 24時間休んだ pane を閉じ、文書だけの PR はレビューを省略",
   "Lightweight tasks default to Opus 5.6": "軽量タスクの既定モデルを Opus 5.6 に変更",
   "Fix Athena background chats writing over another Athena pane's record and handoffs": "バックグラウンドに移したアテナの会話が、別のアテナ pane の記録・委任元を上書きする問題を修正",
