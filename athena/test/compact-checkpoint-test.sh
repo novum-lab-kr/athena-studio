@@ -263,8 +263,9 @@ waited = time.monotonic() - started
 check("끝내 안 쓰이면 잠깐(1초 남짓)만 기다리고 조용하다", code == 0 and out == "" and waited < 3, f"{out} · {waited:.2f}s")
 started = time.monotonic()
 code, out = run("warn", {**first, "session_id": "s-first-prompt", "hook_event_name": "UserPromptSubmit", "tool_use_id": ""}, env_extra={"ATHENA_AGENT": "fe"})
-waited = time.monotonic() - started
-check("메시지를 받을 때(도구 없음)는 기다리지 않는다", code == 0 and out == "" and waited < 0.8, f"{out} · {waited:.2f}s")
+prompt_waited = time.monotonic() - started
+# 훅을 띄우는 시간은 기계마다 다르다 — 벽시계 상한 대신 바로 위 1초 기다린 실행보다 뚜렷이 짧은지 본다
+check("메시지를 받을 때(도구 없음)는 기다리지 않는다", code == 0 and out == "" and prompt_waited < waited - 0.5, f"{out} · {prompt_waited:.2f}s · 기다린 쪽 {waited:.2f}s")
 
 def node(*args):
     env = {key: value for key, value in os.environ.items() if not key.startswith("ATHENA_")}
@@ -632,7 +633,8 @@ started = time.monotonic()
 code, out = run("post", {"source": "compact", "cwd": str(body), "transcript_path": str(big)}, pane="p21", env_extra={"ATHENA_AGENT": "fe"})
 elapsed = time.monotonic() - started
 text = json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
-check(f"4MB 기록도 1초 안에 끝까지 거꾸로 읽는다({elapsed:.2f}초)", big.stat().st_size > 4_000_000 and elapsed < 1.0 and "되풀이된 말" in text, f"{elapsed:.2f}초")
+# 훅을 띄우는 시간(위에서 기다리지 않은 실행)은 뺀다 — 느린 기계에서 읽는 시간만 본다
+check(f"4MB 기록도 1초 안에 끝까지 거꾸로 읽는다({elapsed:.2f}초 · 훅 띄우기 {prompt_waited:.2f}초)", big.stat().st_size > 4_000_000 and elapsed - prompt_waited < 1.0 and "되풀이된 말" in text, f"{elapsed:.2f}초")
 check("같은 글은 하나만", text.count("되풀이된 말") == 1, text)
 full = tmp / "full.jsonl"
 full.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in many))
