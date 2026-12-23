@@ -222,19 +222,20 @@ NEW_PANE = 'new'   # 새로 띄우는 동안 pane 번호 대신 — reply_file �
 
 
 def read_replies(path) -> tuple:
-    """답장 기록 — (답을 기다리는 pane 들, {요청 ID: 물은 pane}). 없거나 못 읽으면 빈 값 · 요청 ID 가 없던 옛 기록({'to': pane})도 읽는다"""
+    """답장 기록 — (답을 기다리는 pane 들, {요청 ID: 물은 pane}). 파일이 없을 때만 빈 값 · 요청 ID 가 없던 옛 기록({'to': pane})도 읽는다.
+    있는데 못 읽거나 깨졌으면 OSError — 빈 기록으로 보고 바꿔 쓰면 먼저 적힌 요청이 사라져 답이 다른 pane 으로 간다"""
     try:
-        seen = json.loads(path.read_text(encoding='utf-8')) if path else None
-    except (OSError, ValueError):
+        seen = json.loads(path.read_text(encoding='utf-8')) if path else {'to': []}
+    except FileNotFoundError:
         return [], {}
-    if not isinstance(seen, dict):
-        return [], {}
-    waiting = seen.get('to')
+    except (OSError, ValueError) as error:
+        raise OSError(f'답장 기록 {path} 을 읽지 못했다: {error}') from error
+    waiting, asks = (seen.get('to'), seen.get('asks', {})) if isinstance(seen, dict) else (None, None)
     if isinstance(waiting, str):
         waiting = [waiting]
-    asks = seen.get('asks')
-    return ([str(pane) for pane in waiting if pane] if isinstance(waiting, list) else [],
-            {str(ask): str(pane) for ask, pane in asks.items() if pane} if isinstance(asks, dict) else {})
+    if not isinstance(waiting, list) or not isinstance(asks, dict):
+        raise OSError(f'답장 기록 {path} 이 깨졌다')
+    return [str(pane) for pane in waiting if pane], {str(ask): str(pane) for ask, pane in asks.items() if pane}
 
 
 @contextlib.contextmanager
@@ -311,13 +312,25 @@ def settle_ask(job: dict, pane: str) -> None:
 
 def replies_of(job: dict) -> tuple:
     """이 넘김을 쓴 pane 이 답할 곳 — (기다리는 pane 들, {요청 ID: 물은 pane}). 띄우는 중에 온 답이면 ID 는 NEW_PANE 기록에 있다.
-    쓰는 쪽과 같은 잠금 안에서 읽는다(쓰는 도중 읽으면 빈 기록으로 보인다)"""
+    쓰는 쪽과 같은 잠금 안에서 읽는다. 기록을 못 읽으면 OSError(답인지 새 요청인지 모르니 보내지 않는다) — 답 ID 를 다른 기록에서 찾았을 때만 넘어간다"""
     path = reply_file(job, job['from'], job['to'], job['pane'])
     if not path:
         return [], {}
     with reply_lock(path):
-        waiting, asks = read_replies(path)
-        return waiting, {**read_replies(reply_file(job, job['from'], job['to'], NEW_PANE))[1], **asks}
+        if not job.get('answer'):
+            return read_replies(path)
+        broken = None
+        for record in (path, reply_file(job, job['from'], job['to'], NEW_PANE)):
+            try:
+                waiting, asks = read_replies(record)
+            except OSError as error:
+                broken = error
+                continue
+            if job['answer'] in asks:
+                return waiting, asks
+        if broken:
+            raise broken
+        return read_replies(path)
 
 
 def remember_reply(job: dict, pane: str, waited: bool) -> None:
@@ -334,8 +347,9 @@ def remember_reply(job: dict, pane: str, waited: bool) -> None:
             if not answering:
                 add_ask(path, job['id'], job['pane'])
             elif job.get('answer'):
-                drop_ask(path, job['answer'])
-                drop_ask(reply_file(job, job['from'], job['to'], NEW_PANE), job['answer'])
+                for record in (path, reply_file(job, job['from'], job['to'], NEW_PANE)):
+                    with contextlib.suppress(OSError):  # 한쪽을 못 읽어도 다른 쪽에서는 지운다
+                        drop_ask(record, job['answer'])
             else:
                 path.unlink(missing_ok=True)
     except OSError as error:

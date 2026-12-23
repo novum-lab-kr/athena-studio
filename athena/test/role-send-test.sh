@@ -640,6 +640,19 @@ printf '[{"id":"p24","workspace_id":"w1","agent":"claude","label":"🤖 pm · te
 : > "$WORK/log"; printf "답: ${ASKED:-0}\n옮기지 못한 요청의 답\n" > "$SEND/pm.md"; FROM_PANE=p50 hook tech "$SEND/pm.md" > /dev/null
 has "그 ID 의 답은 원래 요청자에게 간다" "$WORK/log" "pane run p25 [tech → pm] 옮기지 못한 요청의 답"
 rmdir "$SEND/sent/.reply-tech-pm-p50.json"
+cp "$WORK/panes.both" "$WORK/panes"
+for BROKEN in '{"to":["p25"],"asks":{"abcd1234":' '["p25"]'; do   # 쓰다 끊긴 글 · 모양이 다른 글
+  printf '%s' "$BROKEN" > "$REPLY"; ask p24 '깨진 기록에 더할 물음' > /dev/null
+  check "깨진 기록이면 새 요청을 보내지 않는다" "$(grep -c 'pane run p26' "$WORK/log")" 0
+  check "깨진 기록을 바꿔 쓰지 않는다" "$(cat "$REPLY")" "$BROKEN"
+  has "깨진 기록이라 못 보낸 까닭을 보낸 pane 에 알린다" "$WORK/log" "pane run p24 [role-send] ⚠️ tech 에게 넘기지 못했다 — 요청"
+  reply '답: abcd1234\n깨진 기록의 답\n'
+  check "깨진 기록이면 답도 다른 pane 으로 보내지 않는다" "$(grep -c 'pane run p2[45]' "$WORK/log")" 0
+done
+printf '{"to":["p25"],"asks":{"abcd1234":"p25"}}' > "$REPLY"; chmod 000 "$REPLY"
+ask p24 '못 읽는 기록에 더할 물음' > /dev/null; chmod 600 "$REPLY"
+check "권한이 없어 못 읽으면 새 요청을 보내지 않는다" "$(grep -c 'pane run p26' "$WORK/log")" 0
+check "못 읽던 기록의 원래 ID 가 남는다" "$(waiting)" "p25 1"
 check "쓰기에 실패해도 임시 파일이 남지 않는다" "$(ls "$SEND/sent/".reply-*.tmp 2>/dev/null | wc -l | tr -d ' ')" 0
 rm -f "$SEND/sent/".reply-*; cp "$WORK/panes.both" "$WORK/panes"
 python3 - "$BODY/scripts/hooks/role-send.py" "$SEND/sent/x.md" <<'PYTEST'
