@@ -595,7 +595,11 @@ async function tapOrSwipe() {
   needBooted(picked)
   if (!known) await noteUse(picked)
   if (picked.platform === 'ios') {
-    if (swipe) throw new SimError('iOS 쓸기는 serve-sim 으로: npx -y ' + SERVE_SIM + " gesture '<json>' -d <UDID>", 2)
+    if (swipe) {
+      // 직접 부르는 명령도 서버 상태 파일을 찾게 자리를 같이 준다 — pane 의 TMPDIR 이면 못 찾는다
+      const temp = `'${serveTemp(picked.device.id).replaceAll("'", `'\\''`)}'`
+      throw new SimError(`iOS 쓸기는 serve-sim 으로: TMPDIR=${temp} npx -y ${SERVE_SIM} gesture '<json>' -d ${picked.device.id}`, 2)
+    }
     await runServeSim(picked.device.id, ['tap', String(x1), String(y1), '-d', picked.device.id], { timeout: 120_000 })
   } else {
     // 누르기 좌표는 지금 화면(회전 반영) 기준 — wm size 의 Physical 은 가로로 돌려도 세로 크기라 어긋난다

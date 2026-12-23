@@ -623,6 +623,9 @@ esac
   assert.equal(call('', 'serve', '--device', 'U1').ok, true)
   assert.match(call('pa', 'shutdown', 'U1').error ?? '껐다', /serve-sim 서버/)
   assert.equal(state(), 'Booted')
+  // 직접 부르라고 알려 주는 쓸기 명령도 같은 서버를 찾는다
+  const swipe = call('pb', 'swipe', '0', '0', '1', '1', '--device', 'U1').error ?? ''
+  assert.ok(swipe.includes(`TMPDIR='${root}' npx -y serve-sim@`), swipe)
   assert.equal(call('pb', 'unserve', '--device', 'U1').ok, true)
   call('pb', 'shutdown', 'U1')
   assert.equal(call('pa', 'shutdown', 'U1').ok, true)
