@@ -1,6 +1,6 @@
 // @ts-check
 // 시뮬레이터 · 에뮬레이터를 누가 켰고 누가 쓰는지 — sim.mjs boot 가 적고 shutdown 이 읽는다.
-// 자리는 맥 임시 폴더(serve-sim 상태 파일과 같은 곳) — 기기는 본체 · 팩과 상관없이 맥 전체가 같이 쓴다. 기록이 지워지면 끄지 않는 쪽이 된다.
+// 자리는 TMPDIR 과 무관한 사용자 임시 폴더(lib/sim-temp.mjs — serve-sim 상태 파일과 같은 곳) — 기기는 본체 · 팩과 상관없이 맥 전체가 같이 쓴다. 기록이 지워지면 끄지 않는 쪽이 된다.
 //   <임시>/athena-sim/<기기>.json            켠 기록 { pane: "<id>@<데몬>", token(iOS) | pid · started · serial(Android) }
 //   <임시>/athena-sim/<기기>.uses/pane-<id>@<데몬>   켠 pane 말고 이 기기를 쓴 pane(그 pane 이 shutdown 을 부르면 지운다)
 //   <임시>/athena-sim/<기기>.uses/pid-<pid>   도는 동안만 쓰는 프로세스(stream · input · serve 명령 · iOS 기기를 연 Studio 앱 — 앱 src/lib/sim-servers.mts 가 적는다. 자리 · 이름을 같이 바꾼다)
@@ -8,18 +8,15 @@
 //   <임시>/athena-sim/<기기>.off              끄는 중 { pid, serial? } · 껐음 { …, done: 시각 } — 새 사용이 꺼질 기기를 열지 않게
 // 기기 열쇠 = iOS UDID · Android AVD 이름. pane 밖(사용자 터미널 · Studio 칸)에서 켠 기기는 기록하지 않는다 — 에이전트가 끌 수 없다
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PackError, takeLock } from './lock.mjs'
+import { serveStateFile, serveTemps, simFolder as folder, simTemp, simUsesFolder as usesFolder } from './sim-temp.mjs'
 
 /** @typedef {{ pane: string, token?: string, pid?: number, started?: string, serial?: string }} BootRecord */
 /** @typedef {{ pid: number, serial?: string, done?: number }} OffRecord */
 
-const folder = () => join(tmpdir(), 'athena-sim')
 /** @param {string} key */
 const recordFile = (key) => join(folder(), `${encodeURIComponent(key)}.json`)
-/** @param {string} key */
-const usesFolder = (key) => join(folder(), `${encodeURIComponent(key)}.uses`)
 /** @param {string} key */
 const offFile = (key) => join(folder(), `${encodeURIComponent(key)}.off`)
 /** @param {string} key */
@@ -29,7 +26,6 @@ export const portLock = () => join(folder(), '%port.lock')
 
 /** 잠금을 한 번 잡아 본다 — 다른 프로세스가 쥐고 있으면 null @param {string} dir @param {string} what @returns {(() => void) | null} */
 export function tryLock(dir, what) {
-  mkdirSync(folder(), { recursive: true, mode: 0o700 })
   try {
     return takeLock(dir, what)
   } catch (error) {
@@ -42,7 +38,6 @@ export function tryLock(dir, what) {
 export function writeBoot(key, record) {
   clearBoot(key)
   clearOff(key)
-  mkdirSync(folder(), { recursive: true, mode: 0o700 })
   writeFileSync(recordFile(key), `${JSON.stringify(record)}\n`)
 }
 
@@ -64,7 +59,6 @@ export function readBoot(key) {
 
 /** @param {string} key @param {OffRecord} record */
 export function writeOff(key, record) {
-  mkdirSync(folder(), { recursive: true, mode: 0o700 })
   writeFileSync(offFile(key), `${JSON.stringify(record)}\n`)
 }
 
@@ -117,9 +111,14 @@ export function isAlive(pid) {
   }
 }
 
-/** 이 기기의 serve-sim 서버가 떠 있나 — 상태 파일이 있는데 pid 를 못 읽으면 떠 있는 것으로 본다 @param {string} udid */
-export function hasServer(udid) {
-  const file = join(tmpdir(), 'serve-sim', `server-${udid}.json`)
+/** 이 기기의 serve-sim 서버가 떠 있나 @param {string} udid */
+export const hasServer = (udid) => serveTemps().some((temp) => serverAlive(serveStateFile(temp, udid)))
+
+/** 이 기기에 serve-sim 을 부를 때 줄 TMPDIR — 떠 있는 서버의 자리, 없으면 우리 자리 @param {string} udid */
+export const serveTemp = (udid) => serveTemps().find((temp) => serverAlive(serveStateFile(temp, udid))) ?? simTemp()
+
+/** 상태 파일이 있는데 pid 를 못 읽으면 떠 있는 것으로 본다 @param {string} file */
+function serverAlive(file) {
   if (!existsSync(file)) return false
   try {
     const { pid } = JSON.parse(readFileSync(file, 'utf8'))

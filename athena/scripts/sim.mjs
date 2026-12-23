@@ -57,7 +57,7 @@ import {
   touchCommand,
 } from './lib/sim.mjs'
 import { SCREEN, screenSync } from './lib/screen.mjs'
-import { addUse, clearBoot, clearOff, deviceLock, dropUse, hasServer, isAlive, isGoingOff, listUses, portLock, readBoot, tryLock, writeBoot, writeOff } from './lib/sim-owner.mjs'
+import { addUse, clearBoot, clearOff, deviceLock, dropUse, hasServer, isAlive, isGoingOff, listUses, portLock, readBoot, serveTemp, tryLock, writeBoot, writeOff } from './lib/sim-owner.mjs'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const HEAVY = join(ROOT, 'scripts', 'heavy.sh')
@@ -90,12 +90,12 @@ class SimError extends Error {
  * 명령 실행(셸 없이) — 실패하면 stderr 첫 줄로 SimError
  * @param {string} file
  * @param {string[]} args
- * @param {{ timeout?: number }} [options]
+ * @param {{ timeout?: number, env?: NodeJS.ProcessEnv }} [options]
  * @returns {Promise<string>}
  */
-function run(file, args, { timeout = 60_000 } = {}) {
+function run(file, args, { timeout = 60_000, env = process.env } = {}) {
   return new Promise((done, fail) => {
-    execFile(file, args, { encoding: 'utf8', timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(file, args, { encoding: 'utf8', timeout, env, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {
         const reason = String(stderr || error.message).trim().split('\n').find(Boolean) || error.message
         fail(new SimError(`${file.split('/').pop()} ${args[0] ?? ''}: ${reason}`))
@@ -596,7 +596,7 @@ async function tapOrSwipe() {
   if (!known) await noteUse(picked)
   if (picked.platform === 'ios') {
     if (swipe) throw new SimError('iOS 쓸기는 serve-sim 으로: npx -y ' + SERVE_SIM + " gesture '<json>' -d <UDID>", 2)
-    await run('npx', ['-y', SERVE_SIM, 'tap', String(x1), String(y1), '-d', picked.device.id], { timeout: 120_000 })
+    await runServeSim(picked.device.id, ['tap', String(x1), String(y1), '-d', picked.device.id], { timeout: 120_000 })
   } else {
     // 누르기 좌표는 지금 화면(회전 반영) 기준 — wm size 의 Physical 은 가로로 돌려도 세로 크기라 어긋난다
     const size = known ? known.size : await displaySize(adb, picked.device.id)
@@ -898,6 +898,9 @@ async function stream() {
 }
 
 // ── serve-sim(iOS 화면 · 입력 서버) ───────────────────────
+/** serve-sim 은 서버 상태를 TMPDIR 아래에 적는다 — pane 의 TMPDIR 대신 모두가 보는 자리를 준다 @param {string} udid @param {string[]} args @param {{ timeout: number }} options */
+const runServeSim = (udid, args, { timeout }) => run('npx', ['-y', SERVE_SIM, ...args], { timeout, env: { ...process.env, TMPDIR: serveTemp(udid) } })
+
 async function serve() {
   const { target: picked } = await target()
   if (picked.platform !== 'ios') throw new SimError('serve 는 iOS 만 — Android 는 shot · tap 으로', 2)
@@ -906,7 +909,7 @@ async function serve() {
   // 서버 상태 파일이 생기기 전에는 이 표시로 끄기를 막는다 — pane 밖에서 부르면 pane 표시가 없다
   await registerUse(picked.device.id, '', () => addProcessUse(picked.device.id, ''))
   // --detach 는 같은 기기에 켜진 서버가 있으면 그것을 돌려준다. --exit-on-simulator-shutdown 은 넘기지 않아 시뮬레이터가 꺼져도 서버는 남는다 — 끄는 것은 unserve
-  const text = await run('npx', ['-y', SERVE_SIM, '--detach', '-q', picked.device.id], { timeout: 180_000 })
+  const text = await runServeSim(picked.device.id, ['--detach', '-q', picked.device.id], { timeout: 180_000 })
   const line = text.trim().split('\n').reverse().find((row) => row.startsWith('{'))
   /** @type {{ url?: unknown }} */
   let info = {}
@@ -923,7 +926,7 @@ async function serve() {
 async function unserve() {
   const { target: picked } = await target()
   if (picked.platform !== 'ios') throw new SimError('unserve 는 iOS 만', 2)
-  await run('npx', ['-y', SERVE_SIM, '--kill', picked.device.id], { timeout: 60_000 })
+  await runServeSim(picked.device.id, ['--kill', picked.device.id], { timeout: 60_000 })
   return say(`serve-sim 서버를 껐다(시뮬레이터는 그대로): ${picked.device.name}`, { id: picked.device.id })
 }
 
