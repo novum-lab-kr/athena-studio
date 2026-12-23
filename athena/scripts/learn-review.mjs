@@ -639,6 +639,13 @@ const writeLearnLine = (planPath, line) => updatePlan(planPath, (current) => (/^
   ? current.replace(/^- Learn review:.*$/m, () => line)
   : current.replace(/^(- Work ref:.*)$/m, (workRef) => `${workRef}\n${line}`)))
 
+// 검토하고 줄을 적어도 되는 계획서 경로 — plans/ 안에 있는 파일만(대기열 글을 그대로 믿지 않는다). 검토와 실패 기록이 같이 쓴다
+const livePlanPath = (planArg) => {
+  const planPath = resolve(ROOT, planArg)
+  if (!relative(ROOT, planPath).startsWith('plans/') || !existsSync(planPath)) throw new Error(`plans/ 안의 계획서가 아니거나 없다: ${planArg}`)
+  return planPath
+}
+
 // ── 한 계획서 검토 ──────────────────────────────────────────────────────
 const reviewPlan = async (planArg, { head = '', dryRun = false, force = false } = {}) => {
   let planPath = resolve(ROOT, planArg)
@@ -651,7 +658,7 @@ const reviewPlan = async (planArg, { head = '', dryRun = false, force = false } 
     planPath = join(ROOT, bundle, 'plan.md')
     planFile = meta.from?.plan || ''
     if (!planFile || !existsSync(planPath)) throw new Error(`보관본에 계획서가 없다: ${bundle}`)
-  } else if (!planFile.startsWith('plans/') || !existsSync(planPath)) throw new Error(`plans/ 안의 계획서가 아니거나 없다: ${planArg}`)
+  } else planPath = livePlanPath(planArg)
   const planText = readFileSync(planPath, 'utf8')
   const mark = head ? `@${head}` : ''
   const doneLine = planText.match(/^- Learn review:.*$/m)?.[0] ?? ''
@@ -797,7 +804,7 @@ function settleFailure(working, job, error) {
     if (job.foreign || !job.plan) return
     try {
       const reason = clip(maskSecrets(String(error.message)).masked.replace(/\s+/g, ' ').trim(), 200)
-      writeLearnLine(resolve(ROOT, job.plan), `- Learn review: ${today}${job.head ? ` @${job.head}` : ''} · 실패 ${attempts}번 — ${reason} (배우기 검토자)`)
+      writeLearnLine(livePlanPath(job.plan), `- Learn review: ${today}${job.head ? ` @${job.head}` : ''} · 실패 ${attempts}번 — ${reason} (배우기 검토자)`)
     } catch (writeError) {
       console.log(`  ⚠️ 계획서에 실패 이유를 적지 못했다: ${writeError.message}`)
     }

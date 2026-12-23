@@ -65,11 +65,11 @@ const UNDERLINE = /^(?:=+|-+)$/
 const spreadTabs = (line) => line.split('\t').reduce((joined, part) => `${joined}${' '.repeat(4 - (joined.length % 4))}${part}`)
 
 /**
- * 코드 블록 밖의 줄(원문 그대로) — 규칙은 scripts/lib/markdown_code.py outside_code 와 같다(고치면 같이):
+ * 코드 블록 · HTML 주석 밖의 줄(원문 그대로) — 규칙은 scripts/lib/markdown_code.py outside_code 와 같다(고치면 같이):
  * 닫는 울타리는 같은 글자 · 같거나 긴 길이 · 뒤에 글 없음 · 앞 공백 3칸까지(목록 항목 안에서는 그 항목의 내용 칸부터 센다) ·
  * 내용 칸보다 덜 들여쓴 글이 나오면 항목과 그 안의 울타리가 같이 끝난다 ·
  * 문단 바로 뒤의 목록 표시는 글이 있고 번호가 1 일 때만 목록이다(이미 연 목록의 다음 항목은 아무 번호나) ·
- * HTML 주석(`<!--` 부터 `-->` 가 있는 줄까지)은 문단이 아니다 — 안의 울타리는 글이고, 끝난 바로 다음 줄은 새 블록이다
+ * HTML 주석(`<!--` 부터 `-->` 가 있는 줄까지)은 화면에 안 보이는 글이라 뺀다 — 안의 울타리도 울타리가 아니고, 끝난 바로 다음 줄은 새 블록이다
  * @param {string} text
  */
 const outsideCode = (text) => {
@@ -97,7 +97,6 @@ const outsideCode = (text) => {
     if (comment) {
       if (!rest || indent >= base()) {
         comment = !rest.includes('-->')
-        kept.push(line)
         continue
       }
       comment = false // 항목이 끝나면 그 안의 주석도 끝난다
@@ -144,9 +143,12 @@ const outsideCode = (text) => {
       paragraph = false
       continue
     }
-    const inComment = !indentedCode && COMMENT.test(rest)
-    comment = inComment && !rest.includes('-->')
-    paragraph = rest !== '' && !inComment && !indentedCode && !RULE.test(rest) && !BLOCK.test(rest)
+    if (!indentedCode && COMMENT.test(rest)) {
+      comment = !rest.includes('-->')
+      paragraph = false
+      continue
+    }
+    paragraph = rest !== '' && !indentedCode && !RULE.test(rest) && !BLOCK.test(rest)
     kept.push(line)
   }
   return kept

@@ -5,7 +5,7 @@
   - 울타리 앞 공백은 3칸까지 — 목록 항목 안에서는 그 항목의 내용 칸부터 센다(`10. ` 안이면 4칸이 0칸이다). 더 들여썼으면 예시 글이다
   - 내용 칸보다 덜 들여쓴 글이 나오면 항목이 끝나고 그 안에서 연 울타리도 같이 끝난다(빈 줄은 아니다). 바로 앞 문단을 이어 쓴 줄은 항목을 끝내지 않는다
   - 문단 바로 뒤의 목록 표시는 글이 있고 번호가 1 일 때만 목록이다 — `설명` 다음 줄의 `2. 예시` 는 문단이다(이미 연 목록의 다음 항목은 아무 번호나)
-  - HTML 주석(`<!--` 부터 `-->` 가 있는 줄까지)은 문단이 아니다 — 안의 울타리는 글이고, 끝난 바로 다음 줄은 새 블록이다
+  - HTML 주석(`<!--` 부터 `-->` 가 있는 줄까지)은 화면에 안 보이는 글이라 뺀다 — 안의 울타리도 울타리가 아니고, 끝난 바로 다음 줄은 새 블록이다
 """
 import re
 
@@ -21,7 +21,7 @@ UNDERLINE = re.compile(r'(?:=+|-+)$')
 
 
 def outside_code(text: str) -> list:
-    """코드 블록 밖의 줄(원문 그대로 · 빈 줄 포함)"""
+    """코드 블록 · HTML 주석 밖의 줄(원문 그대로 · 빈 줄 포함)"""
     kept, columns, fence, comment, paragraph, empty_item = [], [], '', False, False, False
     for line in text.split('\n'):
         spread = line.expandtabs(4).rstrip()
@@ -38,7 +38,6 @@ def outside_code(text: str) -> list:
         if comment:
             if not rest or indent >= (columns[-1] if columns else 0):
                 comment = '-->' not in rest
-                kept.append(line)
                 continue
             comment = False  # 항목이 끝나면 그 안의 주석도 끝난다
         if not rest:
@@ -83,8 +82,9 @@ def outside_code(text: str) -> list:
         if opened:
             fence, paragraph = opened.group(1), False
             continue
-        in_comment = not indented_code and bool(COMMENT.match(rest))
-        comment = in_comment and '-->' not in rest
-        paragraph = bool(rest) and not in_comment and not indented_code and not RULE.match(rest) and not BLOCK.match(rest)
+        if not indented_code and COMMENT.match(rest):
+            comment, paragraph = '-->' not in rest, False
+            continue
+        paragraph = bool(rest) and not indented_code and not RULE.match(rest) and not BLOCK.match(rest)
         kept.append(line)
     return kept

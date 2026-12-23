@@ -191,6 +191,9 @@ writeFileSync(`${dir}/${name}.jsonl`, `${JSON.stringify({ type: "user", message:
 done
 printf '{"plan":"plans/task/retry.md","head":"merged-7","attempts":0}' > "$QUEUE/1-retry.json"
 printf '{"plan":"plans/task/giveup.md","head":"merged-8","attempts":2}' > "$QUEUE/2-giveup.json"
+# plans/ 밖 파일을 가리키는 일 — 검토도 거부하고 포기할 때도 그 파일을 건드리지 않는다
+printf '# 밖\n- Work ref: x\n- Learn review: 옛 줄\n' | tee docs/outside.md > "$TASK_TMP/outside.before"
+printf '{"plan":"plans/../docs/outside.md","head":"merged-9","attempts":2}' > "$QUEUE/0-outside.json"
 learn_env() { env HOME="$LEARN_HOME" CODEX_HOME="$TASK_TMP/none" ATHENA_LEARN_QUEUE="$QUEUE" PATH="$TASK_TMP/bin:/usr/bin:/bin" "$@"; }
 learn_env FAKE_CLAUDE=killed "$TASK_NODE" scripts/learn-review.mjs --watch > "$TASK_TMP/watch.log" 2>&1 &
 WATCH_PID=$!
@@ -202,6 +205,8 @@ grep -q '^- Learn review:' plans/task/retry.md && { echo '  ✖ 다시 해 볼 �
 ls "$QUEUE"/*-retry1.json >/dev/null
 grep -Eq '^- Learn review: [0-9-]+ @merged-8 · 실패 3번 — claude -p 실패\(코드 null · 신호 SIGTERM\)' plans/task/giveup.md || { echo '  ✖ 포기한 검토의 이유가 계획서에 없음'; cat plans/task/giveup.md "$TASK_TMP/watch.log"; exit 1; }
 grep -rq 'SIGTERM' "$QUEUE/failed"
+[ -f "$QUEUE/failed/0-outside.json" ] && cmp -s docs/outside.md "$TASK_TMP/outside.before" || { echo '  ✖ plans/ 밖 파일에 실패 줄을 적음'; cat docs/outside.md "$TASK_TMP/watch.log"; exit 1; }
+echo '  ✔ plans/ 밖을 가리키는 일은 포기해도 그 파일을 건드리지 않음'
 echo '  ✔ 재시도 중에는 계획서에 안 적고 · 포기하면 이유 한 줄(PR 표시 포함)과 failed/ 기록'
 learn_env "$TASK_NODE" scripts/learn-review.mjs --plan plans/task/giveup.md --head merged-8 > "$TASK_TMP/again.log" 2>&1
 grep -Eq '^- Learn review: [0-9-]+ @merged-8 · 0건 \(배우기 검토자\)$' plans/task/giveup.md && [ "$(grep -c '^- Learn review:' plans/task/giveup.md)" = 1 ] || { echo '  ✖ 포기한 검토를 다시 돌려도 검토하지 않음'; cat "$TASK_TMP/again.log"; exit 1; }

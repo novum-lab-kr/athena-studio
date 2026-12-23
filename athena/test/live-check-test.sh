@@ -66,6 +66,10 @@ for (const [name, before, isExample] of [
   const found = checkpointText(`# 계획\n${before}${quoted}`)
   check(`울타리가 속한 곳 — ${name}`, found.includes('전 0건') === !isExample, found)
 }
+const hidden = '<!--\n```md\n## Checkpoint\n- Live check: 전 0건 · 후 1건\n```\n## Checkpoint\n- Live check: 전 0건 · 후 1건\n-->\n'
+const real = '## Checkpoint\n- Agent: api\n- Live check: 전 503 · 후 200'
+check('여러 줄 주석 속 예시는 건너뛰고 뒤의 실제 Checkpoint 를 읽음', checkpointText(`# 계획\n${hidden}${real}\n## 지시\n`) === '- Agent: api\n- Live check: 전 503 · 후 200', checkpointText(`# 계획\n${hidden}${real}\n## 지시\n`))
+check('실제 Checkpoint 안 주석 속 줄은 근거 아님', liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n<!--\n- Live check: 전 503 · 후 200\n-->\n`, config).includes('Live check 줄이 없다'))
 check('목록 안 울타리 속 예시 줄은 근거 아님', checkpointText('## Checkpoint\n10. 예시\n\n    ```md\n- 아님\n').includes('- 아님') && !checkpointText('## Checkpoint\n10. 예시\n\n    ```md\n    안쪽\n    ```\n').includes('안쪽'))
 check('Checkpoint 안 · 코드 블록 밖 줄은 근거', liveCheckReason(`# 계획\n## Checkpoint\n- Agent: api\n\`\`\`\n예시\n\`\`\`\n- Live check: 전 503 · 후 200\n## 지시\n`, config) === '')
 check('실제 Checkpoint 앞 코드 블록 속 예시 제목 · 줄은 Checkpoint 가 아님(펜스 길이 4 · 안에 ``` 든 예시)', liveCheckReason(`# 계획\n## 완료 조건\n\`\`\`\`md\n## Checkpoint\n\`\`\`\n- Live check: 전 503 · 후 200\n\`\`\`\n- Live check: 전 503 · 후 200\n\`\`\`\`\n\n## Checkpoint\n- Agent: api\n## 지시\n`, config).includes('Live check 줄이 없다'))
