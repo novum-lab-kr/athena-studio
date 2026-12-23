@@ -51,6 +51,8 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 - Fix new panes stuck on the oh-my-zsh update prompt instead of starting the agent
 - Fix background chats restarting, saving progress or asking questions as another pane
 - Fix role agent replies reaching the wrong pane when several panes asked
+- Fix daily check opening a new issue every day for checks that could not run
+- Fix missing notice to Athena when a server plan is refused completion for lack of a live check
 - Fix slow phone list while the worklist starts — shows it is starting, then refreshes
 
 ## 0.100 (v0.100.0 – · Dec 17, 2026)

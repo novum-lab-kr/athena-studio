@@ -33,6 +33,7 @@ ATHENA_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ATHENA_DIR / 'scripts' / 'lib'))
 import pane_request  # noqa: E402 — pane 알아내기 · 계획서 · 지킬 때의 규칙은 두 훅(고르기 · 권한)이 같이 쓴다
 from pane_request import caller_pane, log_failure, plan_of, screen  # noqa: E402,F401 — screen: 화면 계층 — pane 을 다루는 곳은 scripts/lib/screen.py 하나
+from markdown_code import outside_code  # noqa: E402 — 코드 블록 밖의 줄(시안 관문과 같은 규칙)
 import agent_turn  # noqa: E402 — 차례 상태 파일(state/agent-turn)
 from studio_lang import pick  # noqa: E402 — 요청 본문은 사람이 [작업] 에서 본다 — 앱 언어로(에이전트에게 돌려주는 안내는 그대로)
 
@@ -286,29 +287,9 @@ CHECKPOINT_HEAD = re.compile(r'^## Checkpoint[ \t]*$', re.M)  # plan_autofill.py
 NEXT_HEAD = re.compile(r'^## ', re.M)
 
 
-FENCE = re.compile(r'^[ \t]{0,3}(`{3,}|~{3,})')
-
-
-def without_code(text: str) -> str:
-    """Markdown 코드 블록(``` · ~~~ 울타리) 줄을 뺀 글 — 원문에 다른 계획서 Checkpoint 를 코드 블록으로 인용해도 읽지 않게(PR 자동 리뷰 2026-12-15).
-    닫는 울타리는 여는 것과 같은 글자 · 같거나 긴 길이일 때만 닫는다(CommonMark) · 닫히지 않으면 문서 끝까지 코드다"""
-    kept, fence = [], ''
-    for line in text.split('\n'):
-        marker = FENCE.match(line)
-        if fence:
-            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence) and not line.strip().lstrip(fence[0]):
-                fence = ''
-            continue
-        if marker:
-            fence = marker.group(1)
-            continue
-        kept.append(line)
-    return '\n'.join(kept)
-
-
 def checkpoint_of(text: str) -> str:
     """계획서의 Checkpoint 절(제목 다음부터 다음 ## 제목 전까지 · 코드 블록 밖만) — 요청 원문 · 본문에 인용된 Lead pane · Status 줄을 읽지 않게. 없으면 ''"""
-    text = without_code(text)
+    text = '\n'.join(outside_code(text))
     head = CHECKPOINT_HEAD.search(text)
     if not head:
         return ''

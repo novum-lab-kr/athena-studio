@@ -725,10 +725,14 @@ export const verifyFailureOf = (output, lines = 12) => {
   const steps = [...new Set(rows.map((row) => row.match(/^\|\s*`([^`]+)`\s*\|\s*❌/)?.[1]).filter(Boolean))]
   const logged = []
   let state = ''
+  let fence = ''
   for (const row of rows) {
-    if (state === 'body') { if (row.trim() === '```') state = ''; else logged.push(row); continue }
+    if (state === 'body') { if (row.trim() === fence) state = ''; else logged.push(row); continue }
     if (/^### ❌ /.test(row)) state = 'head'
-    else if (state === 'head') state = row.trim() === '```' ? 'body' : ''
+    else if (state === 'head') {
+      fence = row.trim().match(/^`{3,}$/)?.[0] ?? '' // 로그 안에 울타리가 있으면 바깥이 더 길다
+      state = fence ? 'body' : ''
+    }
   }
   const tail = (logged.length ? logged : rows).map((row) => row.trimEnd()).filter((row) => row.trim() && !/^\s*⏳/.test(row)).slice(-lines)
   return { steps, tail }
