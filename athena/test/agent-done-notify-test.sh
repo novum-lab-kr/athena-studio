@@ -7,6 +7,7 @@
 # 사용: test/agent-done-notify-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
 . "$(dirname "$0")/_lib.sh"   # 통과 줄 숨기기 — ATHENA_TEST_VERBOSE=1 이면 전부
 set -uo pipefail
+unset HOOK_RUN   # 느린 gh 사례만 스스로 준다 — 바깥 값이 있으면 모든 훅 호출이 그 파일로 돈다
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 FAIL=0
@@ -63,7 +64,7 @@ export FAKE_LOG="$WORK/log"; : > "$FAKE_LOG"
 hook() {   # <prompt|stop> [입력 JSON] — 에이전트 pane p9 에서
   local input="${2:-}"; [ -n "$input" ] || input='{}'
   printf '%s' "$input" | env ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p9 ATHENA_STUDIO_SOCKET=/x ATHENA_STUDIO_CLI="$WORK/bin/athena-studio-cli" \
-    ATHENA_NOTIFY_BOOTSTRAP="${BOOTSTRAP:-0}" ATHENA_AGENT="${AGENT:-athena-studio-fe}" ATHENA_PLAN="$PLAN" FAKE_LOG="$FAKE_LOG" FAKE_GH="${FAKE_GH:-fail}" PATH="$WORK/bin:$PATH" WAITING_FILE="$WORK/waiting" CLOSED="${CLOSED:-}" python3 "$BODY/scripts/hooks/agent-done-notify.py" "$1"
+    ATHENA_NOTIFY_BOOTSTRAP="${BOOTSTRAP:-0}" ATHENA_AGENT="${AGENT:-athena-studio-fe}" ATHENA_PLAN="$PLAN" FAKE_LOG="$FAKE_LOG" FAKE_GH="${FAKE_GH:-fail}" PATH="$WORK/bin:$PATH" WAITING_FILE="$WORK/waiting" CLOSED="${CLOSED:-}" python3 ${HOOK_RUN:+"$HOOK_RUN"} "$BODY/scripts/hooks/agent-done-notify.py" "$1"
 }
 sent() { grep -c '^pane run p1 ' "$FAKE_LOG"; }   # lead-send 와 같은 pane run(전송 확인)
 check() { if [ "$2" = "$3" ]; then echo "  ✔ $1"; else echo "  ✖ $1 (기대 $3 · 실제 $2)"; FAIL=1; fi; }
@@ -243,11 +244,28 @@ FAKE_GH=open hook prompt '{"prompt":"open"}'; FAKE_GH=open hook stop
 check "draft 를 푼 열린 PR 은 open 으로 알린다" "$(last_sent | grep -c 'PR #7 open$')" 1
 FAKE_GH=fail hook prompt '{"prompt":"실패"}'; FAKE_GH=fail hook stop
 check "gh 가 실패하면 계획서 값에 (기록 기준)" "$(last_sent | grep -c 'PR #7 draft (기록 기준)$')" 1
-# 맥이 바쁘면 가짜 gh 가 자식을 띄우기도 전에 끊길 수 있다 — 자식이 뜬 적이 있을 때까지 다시 한다
-for _ in 1 2 3 4 5; do
-  FAKE_GH=slow hook prompt '{"prompt":"느림"}'; FAKE_GH=slow hook stop
-  [ ! -s "$FAKE_LOG.gh-pids" ] || break
-done
+# 맥이 바쁘면 가짜 gh 가 자식을 띄우기도 전에 끊길 수 있다 — 자식 pid 가 적힌 것(준비 신호)을 본 뒤에 시간을 재기 시작한다. 훅 파일 · 시간 제한은 그대로고 gh 를 기다리기 시작하는 때만 늦춘다
+cat > "$WORK/slow-gh-hook.py" <<'PYSLOW'
+import os, runpy, subprocess, sys, time
+
+real_communicate = subprocess.Popen.communicate
+
+def communicate(self, input=None, timeout=None):
+    command = self.args if isinstance(self.args, (list, tuple)) else [self.args]
+    if timeout is not None and os.path.basename(str(command[0])) == 'gh':
+        ready = os.environ['FAKE_LOG'] + '.gh-pids'
+        deadline = time.monotonic() + 60
+        while not (os.path.exists(ready) and open(ready).read().endswith('\n')):
+            if time.monotonic() > deadline:
+                sys.exit('가짜 gh 가 1분 안에 준비되지 않았다')
+            time.sleep(0.05)
+    return real_communicate(self, input, timeout)
+
+subprocess.Popen.communicate = communicate
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+PYSLOW
+FAKE_GH=slow hook prompt '{"prompt":"느림"}'; HOOK_RUN="$WORK/slow-gh-hook.py" FAKE_GH=slow hook stop
 check "gh 가 느리면 기다리지 않고 (기록 기준)" "$(last_sent | grep -c 'PR #7 draft (기록 기준)$')" 1
 # 걸린 시간으로 재지 않는다(맥이 바쁘면 훅이 뜨는 데만 몇 초) — gh 의 자식이 답하기 전에 꺼졌으면 훅이 기다리지 않고 끊은 것이다
 SLOW_PIDS="$(cat "$FAKE_LOG.gh-pids" 2>/dev/null)"

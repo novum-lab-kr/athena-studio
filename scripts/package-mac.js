@@ -57,6 +57,7 @@ const FILES = [
   'dist/renderer/**',
   'src/**',
   'athena/scripts/lib/mask.mjs', // 폰 채팅 도구 줄 펼치기(src/lib/pane-chat.mts)가 쓰는 비밀값 가리기
+  'athena/scripts/lib/sim-temp.mjs', // 시뮬레이터 기록 자리(src/lib/sim-servers.mts) — 에이전트 sim.mjs 와 같은 파일
   '!src/renderer/**',
   'src/renderer/assets/logo/**',
   '!node_modules/{react,react-dom,scheduler,shiki,@shikijs}/**',

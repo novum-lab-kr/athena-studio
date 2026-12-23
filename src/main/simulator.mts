@@ -18,7 +18,7 @@ import type { ChildProcess } from 'node:child_process'
 import { app, session, WebContentsView } from 'electron'
 import type { BrowserWindow } from 'electron'
 import * as core from '../lib/core.mts'
-import { createSimServers, markSimUse } from '../lib/sim-servers.mts'
+import { createSimServers, hasServeState, markSimUse } from '../lib/sim-servers.mts'
 import type { DrawerWindowCtx } from './drawer-window.mts'
 
 type Rect = { x: number; y: number; width: number; height: number }
@@ -68,11 +68,8 @@ const INPUT_RETRY_MS = 5_000
 // 영상(sim.mjs stream)이 표준 오류로 알리는 지금 화면 크기 한 줄
 const SIZE_LINE = /^size (\d{1,5}x\d{1,5})$/
 
-// serve-sim 상태 파일 — 기기마다 하나(계획서 D5). 켜기 전에 있었으면 다른 쪽(에이전트 · 다른 창)이 켠 서버라 끄지 않는다
-const serveStateFile = (udid: string) => path.join(os.tmpdir(), 'serve-sim', `server-${udid}.json`)
-
 // serve-sim 서버를 쓰는 창 · 앱이 켠 서버 · 기기별 차례 — main 프로세스에 하나(src/lib/sim-servers.mts)
-const simServers = createSimServers((udid) => fs.existsSync(serveStateFile(udid)), markSimUse)
+const simServers = createSimServers(hasServeState, markSimUse)
 
 // sim.mjs 출력의 마지막 JSON 줄(heavy.sh 안내 줄이 앞에 섞일 수 있다)
 function lastJson(text: string): SimReply | null {
