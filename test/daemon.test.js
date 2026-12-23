@@ -63,19 +63,37 @@ async function waitFor(check, what, limitMs = 5000) {
   throw new Error(`${what} 를 기다리다 시간 초과`)
 }
 
-// 소켓 파일은 bind 때 생긴다. listen 뒤 실제 연결이 성공할 때까지 기다린다.
-function waitForSocket(socket, what = '데몬 소켓') {
-  return waitFor(() => new Promise((resolve) => {
-    const connection = net.connect(socket)
-    connection.once('connect', () => {
-      connection.destroy()
-      resolve(true)
+// 가짜 에이전트가 뜰 때까지 — 시계 대신 신호로 끝낸다: 데몬이 그 에이전트로 알아보면 성공, 데몬이 죽었거나 시험 한도(signal)가 끝나면 실패.
+// 부하에서는 CLI 한 번 · node 시작이 몇 초씩 걸려 따로 둔 5초 한도가 모자랐다(2026-12-08)
+async function waitForAgent(daemon, pane, agent, what, signal) {
+  while (!signal.aborted) {
+    if (!alive(daemon.pid)) throw new Error(`${what} 를 기다리는데 데몬이 끝났다`)
+    const got = await cli(daemon.socket, ['pane', 'get', pane])
+    if (got.code === 0 && JSON.parse(got.stdout).pane.agent === agent) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error(`${what} 를 기다리다 시험 한도가 끝났다`)
+}
+
+// 소켓 파일은 bind 때 생긴다. listen 뒤 실제 연결이 성공할 때까지 기다린다 — waitForAgent 처럼 데몬이 죽었거나 시험 한도(signal)가 끝나면 실패
+async function waitForSocket(daemon, what, signal) {
+  while (!signal.aborted) {
+    if (!alive(daemon.pid)) throw new Error(`${what} 를 기다리는데 데몬이 끝났다`)
+    const connected = await new Promise((resolve) => {
+      const connection = net.connect(daemon.socket)
+      connection.once('connect', () => {
+        connection.destroy()
+        resolve(true)
+      })
+      connection.once('error', () => {
+        connection.destroy()
+        resolve(false)
+      })
     })
-    connection.once('error', () => {
-      connection.destroy()
-      resolve(false)
-    })
-  }), what)
+    if (connected) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error(`${what} 를 기다리다 시험 한도가 끝났다`)
 }
 
 // 앱처럼 소켓으로 직접 — 한 연결에서 요청하고 알림도 모은다
@@ -132,7 +150,7 @@ const alive = (pid) => {
 }
 
 // 한도 60초 — 지금 Claude 큐 화면을 보내기 길 3개로 따로 띄워 보는 단계가 붙어 부하에서 30초를 넘었다(2026-12-08 머지 앞 검증)
-test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종료 코드', { skip: ptyMissing || false, timeout: 60000 }, async () => {
+test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종료 코드', { skip: ptyMissing || false, timeout: 60000 }, async (t) => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   const fakeAgent = path.join(dir, 'codex')
@@ -153,11 +171,11 @@ test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종
     })
   `)
   try {
-    await waitForSocket(daemon.socket, '데몬 소켓')
+    await waitForSocket(daemon, '데몬 소켓', t.signal)
     const app = await connect(daemon.socket)
     const pane = (await app.call('tab new', { cwd: dir, cols: 100, rows: 30 })).result.pane
     await cli(daemon.socket, ['pane', 'run', pane, `'${process.execPath}' '${fakeAgent}'`])
-    await waitFor(async () => JSON.parse((await cli(daemon.socket, ['pane', 'get', pane])).stdout).pane.agent === 'codex', '가짜 Codex 시작')
+    await waitForAgent(daemon, pane, 'codex', '가짜 Codex 시작', t.signal)
     const send = (text) => new Promise((resolve) => {
       execFile(path.join(ROOT, 'athena', 'scripts', 'screen'), ['pane', 'send-text', pane, text, '--enter'], {
         env: { ...outerEnv, ATHENA_SCREEN: 'studio', ATHENA_STUDIO_SOCKET: daemon.socket, ATHENA_STUDIO_CLI: CLI, ATHENA_STUDIO_NODE: process.execPath },
@@ -192,7 +210,7 @@ test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종
     `)
     const claudePane = (await app.call('tab new', { cwd: dir, cols: 100, rows: 30 })).result.pane
     await cli(daemon.socket, ['pane', 'run', claudePane, `'${process.execPath}' '${fakeClaude}'`])
-    await waitFor(async () => JSON.parse((await cli(daemon.socket, ['pane', 'get', claudePane])).stdout).pane.agent === 'claude', '가짜 Claude 시작')
+    await waitForAgent(daemon, claudePane, 'claude', '가짜 Claude 시작', t.signal)
     const queued = await new Promise((resolve) => execFile(path.join(ROOT, 'athena', 'scripts', 'screen'), ['pane', 'send-text', claudePane, 'working 전송', '--enter'], {
       env: { ...outerEnv, ATHENA_SCREEN: 'studio', ATHENA_STUDIO_SOCKET: daemon.socket, ATHENA_STUDIO_CLI: CLI, ATHENA_STUDIO_NODE: process.execPath },
     }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stderr })))
@@ -204,7 +222,7 @@ test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종
     for (const route of routes) {
       const nowPane = (await app.call('tab new', { cwd: dir, cols: 100, rows: 30 })).result.pane
       await cli(daemon.socket, ['pane', 'run', nowPane, `'${process.execPath}' '${fakeClaude}' now`])
-      await waitFor(async () => JSON.parse((await cli(daemon.socket, ['pane', 'get', nowPane])).stdout).pane.agent === 'claude', '가짜 Claude(지금 화면) 시작')
+      await waitForAgent(daemon, nowPane, 'claude', '가짜 Claude(지금 화면) 시작', t.signal)
       const sent = route[0] === 'run'
         ? await cli(daemon.socket, ['pane', 'run', nowPane, 'working 전송'])
         : await new Promise((resolve) => execFile(path.join(ROOT, 'athena', 'scripts', 'screen'), ['pane', 'send-text', nowPane, 'working 전송', ...route.slice(1)], {
@@ -222,11 +240,11 @@ test('send-text --enter: 실제 pty 의 첫 Enter 무시 재시도 · 실패 종
   }
 })
 
-test('데몬 + CLI: 탭 · 분할 · 쓰기 · 기다리기 · 읽기 · 목록 · 다시 붙기 · 닫기', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+test('데몬 + CLI: 탭 · 분할 · 쓰기 · 기다리기 · 읽기 · 목록 · 다시 붙기 · 닫기', { skip: ptyMissing || false, timeout: 30000 }, async (t) => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   try {
-    await waitForSocket(daemon.socket, '데몬 소켓')
+    await waitForSocket(daemon, '데몬 소켓', t.signal)
     const app = await connect(daemon.socket)
 
     const hello = await app.call('hello', { protocol: protocol.PROTOCOL })
@@ -354,11 +372,11 @@ test('데몬 + CLI: 탭 · 분할 · 쓰기 · 기다리기 · 읽기 · 목록 
   }
 })
 
-test('데몬을 다시 띄워도 id 를 처음부터 다시 매기지 않는다(접속 파일 옆 -ids.json)', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+test('데몬을 다시 띄워도 id 를 처음부터 다시 매기지 않는다(접속 파일 옆 -ids.json)', { skip: ptyMissing || false, timeout: 30000 }, async (t) => {
   const dir = workDir()
   let daemon = startDaemon(dir)
   try {
-    await waitForSocket(daemon.socket, '데몬 소켓')
+    await waitForSocket(daemon, '데몬 소켓', t.signal)
     const first = await connect(daemon.socket)
     await first.call('hello', { protocol: protocol.PROTOCOL })
     assert.deepEqual((await first.call('tab new', { label: 'athena', cwd: dir, cols: 100, rows: 30 })).result, { workspace: 'w1', tab: 't1', pane: 'p1' })
@@ -367,7 +385,7 @@ test('데몬을 다시 띄워도 id 를 처음부터 다시 매기지 않는다(
     await waitFor(() => !alive(daemon.pid), '데몬 종료')
 
     daemon = startDaemon(dir)
-    await waitForSocket(daemon.socket, '다시 띄운 데몬 소켓')
+    await waitForSocket(daemon, '다시 띄운 데몬 소켓', t.signal)
     const second = await connect(daemon.socket)
     await second.call('hello', { protocol: protocol.PROTOCOL })
     assert.deepEqual((await second.call('tab new', { label: 'athena', cwd: dir, cols: 100, rows: 30 })).result, { workspace: 'w2', tab: 't2', pane: 'p2' })
@@ -380,13 +398,13 @@ test('데몬을 다시 띄워도 id 를 처음부터 다시 매기지 않는다(
   }
 })
 
-test('데몬 창-본체 묶음(protocol 5): 연결마다 자기 본체 작업 공간 · 출력 · 포커스 · 고정 칸 · CLI 는 부른 pane 의 본체만', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+test('데몬 창-본체 묶음(protocol 5): 연결마다 자기 본체 작업 공간 · 출력 · 포커스 · 고정 칸 · CLI 는 부른 pane 의 본체만', { skip: ptyMissing || false, timeout: 30000 }, async (t) => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   const bodyA = path.join(dir, 'athena-a')
   const bodyB = path.join(dir, 'athena-b')
   try {
-    await waitForSocket(daemon.socket, '데몬 소켓')
+    await waitForSocket(daemon, '데몬 소켓', t.signal)
     const appA = await connect(daemon.socket)
     const appB = await connect(daemon.socket)
     await appA.call('attach', { body: bodyA })
@@ -475,14 +493,14 @@ test('데몬 창-본체 묶음(protocol 5): 연결마다 자기 본체 작업 �
   }
 })
 
-test('데몬 open-url: 그 본체에 붙은 앱 창 하나에만 알리고 {ok, target} · 못 고르면 not_found · http(s) 아니면 usage', { skip: ptyMissing || false, timeout: 20000 }, async () => {
+test('데몬 open-url: 그 본체에 붙은 앱 창 하나에만 알리고 {ok, target} · 못 고르면 not_found · http(s) 아니면 usage', { skip: ptyMissing || false, timeout: 20000 }, async (t) => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   const bodyA = path.join(dir, 'athena-a')
   const bodyB = path.join(dir, 'athena-b')
   const url = 'http://localhost:4802/plans/setup/pick.html'
   try {
-    await waitForSocket(daemon.socket, '데몬 소켓')
+    await waitForSocket(daemon, '데몬 소켓', t.signal)
     const appA = await connect(daemon.socket)
     await appA.call('attach', { body: bodyA })
     // 창이 하나면 본체를 모르는 호출(일반 터미널)도 그 창으로
@@ -519,7 +537,7 @@ test('데몬에 못 붙으면 CLI 는 종료 3 · unavailable', async () => {
   assert.equal(JSON.parse(result.stderr).error, 'unavailable')
 })
 
-test('떼어 띄운 데몬은 띄운 쪽이 끝나도 셸과 함께 산다', { skip: ptyMissing || false, timeout: 20000 }, async () => {
+test('떼어 띄운 데몬은 띄운 쪽이 끝나도 셸과 함께 산다', { skip: ptyMissing || false, timeout: 20000 }, async (t) => {
   const dir = workDir()
   // 중간 프로세스가 데몬을 떼어 띄우고 바로 끝난다(앱을 닫는 것과 같다)
   const launcher = `
@@ -530,7 +548,7 @@ test('떼어 띄운 데몬은 띄운 쪽이 끝나도 셸과 함께 산다', { s
   const daemonPid = await new Promise((resolve, reject) => execFile(process.execPath, ['-e', launcher], (error, stdout) => (error ? reject(error) : resolve(Number(stdout.trim())))))
   running.add(daemonPid) // 내 자식이 아니라 끝남을 못 듣는다 — finally 에서 뺀다
   try {
-    await waitForSocket(path.join(dir, 'd.sock'), '데몬 소켓')
+    await waitForSocket({ socket: path.join(dir, 'd.sock'), pid: daemonPid }, '데몬 소켓', t.signal)
     const app = await connect(path.join(dir, 'd.sock'))
     await app.call('tab new', { cwd: dir })
     app.close() // 앱이 떨어져도
@@ -545,11 +563,11 @@ test('떼어 띄운 데몬은 띄운 쪽이 끝나도 셸과 함께 산다', { s
 })
 
 
-test('앱이 붙어 있으면 분할 · pane 종료가 옆 pane 의 pty 크기를 어림으로 바꾸지 않는다(앱이 실제 칸 크기로 알린다) · 앱이 없으면 트리대로 맞춘다', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+test('앱이 붙어 있으면 분할 · pane 종료가 옆 pane 의 pty 크기를 어림으로 바꾸지 않는다(앱이 실제 칸 크기로 알린다) · 앱이 없으면 트리대로 맞춘다', { skip: ptyMissing || false, timeout: 30000 }, async (t) => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   try {
-    await waitForSocket(daemon.socket, '데몬 소켓')
+    await waitForSocket(daemon, '데몬 소켓', t.signal)
     const app = await connect(daemon.socket)
     await app.call('hello', { protocol: protocol.PROTOCOL })
     const tab = await app.call('tab new', { label: 'fit', cwd: dir, cols: 100, rows: 30 })
@@ -585,13 +603,13 @@ test('앱이 붙어 있으면 분할 · pane 종료가 옆 pane 의 pty 크기�
 
 // 2026-11-30 — 앱이 아테나 탭을 보는 동안 숨은 workspace 탭에 delegate.sh 가 pane 을 덧붙이면 크기가 갱신되지 않아(앱은 보이는 탭만 알린다 · 데몬은 앱이 붙어 있으면 건너뛰었다)
 // 같은 pane 만 계속 오른쪽으로 잘려 폭 2칸 pane 이 생겼다. 숨은 탭은 데몬이 트리대로 맞추고 탭 크기는 같은 본체 탭에 같이 둔다 — 고르기는 delegate.sh 와 같은 모듈
-test('숨은 탭에 delegate 고르기로 8번 덧붙여도 데몬 크기가 실제 칸과 같고 모두 폭 40칸 이상(바둑판) · 보이는 탭은 그대로', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+test('숨은 탭에 delegate 고르기로 8번 덧붙여도 데몬 크기가 실제 칸과 같고 모두 폭 40칸 이상(바둑판) · 보이는 탭은 그대로', { skip: ptyMissing || false, timeout: 30000 }, async (t) => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   try {
     const { pickSplit } = await import(path.join(ROOT, 'athena', 'scripts', 'pane-split-pick.mjs'))
     const layout = await import(path.join(ROOT, 'src', 'lib', 'layout.mts'))
-    await waitForSocket(daemon.socket, '데몬 소켓')
+    await waitForSocket(daemon, '데몬 소켓', t.signal)
     const app = await connect(daemon.socket)
     await app.call('hello', { protocol: protocol.PROTOCOL })
     const athena = (await app.call('tab new', { label: 'athena', cwd: dir, cols: 181, rows: 67 })).result
@@ -652,11 +670,11 @@ test('숨은 탭에 delegate 고르기로 8번 덧붙여도 데몬 크기가 실
 })
 
 // 보이던 탭을 닫아 숨은 탭이 activate 없이 보이게 되면 pane 목록은 어림(fitPending) 대신 지금 pty 크기 — 앱이 실제 칸 크기를 알린다(2026-12-08 리뷰)
-test('보이던 탭을 닫아 보이게 된 숨은 탭은 pane 목록이 지금 pty 크기', { skip: ptyMissing || false, timeout: 30000 }, async () => {
+test('보이던 탭을 닫아 보이게 된 숨은 탭은 pane 목록이 지금 pty 크기', { skip: ptyMissing || false, timeout: 30000 }, async (t) => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   try {
-    await waitForSocket(daemon.socket, '데몬 소켓')
+    await waitForSocket(daemon, '데몬 소켓', t.signal)
     const app = await connect(daemon.socket)
     await app.call('hello', { protocol: protocol.PROTOCOL })
     const first = (await app.call('tab new', { cwd: dir, cols: 100, rows: 30 })).result
@@ -681,7 +699,7 @@ test('보이던 탭을 닫아 보이게 된 숨은 탭은 pane 목록이 지금 
 
 // 맥 pty 는 시스템 전체 한도(kern.tty.ptmx_max)가 있다 — 닫은 pane 의 /dev/ptmx 를 데몬이 쥐고 있으면 쌓여 posix_spawnp failed(2026-11-10)
 // node-pty 1.1.0 맥 pty_posix_spawn 이 pane 마다 여분 ptmx 를 하나 남겼다. 닫기 · 셸 종료 · 탭 닫기 · 코드 교체 뒤 띄우기 모두 원래 개수로 돌아오는지
-test('pane 을 열고 닫으면 데몬의 /dev/ptmx 가 원래 개수로 돌아온다(pane 닫기 · exit · 탭 닫기 · 코드 교체 뒤)', { skip: ptyMissing || (process.platform !== 'darwin' && 'lsof 로 ptmx 를 세는 맥 전용') || false, timeout: 60000 }, async () => {
+test('pane 을 열고 닫으면 데몬의 /dev/ptmx 가 원래 개수로 돌아온다(pane 닫기 · exit · 탭 닫기 · 코드 교체 뒤)', { skip: ptyMissing || (process.platform !== 'darwin' && 'lsof 로 ptmx 를 세는 맥 전용') || false, timeout: 60000 }, async (t) => {
   const dir = workDir()
   const daemon = startDaemon(dir)
   const ptmxCount = () => new Promise((resolve, reject) => execFile('lsof', ['-n', '-p', String(daemon.pid)], (error, stdout) => (error ? reject(error) : resolve(stdout.split('\n').filter((line) => line.includes('/dev/ptmx')).length))))
@@ -694,7 +712,7 @@ test('pane 을 열고 닫으면 데몬의 /dev/ptmx 가 원래 개수로 돌아�
     return pane
   }
   try {
-    await waitForSocket(daemon.socket, '데몬 소켓')
+    await waitForSocket(daemon, '데몬 소켓', t.signal)
     const app = await connect(daemon.socket)
     await app.call('hello', { protocol: protocol.PROTOCOL })
     await app.call('tab new', { cwd: dir, cols: 100, rows: 30 }) // p1 — 끝까지 둔다(다른 pane 의 master 는 닫지 않아야 한다)
