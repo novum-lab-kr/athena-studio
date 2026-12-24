@@ -399,8 +399,8 @@ export function diagramIndexFile(language: string, exists: (file: string) => boo
 export const WORK_WATCH_MS = 15000
 type WorkListener = { changed(parts: string[]): void }
 type WorkWatchDeps = {
-  read: () => Promise<unknown> // 띄우지 않고 읽은 지금 값(작업 목록 · 사용량)
-  parts?: string[] // 달라졌을 때 알릴 칸 — 없으면 ['work'](사용량 감시는 ['usage'] — mobile-dev)
+  read: () => Promise<unknown> // 띄우지 않고 읽은 지금 값(작업 목록 · 사용량 · 배터리)
+  parts?: string[] // 달라졌을 때 알릴 칸 — 없으면 ['work'](사용량 감시는 ['usage'] · 배터리 감시는 ['battery'] — mobile-dev)
   everyMs?: number
   setTimer?: (run: () => void, ms: number) => unknown
   clearTimer?: (timer: unknown) => void

@@ -42,6 +42,11 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 
 <!-- 0.61: v0.60.31..main 에서 사용자에게 보이는 변경 — pane 제목 옆 괄호 토큰(세션 누적 입출력 · 캐시). 범위 끝은 열어 둔다 -->
 
+## 0.104 (v0.104.0 – · Dec 24, 2026)
+
+### New
+- Add Mac battery to the phone connection — shown on Home from the next phone app update
+
 ## 0.103 (v0.103.0 – · Dec 23, 2026)
 
 ### Improved

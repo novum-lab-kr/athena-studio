@@ -13,6 +13,7 @@ import { execFile } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import * as core from '../lib/core.mts'
 import * as packModel from '../lib/pack.mts'
+import { readBattery } from '../lib/mac-battery.mts'
 import { createServerPeek } from '../lib/server-status.mts'
 import { createIconTokens } from './mobile-look.mts'
 import { createMobileBridge, createMergeDetails, createGitMerges, createPaneControl, mobileInputAllowed, readLeadPane, boardActionPoster } from './mobile-bridge.mts'
@@ -315,6 +316,8 @@ export function startMobileDev(deps: DevDeps) {
     },
     parts: ['usage'],
   })
+  // 맥 배터리 실시간 갱신 — 같은 간격으로 읽어 달라졌을 때만 changed ['battery']
+  const batteryWatch = createWorkWatch({ read: readBattery, parts: ['battery'] })
   // 브리지는 두 길이 같다 — 출력 묶음 · 휠 나눠 넣기 간격만 길마다(relay 는 mobile-bridge 기본값 · 직접은 DIRECT_FLUSH_MS · DIRECT_WHEEL_SPREAD_MS)
   function newBridge(transport: Parameters<typeof createMobileBridge>[0]['transport'], peer: string, flushMs?: number, wheelSpreadMs?: number) {
     const bridge = (
@@ -339,6 +342,7 @@ export function startMobileDev(deps: DevDeps) {
           const ctx = front()
           return ctx ? ctx.usagePeek() : noMobileUsage()
         },
+        battery: readBattery,
         servers: async () => {
           const ctx = front()
           const serverStatus = ctx && ctx.serverStatus
@@ -442,11 +446,13 @@ export function startMobileDev(deps: DevDeps) {
     )
     workWatch.add(bridge)
     usageWatch.add(bridge)
+    batteryWatch.add(bridge)
     return {
       ...bridge,
       async stop() {
         workWatch.remove(bridge)
         usageWatch.remove(bridge)
+        batteryWatch.remove(bridge)
         await bridge.stop()
       },
     }

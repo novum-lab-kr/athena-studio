@@ -27,6 +27,7 @@ import { noMobileWork, staleChoices } from '../lib/work-model.mts'
 import type { MobileWork, PlanDetail, StaleChoice } from '../lib/work-model.mts'
 import { noMobileUsage } from '../lib/tray-model.mts'
 import type { MobileUsage } from '../lib/tray-model.mts'
+import type { MacBattery } from '../lib/mac-battery.mts'
 import { isWheelInput, splitWheel, spreadOffsets } from '../lib/wheel-spread.mts'
 import { createPaneChat, CHAT_LIMIT, CHAT_LIMIT_MAX } from './pane-chat.mts'
 import type { ChatDirs } from './pane-chat.mts'
@@ -107,6 +108,7 @@ export type BridgeDeps = {
   mac?: () => { name: string | null }
   work?: (onReady: () => void) => MobileWork | Promise<MobileWork> // onReady — 현황판을 띄우는 중으로 먼저 답했으면 다 뜬 뒤 부른다 · 맥 [작업] 과 같은 작업 목록(doing · done · 현황판을 못 띄웠으면 boardUp:false + boardError)
   usage?: () => MobileUsage | Promise<MobileUsage> // 맥 메뉴 막대와 같은 AI 사용량(현황판 header.usage · 꺼졌으면 boardUp:false) — work 다음에 읽는다
+  battery?: () => Promise<MacBattery | null> // 맥 배터리(snapshot.battery) — 배터리 없는 맥은 null
   devices?: () => DeviceView[]
   pushKey?: (publicKey: unknown) => boolean // 폰 푸시 공개 열쇠(push.key) — 그 기기 기록에 저장(mobile-relay setPushKey) · 못 받으면 false
   serverDetail?: (name: string) => Promise<unknown | null> // 서버 하나의 상세 · 이력(server.detail) — 없는 서버면 null
@@ -1519,6 +1521,15 @@ export function createMobileBridge(deps: BridgeDeps) {
     }
   }
 
+  // 맥 배터리 — 안 넘긴 부르는 쪽 · 읽다 실패한 것은 배터리 없는 맥과 같은 null(snapshot 전체를 실패시키지 않는다)
+  const readBattery = async (): Promise<MacBattery | null> => {
+    try {
+      return deps.battery ? await deps.battery() : null
+    } catch {
+      return null
+    }
+  }
+
   // 이름 · 이미지 원천 — 안 넘긴 부르는 쪽 · 읽다 실패한 것은 빈 값(snapshot 전체를 실패시키지 않는다)
   const iconTokens = deps.iconTokens || createIconTokens()
   const noLook = (): LookSource => ({ repos: [], servers: [], packIcons: {} })
@@ -1564,7 +1575,7 @@ export function createMobileBridge(deps: BridgeDeps) {
     const state = (await connection.call('state').catch(() => null)) as StateWorkspaces
     // 사용량은 작업 목록 다음 — 작업 목록이 현황판을 띄우니 처음 snapshot 에서도 떠 있는 현황판을 읽는다
     const workThenUsage = readWork().then(async (work) => ({ work, usage: await readUsage() }))
-    const [requests, servers, events, { work, usage }, look] = await Promise.all([deps.requests(), deps.servers(), deps.events(), workThenUsage, readLook()])
+    const [requests, servers, events, { work, usage }, look, battery] = await Promise.all([deps.requests(), deps.servers(), deps.events(), workThenUsage, readLook(), readBattery()])
     if (!sizeWatching) {
       sizeWatching = true
       void pollSizes()
@@ -1577,6 +1588,7 @@ export function createMobileBridge(deps: BridgeDeps) {
     return {
       ...withoutDecisionRows(typeof deps.athenaDir === 'function' ? deps.athenaDir() : null, requests, work),
       usage,
+      battery,
       panes,
       spaces,
       otherPacks: otherPackCounts(panes, deps.packs(), icons),
@@ -1965,7 +1977,7 @@ export function createMobileBridge(deps: BridgeDeps) {
   transport.onMessage((message) => void handle(message))
 
   return {
-    // 맥 쪽에서 바뀐 칸을 알린다(요청 → ['requests', 'work'] · 작업 목록 → ['work'] — mobile-dev workWatch · 사용량 → ['usage'] — usageWatch) — 폰은 다시 snapshot 한다
+    // 맥 쪽에서 바뀐 칸을 알린다(요청 → ['requests', 'work'] · 작업 목록 → ['work'] — mobile-dev workWatch · 사용량 → ['usage'] — usageWatch · 배터리 → ['battery'] — batteryWatch) — 폰은 다시 snapshot 한다
     changed(parts: string[]) {
       emit({ event: 'changed', parts })
     },
