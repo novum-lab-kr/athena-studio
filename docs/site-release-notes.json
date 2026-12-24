@@ -1,4 +1,13 @@
 {
+  "0.104": [
+    {
+      "tag": "new",
+      "en": "Add Mac battery to the phone connection — shown on Home from the next phone app update",
+      "ko": "폰 연결에 맥 배터리 추가 — 다음 폰 앱 업데이트부터 홈에 표시",
+      "ja": "スマホ接続に Mac のバッテリーを追加 — 次のスマホアプリ更新からホームに表示",
+      "zh": "手机连接新增 Mac 电池信息 — 下次手机应用更新后显示在首页"
+    }
+  ],
   "0.103": [
     {
       "tag": "improved",

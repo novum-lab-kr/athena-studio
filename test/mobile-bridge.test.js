@@ -222,6 +222,7 @@ test('snapshot — 확인 요청 · 살아 있는 pane 전부(쉬는 것도 · �
     assert.deepEqual(reply.result.devices, [])
     assert.deepEqual(reply.result.work, { boardUp: false, boardError: null, doing: [], done: [], stale: [] }, '작업 목록을 안 넘기면 빈 값')
     assert.deepEqual(reply.result.usage, { boardUp: false, tools: [] }, '사용량을 안 넘기면(옛 부르는 쪽) 현황판 꺼짐과 같은 빈 값')
+    assert.equal(reply.result.battery, null, '배터리를 안 넘기면 배터리 없는 맥과 같은 null')
     assert.deepEqual(reply.result.otherPacks, [{ id: 'globex', name: 'globex', displayName: '글로벡스', icon: null, working: 0, question: 0 }])
     assert.deepEqual(reply.result.spaces, [], '이름 · 이미지 원천(look)을 안 넘기면 빈 목록')
     assert.equal(env.daemon.attached().length, 0, '묻기만 해서는 붙은 앱이 되지 않는다(fitTab · open-url 에 섞이지 않게)')
@@ -258,6 +259,26 @@ test('snapshot.usage — 맥 메뉴 막대와 같은 사용량을 작업 목록�
     assert.equal(third.ok, true)
     assert.deepEqual(third.result.usage, { boardUp: false, tools: [] })
     assert.deepEqual(third.result.work, { boardUp: true, boardError: null, doing: [], done: [] })
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('snapshot.battery — 맥 배터리를 넘긴 그대로 싣는다 · 배터리 없는 맥은 null · 읽기에 실패해도 나머지는 간다', async () => {
+  const charging = { percent: 98, charging: true, plugged: true, minutesLeft: 17 }
+  let read = async () => charging
+  const env = await setup({ battery: () => read() })
+  try {
+    assert.deepEqual((await env.ask('snapshot')).result.battery, charging)
+    read = async () => null
+    assert.equal((await env.ask('snapshot')).result.battery, null)
+    read = async () => {
+      throw new Error('boom')
+    }
+    const failed = await env.ask('snapshot')
+    assert.equal(failed.ok, true)
+    assert.equal(failed.result.battery, null)
+    assert.equal(failed.result.panes.length, 2)
   } finally {
     await env.cleanup()
   }
