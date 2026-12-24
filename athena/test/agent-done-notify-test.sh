@@ -228,10 +228,24 @@ check "끝 기록을 지우면 다시 도는 중으로 센다" "$(grep '^pane ru
 printf '%s\n' '{"type":"user","toolUseResult":{"message":"Successfully stopped task: task1","task_id":"task1"}}' >> "$TRANSCRIPT"
 hook stop "$STOP_JSON"
 check "TaskStop 기록이 있으면 도는 중으로 세지 않는다" "$(sent)" 14
+# /clear 뒤 — 새 대화 기록에는 시작 기록 없이 task_status 줄만 있다
+CLEARED="$WORK/cleared.jsonl"
+python3 - "$CLEARED" "$OUTPUT" <<'PY'
+import json, sys
+transcript, output = sys.argv[1:3]
+status = {"type": "task_status", "taskId": "task1", "taskType": "local_bash", "status": "running", "outputFilePath": output}
+open(transcript, "w").write(json.dumps({"type": "attachment", "attachment": status}) + "\n")
+PY
+turn_background() { python3 -c 'import json,sys;turn=json.load(open(sys.argv[1]));print(turn["background"],*turn["background_outputs"])' "$BODY/.pack-data/state/agent-turn/p9.json"; }
+hook stop "{\"transcript_path\":\"$CLEARED\"}"
+check "/clear 뒤 이어 도는 백그라운드 명령도 세고 출력 파일을 차례 기록에 적는다" "$(turn_background)" "1 $OUTPUT"
+printf '%s\n' '{"type":"queue-operation","content":"<task-notification>\n<task-id>task1</task-id>\n<status>killed</status>"}' >> "$CLEARED"
+hook stop "{\"transcript_path\":\"$CLEARED\"}"
+check "/clear 뒤 명령도 끝 기록이 있으면 세지 않는다" "$(turn_background)" "0"
 kill "$SLEEP_PID" 2>/dev/null; wait "$SLEEP_PID" 2>/dev/null
 
 hook prompt '{"prompt":"기록 없음"}'; hook stop '{"transcript_path":"/없는/경로.jsonl"}'
-check "대화 기록을 못 읽으면 평소대로 알린다" "$(sent)" 15
+check "대화 기록을 못 읽으면 평소대로 알린다" "$(sent)" 17
 
 # PR 실제 상태 — 알림을 만들 때 gh 로 묻고, 못 물으면 계획서 값에 "(기록 기준)"
 last_sent() { grep '^pane run p1 ' "$FAKE_LOG" | tail -1; }

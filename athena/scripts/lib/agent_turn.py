@@ -2,7 +2,7 @@
 
 차례 상태 — <팩 데이터>/state/agent-turn/<pane>.json (위임 에이전트 pane 마다 하나 · Claude · Codex 모두)
   state: working(입력을 받아 일하는 중) · done(차례를 끝냄) · asking(고르기 질문을 [작업] 요청으로 올림) · waiting-permission(권한 창)
-  그 밖의 칸: pane · agent · plan · turn(입력마다 새 값) · background(도는 백그라운드 명령 수) · question(마지막 답 끝이 질문)
+  그 밖의 칸: pane · agent · plan · turn(입력마다 새 값) · background(도는 백그라운드 명령 수) · background_outputs(그 명령들의 출력 파일 — 현황판이 지금도 도는지 다시 본다) · question(마지막 답 끝이 질문)
     · stop(⏸ 멈춤 이유) · requests(asking 때 연 요청 id) · first(pane 의 첫 차례) · quiet(끝 알림을 건너뛰는 차례 — 시작 안내 · 끝 알림 답) · at(ISO 시각) · ts(초)
     · done_notice(조용한 끝 알림 — 아테나 pane 에 넣지 않은 끝 줄 { id, turn, plan, line, summary, at, shown? } · 다음 입력에서 지운다)
     · done_missed(맡은 아테나에게 보이기 전에 다음 입력으로 지워진 done_notice 목록 — 아테나의 다음 입력에 붙이고 비운다)

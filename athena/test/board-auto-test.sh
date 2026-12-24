@@ -178,6 +178,7 @@ const { closeBlock, createCloseTimer, hasDraft, inputOf, paneIdle, REST_CLOSE_MS
 const quiet = { plansDone: true, menu: false, draft: false, request: false, dirty: false }
 check('끝났고 쉬고 · 안 보고 · 창 · 요청 · 미커밋 없음 → 닫아도 된다', closeBlock({ raw: { agent_status: 'idle' }, ...quiet }) === '')
 check('뒤 셸만 돌면(agent_status working · foreground_status idle) 쉼으로 본다', paneIdle({ agent_status: 'working', foreground_status: 'idle' }) && closeBlock({ raw: { agent_status: 'working', foreground_status: 'idle' }, ...quiet }) === '')
+check('백그라운드 명령이 남음 → 맡은 일이 끝났어도 · 24시간 쉼이어도 안 닫는다', closeBlock({ raw: { agent_status: 'idle' }, ...quiet, background: true }) === 'background' && closeBlock({ raw: { agent_status: 'idle' }, ...quiet, plansDone: false, rested: true, background: true }) === 'background')
 check('앞이 일하는 중 → 안 닫는다', closeBlock({ raw: { agent_status: 'working', foreground_status: 'working' }, ...quiet }) === 'working')
 check('선택 창(waiting) → 안 닫는다', closeBlock({ raw: { agent_status: 'waiting' }, ...quiet }) === 'working')
 check('묶인 계획서가 안 끝남 → 안 닫는다', closeBlock({ raw: { agent_status: 'idle' }, ...quiet, plansDone: false }) === 'plan-open')

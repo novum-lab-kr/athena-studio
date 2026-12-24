@@ -567,7 +567,21 @@ const closeAfterEnv = Number(process.env.ATHENA_BOARD_PANE_CLOSE_MS)
 const closeTimer = createCloseTimer(process.env.ATHENA_BOARD_PANE_CLOSE_MS && closeAfterEnv >= 0 ? closeAfterEnv : CLOSE_AFTER_MS)
 const restCloseEnv = Number(process.env.ATHENA_BOARD_PANE_REST_MS)
 const restCloseMs = process.env.ATHENA_BOARD_PANE_REST_MS && restCloseEnv >= 0 ? restCloseEnv : REST_CLOSE_MS
-const paneRested = (paneId) => restedLong(paneTurn(paneId), Date.now(), restCloseMs)
+// 백그라운드 명령 출력 파일에 쓰는 프로세스가 지금도 있나 — 모두 없어야 false. lsof 를 못 돌리면 모르니 true(닫지 않는다)
+const outputsInUse = (outputs) => new Promise((resolve) => {
+  const files = outputs.filter((file) => existsSync(file))
+  if (!files.length) return resolve(false)
+  const env = { ...process.env, PATH: `${process.env.PATH ?? ''}:/usr/sbin:/usr/bin` }
+  // 쥔 프로세스가 없으면 출력 없이 1 로 끝난다
+  execFile('lsof', ['-t', '--', ...files], { encoding: 'utf8', timeout: 5000, env }, (error, stdout) => resolve(Boolean(String(stdout).trim()) || (error !== null && error.code !== 1)))
+})
+// 닫기 판정용 차례 기록 — background 는 차례가 끝날 때 센 값이라, 사용자가 화면(/tasks)에서 명령을 끄면 새 차례가 돌지 않아 1 로 남는다(2026-12-25 실측).
+// 훅이 적은 출력 파일(background_outputs)로 지금 도는지 다시 본다. 경로가 없는 옛 기록은 적힌 수를 그대로 믿는다
+const settledTurn = async (paneId) => {
+  const turn = paneTurn(paneId)
+  const outputs = Array.isArray(turn?.background_outputs) ? turn.background_outputs : []
+  return turn?.background > 0 && outputs.length && !(await outputsInUse(outputs)) ? { ...turn, background: 0 } : turn
+}
 // 자동 완료 앞의 조건과 같다(autoDonePlans) — PR 이 모두 머지(머지 없이 닫힌 것은 빼고 하나 이상) · 바로 머지 끝 · 남은 단계 칸 없음 · 사람이 되돌린 것 아님. Status done 이면 끝
 const planFinished = async (plan) => {
   if (plan.archived || hasOpenSteps(plan.progress)) return false
@@ -629,7 +643,7 @@ const paneBranchDone = async (open, raw) => {
     branchFinished({ repo: worktree.repo, branch: worktree.branch, prs: prsOf[index], openSteps: openStepsFor(section(checkpointOf(readText(join(ROOT, plan.id)) || ''), 'Progress'), refs) }))
   return done ? worktree : null
 }
-// 닫기 직전 다시 보기 — pane 목록 · 화면을 새로 읽어 앞이 쉬는지 · 보고 있지 않은지 · 선택 창 · 입력칸 초안을 다시 판정한다.
+// 닫기 직전 다시 보기 — pane 목록 · 화면을 새로 읽어 앞이 쉬는지 · 백그라운드 명령이 남았는지 · 보고 있지 않은지 · 선택 창 · 입력칸 초안을 다시 판정한다.
 // '' 이면 닫아도 된다 · 그 밖에는 막는 까닭(목록을 못 읽으면 'unread')
 // plansDone — 맡은 일이 끝나 닫는 것인가. 아니면(오래 쉼) 그 사이 새 차례가 돌았는지도 다시 본다
 const recheckPane = async (paneId, plansDone) => {
@@ -638,7 +652,8 @@ const recheckPane = async (paneId, plansDone) => {
   const raw = listed.panes.find((pane) => pane.id === paneId)
   if (!raw) return 'gone'
   const text = await screenText(['pane', 'read', paneId, '--lines', '40'])
-  return closeBlock({ raw, plansDone, rested: paneRested(paneId), menu: menuOpen(text, raw.agent_status), draft: hasDraft(raw.agent, text), request: false, dirty: false })
+  const turn = await settledTurn(paneId)
+  return closeBlock({ raw, plansDone, rested: restedLong(turn, Date.now(), restCloseMs), background: turn?.background > 0, menu: menuOpen(text, raw.agent_status), draft: hasDraft(raw.agent, text), request: false, dirty: false })
 }
 const closeFinishedPanes = async (plans, rawPanes) => {
   const live = plans.filter((plan) => !plan.archived && plan.agents.length)
@@ -654,9 +669,13 @@ const closeFinishedPanes = async (plans, rawPanes) => {
     const open = bound.filter((plan) => !finished.get(plan.id))
     const own = !plansDone && raw && paneIdle(raw) && !raw.focused ? await paneBranchDone(open, raw) : null
     if (own) plansDone = true
-    const rested = !plansDone && paneRested(paneId)
+    // 백그라운드 명령이 지금도 도는지는 닫을 만한 pane 만 다시 본다(lsof 를 덜 부르게)
+    const candidate = plansDone || restedLong({ ...paneTurn(paneId), background: 0 }, Date.now(), restCloseMs)
+    const turn = candidate ? await settledTurn(paneId) : null
+    const background = turn?.background > 0
+    const rested = !plansDone && restedLong(turn, Date.now(), restCloseMs)
     // 싼 판정부터 — 끝나지 않았거나 일하는 pane 은 화면 · git · 요청을 읽지 않는다
-    let block = closeBlock({ raw, plansDone, rested, menu: false, draft: false, request: false, dirty: false })
+    let block = closeBlock({ raw, plansDone, rested, background, menu: false, draft: false, request: false, dirty: false })
     if (!block) {
       if (requests === null) {
         try { requests = listRequests(ROOT).requests } catch { requests = undefined }
@@ -669,6 +688,7 @@ const closeFinishedPanes = async (plans, rawPanes) => {
         raw,
         plansDone,
         rested,
+        background,
         menu: menuOpen(text, raw.agent_status),
         // 입력칸에 보내지 않은 글 — 못 읽으면 모르니 닫지 않는다(쉼 시계도 처음부터)
         draft: hasDraft(raw.agent, text),

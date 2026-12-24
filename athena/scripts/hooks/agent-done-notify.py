@@ -23,7 +23,7 @@
     보고 뒤 Status · PR · Auto merge 줄이 바뀌었거나 멈춤 · 질문으로 끝난 차례는 그대로 알린다. 받음 확인 · 다시 넣기는 그 보고 기록이 맡는다
 백그라운드 명령이 아직 돌아도 그 차례는 알리고 줄 끝에 "(백그라운드 명령 N개 도는 중)" 을 붙인다 — 미루면 다음 Stop 이 안 와 알림이 영영 안 갔다.
   명령이 끝나 다음 Stop 이 오면 줄이 달라져 한 번 더 간다(같은 줄 중복 막기는 그대로).
-  대기 목록 = 대화 기록(transcript_path)의 시작 기록(backgroundTaskId · 출력 파일) − 끝 기록(task-notification · TaskStop). 끝 기록이 영영 안 남는 경우가 있어
+  대기 목록 = 대화 기록(transcript_path)의 시작 기록(backgroundTaskId · /clear 뒤에는 task_status · 출력 파일) − 끝 기록(task-notification · TaskStop). 끝 기록이 영영 안 남는 경우가 있어
   기록만 믿지 않고 출력 파일을 쥔 프로세스(lsof)가 있는 것만 "도는 중" 으로 센다. 확인하지 못하면 0개로 본다(개수 없이 알린다).
 아테나 pane 이 선택 창(waiting)을 띄웠으면 뒤에서 닫힐 때까지 기다린다. 새 사용자 입력이 오면 옛 턴의 대기 알림은 버린다.
 넣기는 scripts/lead-send.py 와 같은 길(pane run · 대기열 · 담당 대화 확인) — Claude · Codex 아테나 창 모두.
@@ -485,13 +485,20 @@ def pending_outputs(transcript: pathlib.Path) -> list:
         for raw in handle:
             if b'<task-notification>' in raw:
                 finished.update(FINISHED_TASK.findall(raw.decode('utf-8', 'replace').replace('\\n', '\n')))
-            if b'"backgroundTaskId"' not in raw and b'"task_id"' not in raw:
+            if not any(key in raw for key in (b'"backgroundTaskId"', b'"task_id"', b'"task_status"')):
                 continue
             try:
                 entry = json.loads(raw)
             except ValueError:
                 continue
-            result = entry.get('toolUseResult') if isinstance(entry, dict) else None
+            if not isinstance(entry, dict):
+                continue
+            # /clear 뒤에도 이어 도는 명령은 새 대화 기록에 시작 기록 없이 이 줄로만 남는다(2026-12-25 — 0개로 세서 도는 pane 을 닫았다)
+            status = entry.get('attachment')
+            if isinstance(status, dict) and status.get('type') == 'task_status' and status.get('taskType') == 'local_bash':
+                if status.get('status') == 'running' and status.get('taskId') and status.get('outputFilePath'):
+                    started[str(status['taskId'])] = str(status['outputFilePath'])
+            result = entry.get('toolUseResult')
             if not isinstance(result, dict):
                 continue
             if result.get('task_id'):
@@ -514,15 +521,15 @@ def output_in_use(output: str) -> bool:
         return False
 
 
-def background_running(event: dict) -> int:
-    """이 세션에서 아직 도는 백그라운드 명령 개수 — 확인하지 못하면 0(개수 없이 알린다)"""
+def background_outputs(event: dict) -> list:
+    """이 세션에서 아직 도는 백그라운드 명령의 출력 파일들 — 확인하지 못하면 빈 목록(개수 없이 알린다)"""
     transcript = str(event.get('transcript_path') or '')
     if not transcript:
-        return 0
+        return []
     try:
-        return sum(1 for output in pending_outputs(pathlib.Path(transcript)) if output_in_use(output))
+        return [output for output in pending_outputs(pathlib.Path(transcript)) if output_in_use(output)]
     except OSError:
-        return 0
+        return []
 
 
 def save_state(path: pathlib.Path, state: dict) -> None:
@@ -615,7 +622,7 @@ def main() -> None:
         plan = str(load_json(base / 'pane-sessions' / f'{pane}.json').get('plan') or os.environ.get('ATHENA_PLAN') or '')
         try:
             # first · quiet — 첫 차례이고 끝 알림을 건너뛰는 차례면 현황판(turn-watch.mjs 5)이 그 뒤 입력 없이 5분이면 아테나에 알린다
-            agent_turn.write_turn(pane, state='working', agent=agent, plan=plan, turn=turn, background=0, question=False, stop='', requests=[],
+            agent_turn.write_turn(pane, state='working', agent=agent, plan=plan, turn=turn, background=0, background_outputs=[], question=False, stop='', requests=[],
                                   first=first, quiet=quiet, done_notice=None, done_missed=agent_turn.keep_missed(pane))
         except Exception:
             pass
@@ -627,14 +634,15 @@ def main() -> None:
     plan = str(load_json(base / 'pane-sessions' / f'{pane}.json').get('plan') or os.environ.get('ATHENA_PLAN') or '')
     reply = last_reply(event)
     stop = stop_reason(reply)
-    background = background_running(event)
+    outputs = background_outputs(event)
+    background = len(outputs)
     previous = agent_turn.read_turn(pane)
     # 같은 차례에 고르기 질문을 [작업] 요청으로 올렸으면 그 질문을 기다리며 멈춘 것 — asking 그대로
     asking = previous.get('state') == 'asking' and previous.get('turn') == initial['turn']
     question = asking or (not stop and agent_turn.ends_with_question(reply))
     try:
         agent_turn.write_turn(pane, state='asking' if asking else 'done', agent=agent, plan=plan, turn=initial['turn'],
-                              background=background, question=question, stop=stop)
+                              background=background, background_outputs=outputs, question=question, stop=stop)
     except Exception:
         pass
     if initial.get('skip') or not plan:

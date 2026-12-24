@@ -2,6 +2,7 @@
 # 끝난 에이전트 pane 자동 닫기 — 진짜 현황판 서버(scripts/board/server.mjs closeFinishedPanes · scripts/board/pane-close.mjs) 한 주기.
 # 판정 함수는 board-auto-test.sh 가 보고 여기서는 서버가 화면에 넣는 것(pane close · 아테나 알림)을 본다. 임시 코어 사본 · 가짜 gh · 가짜 화면 CLI · 몇 초
 #   닫음: 계획서가 안 끝났어도 24시간 쉼(차례 기록) · PR 머지 + 쉼 · 뒤 셸만 돌고 앞은 쉼 · 계획서는 안 끝났어도 자기 브랜치 PR 이 모두 머지(pane 여럿 한 계획서) / 안 닫음: 사용자가 봄 · 미커밋 · 앞이 일함 · PR 열림 · 남은 단계 칸 · 열린 요청 · 입력칸 초안 · 화면 못 읽음 · 닫기 직전에 초안이 생김 · 아테나 pane ·
+#     백그라운드 명령이 남음(차례 기록 background — 계획서 전체 · 자기 브랜치 몫 · 닫기 직전 재확인 모두 · 명령이 끝나면 닫음) ·
 #     자기 브랜치 PR 열림 · 자기 브랜치를 가리키는 빈 칸 · 자기 브랜치 PR 없음 · 브랜치를 못 읽음(떨어진 HEAD)
 #
 # 사용: test/board-pane-close-test.sh     → 항목마다 ✔/✖, 하나라도 ✖ 면 1
@@ -10,7 +11,9 @@ set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/athena-board-pane-close-test.XXXXXX")" && pwd -P)"
 SERVER_PID=''
+BACKGROUND_PID=''
 cleanup() {
+  [ -n "$BACKGROUND_PID" ] && kill "$BACKGROUND_PID" 2>/dev/null
   [ -n "$SERVER_PID" ] && { kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; }
   local learn_pid
   learn_pid="$(cat "$TMP/learn-queue/.watcher.lock/pid" 2>/dev/null)"
@@ -42,6 +45,8 @@ cat > "$TMP/bin/athena-studio-cli" <<SH
 case "\$*" in
   'pane read p14 '*) printf '일 끝\\n────────\\n❯ 아직 안 보낸 글\\n────────\\n' ; exit 0 ;;
   'pane read p15 '*) exit 1 ;;
+  # p33 — 처음 판정한 뒤(화면을 읽는 동안) 백그라운드 명령이 켜진 것으로 기록이 바뀐다
+  'pane read p33 '*) printf '{"pane":"p33","state":"done","ts":%s,"background":1}\\n' "\$(date +%s)" > "$TMP/core/agent-turn/p33.json" ;;
   # p16 — 처음 읽을 땐 빈 입력칸, 닫기 직전 다시 읽으면 초안(읽은 뒤 사용자가 쓰기 시작) — 읽을 때마다 번갈아
   'pane read p16 '*)
     n=\$(( \$(cat "$TMP/p16.count" 2>/dev/null || echo 0) + 1 )); echo "\$n" > "$TMP/p16.count"
@@ -73,7 +78,7 @@ for repo in demo api; do
   git init -q -b main "$TMP/main-$repo" && git -C "$TMP/main-$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
   ln -s "$TMP/main-$repo" "$CORE/repos/$repo"
 done
-for name in a b c d e; do
+for name in a b c d e j; do
   git -C "$TMP/main-demo" worktree add -q -b "feat/multi-$name" "$TMP/wt-$name"
 done
 git -C "$TMP/main-api" worktree add -q -b feat/multi-a "$TMP/wt-f"
@@ -100,6 +105,10 @@ plan 20261112-asked p13 7 '- [x] 구현'
 plan 20261112-draft p14 7 '- [x] 구현'
 plan 20261112-unread p15 7 '- [x] 구현'
 plan 20261112-race p16 7 '- [x] 구현'
+# 백그라운드 명령이 남은 pane(2026-12-25 — 폰 앱 빌드가 도는 pane 을 닫아 빌드가 끊겼다) — PR 은 모두 머지 · p32 는 아래 여러 pane 계획서의 자기 브랜치 몫
+plan 20261225-build p31 7 '- [x] 구현'
+plan 20261225-build-race p33 7 '- [x] 구현'
+plan 20261225-build-killed p34 7 '- [x] 구현'
 # 오래 쉰 pane(2026-12-22) — PR 이 열려 있고 단계가 남아 계획서는 안 끝났다. 차례 기록의 ts 로만 갈린다
 for pane in p25 p26 p27 p28 p29 p30; do plan "20261222-rest-$pane" "$pane" 9 '- [ ] 2단계 조사'; done
 mkdir -p "$CORE/agent-turn"
@@ -111,17 +120,25 @@ turn p28 done 25 1
 turn p29 done 25 0
 turn p30 done 25 0
 turn p1 done 25 0
+turn p31 done 0 1
+turn p32 done 0 1
+turn p33 done 0 0
+# p34 — 출력 파일을 적은 기록 + 그 파일을 쥔 진짜 프로세스. 사용자가 화면에서 명령을 끄면 새 차례가 안 돌아 기록은 1 로 남는다
+sleep 300 > "$TMP/p34.output" 2>&1 &
+BACKGROUND_PID=$!
+printf '{"pane":"p34","state":"done","ts":%s,"background":1,"background_outputs":["%s"]}\n' "$(date +%s)" "$TMP/p34.output" > "$CORE/agent-turn/p34.json"
 # 정식 계획서처럼 — 남은 단계 칸이 있어 계획서 전체는 안 끝났다. PR 줄은 ship.sh 모양 (<브랜치> → <base>, …) · p21 브랜치는 PR 7 줄에 있지만 HEAD 가 떨어졌다
 printf '%s\n' '# 여러 pane' '' '## Checkpoint' '- Status: in_progress' '- Agent: demo-fe' '- Lead pane: p1' \
   "- Work ref: $TMP/wt-a · 🌿 feat/multi-a · pane p17 (fe)" "- Work ref: $TMP/wt-b · 🌿 feat/multi-b · pane p18 (fe)" "- Work ref: $TMP/wt-c · 🌿 feat/multi-c · pane p19 (fe)" \
   "- Work ref: $TMP/wt-d · 🌿 feat/multi-d · pane p20 (fe)" "- Work ref: $TMP/wt-e · 🌿 feat/multi-e · pane p21 (fe)" "- Work ref: $TMP/wt-f · 🌿 feat/multi-a · pane p22 (be)" "- Work ref: $TMP/wt-g · 🌿 feat/multi-a · pane p23 (be)" \
-  "- Work ref: $TMP/wt-h · 🌿 feat/multi-\$&\$1 · pane p24 (fe)" "- Work ref: $TMP/wt-i · 🌿 feat/multi-i · pane p1. (fe)" \
+  "- Work ref: $TMP/wt-h · 🌿 feat/multi-\$&\$1 · pane p24 (fe)" "- Work ref: $TMP/wt-i · 🌿 feat/multi-i · pane p1. (fe)" "- Work ref: $TMP/wt-j · 🌿 feat/multi-j · pane p32 (fe)" \
   '- PR: https://github.com/acme/demo/pull/7 (feat/multi-a → main, draft · 2026-11-30 00:10)' \
   '- PR: https://github.com/acme/demo/pull/9 (feat/multi-b → main, draft · 2026-11-30 00:11)' \
   '- PR: https://github.com/acme/demo/pull/8 (feat/multi-c → main, draft · 2026-11-30 00:12)' \
   '- PR: https://github.com/acme/demo/pull/10 (feat/multi-e → main, draft · 2026-11-30 00:13)' \
   '- PR: https://github.com/acme/demo/pull/11 (feat/multi-$&$1 → main, draft · 2026-11-30 00:14)' \
   '- PR: https://github.com/acme/demo/pull/12 (feat/multi-i → main, draft · 2026-11-30 00:15)' \
+  '- PR: https://github.com/acme/demo/pull/13 (feat/multi-j → main, draft · 2026-12-25 00:16)' \
   '' '### Progress' '- [x] 1단계 a' '- [ ] 2단계 마무리' '- [ ] feat/multi-c 후속 배포' > "$CORE/plans/task/20261130-multi.md"
 (cd "$CORE" && node --input-type=module -e "
 import { openRequest } from './scripts/lib/requests.mjs'
@@ -148,10 +165,10 @@ add('p13', {})
 add('p14', {})
 add('p15', {})
 add('p16', {})
-for (const id of ['p25', 'p26', 'p27', 'p28']) add(id, {})
+for (const id of ['p25', 'p26', 'p27', 'p28', 'p31', 'p33', 'p34']) add(id, {})
 add('p29', { cwd: `${tmp}/dirty`, foreground_cwd: `${tmp}/dirty` })
 add('p30', { focused: true })
-for (const [id, name] of [['p17', 'a'], ['p18', 'b'], ['p19', 'c'], ['p20', 'd'], ['p21', 'e'], ['p22', 'f'], ['p23', 'g'], ['p24', 'h'], ['p1.', 'i']]) add(id, { cwd: `${tmp}/wt-${name}`, foreground_cwd: `${tmp}/wt-${name}` })
+for (const [id, name] of [['p17', 'a'], ['p18', 'b'], ['p19', 'c'], ['p20', 'd'], ['p21', 'e'], ['p22', 'f'], ['p23', 'g'], ['p24', 'h'], ['p1.', 'i'], ['p32', 'j']]) add(id, { cwd: `${tmp}/wt-${name}`, foreground_cwd: `${tmp}/wt-${name}` })
 fs.writeFileSync(file, JSON.stringify(fixture))
 FIXTURE
 SCREEN_LOG="$TMP/screen.log"
@@ -169,6 +186,10 @@ for _ in $(seq 1 100); do
   [ "$(grep -c '끝난 pane 닫음' "$TMP/server.log" 2>/dev/null)" -ge 12 ] && break
   sleep 0.2
 done
+# 안 닫음을 헛통과시키지 않게 수집이 더 돌 때까지 — p16 은 수집마다 닫으려다 취소된다
+cancels() { grep -c 'p16 닫기 취소' "$TMP/server.log" 2>/dev/null; }
+BEFORE=$(cancels)
+for _ in $(seq 1 100); do [ "$(cancels)" -ge $((BEFORE + 2)) ] && break; sleep 0.2; done
 
 node - "$TMP" "$CORE" <<'EOF'
 const { readFileSync } = require('node:fs')
@@ -199,8 +220,26 @@ check('계획서가 안 끝났어도 24시간 쉰 pane 은 닫고 Checkpoint 에
 for (const [pane, why] of [['p26', '23시간 쉼'], ['p27', '차례가 물음으로 멈춤'], ['p28', '백그라운드 명령이 남음'], ['p29', '24시간 쉬었지만 미커밋'], ['p30', '24시간 쉬었지만 사용자가 봄'], ['p11', '차례 기록 없음'], ['p1', '24시간 쉰 아테나 pane']]) {
   check(`${why} → 안 닫음(${pane})`, !closed.has(pane), [...closed].join(' '))
 }
+for (const [pane, why] of [['p31', '맡은 일은 끝났지만 백그라운드 명령이 남음'], ['p32', '자기 브랜치 몫은 끝났지만 백그라운드 명령이 남음'], ['p33', '닫기 직전 다시 보니 백그라운드 명령이 켜짐'], ['p34', '백그라운드 명령의 출력 파일을 쥔 프로세스가 있음']]) {
+  check(`${why} → 안 닫음(${pane})`, !closed.has(pane), [...closed].join(' '))
+}
+check('닫기 직전 재확인이 백그라운드 명령을 본다(p33 — 취소 기록)', /p33 닫기 취소.*background/.test(log), log)
 check('닫기 직전에 다시 본다(p16 — 취소 기록)', /닫기 취소/.test(log) && log.includes('p16'), log)
 check('pane 안 프로그램을 끄는 키는 넣지 않는다(C-c 없음)', !calls.some((args) => args[2] === 'send-keys'), JSON.stringify(calls.filter((args) => args[2] === 'send-keys')))
-console.log()
 process.exit(fail)
 EOF
+FAIL=$?
+
+# 백그라운드 명령이 끝나면(새 차례가 끝나며 background 0) 그다음 수집에 닫는다
+turn p31 done 0 0
+turn p32 done 0 0
+# 기록은 1 그대로 — 프로세스만 끝난다(사용자가 화면에서 끔)
+kill "$BACKGROUND_PID" 2>/dev/null; wait "$BACKGROUND_PID" 2>/dev/null
+BACKGROUND_PID=''
+closed_after() { grep -q "🚪 끝난 pane 닫음 $1 " "$TMP/server.log"; }
+for _ in $(seq 1 200); do closed_after p31 && closed_after p32 && closed_after p34 && break; sleep 0.2; done
+for pane in p31 p32 p34; do
+  if closed_after "$pane"; then echo "  ✔ 백그라운드 명령이 끝남 → 닫음($pane)"; else echo "  ✖ 백그라운드 명령이 끝남 → 닫음($pane)"; FAIL=1; fi
+done
+echo
+exit "$FAIL"

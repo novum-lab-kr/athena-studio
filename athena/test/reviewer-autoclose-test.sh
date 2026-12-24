@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix='reviewer-autoclose-') as temporary:
     subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
                     'commit', '-q', '--allow-empty', '-m', 'fixture'], check=True)
 
-    def run(name, states, cleanup=False, seconds='60', label='🤖 reviewer · test', enabled='1', inside=True, pane_engine=None, env_engine=None):
+    def run(name, states, cleanup=False, seconds='60', label='🤖 reviewer · test', enabled='1', inside=True, pane_engine=None, env_engine=None, background=None):
         case = root / name; body = case / 'body'
         (body / 'scripts/lib').mkdir(parents=True)
         (body / 'plans/task').mkdir(parents=True)
@@ -35,6 +35,10 @@ with tempfile.TemporaryDirectory(prefix='reviewer-autoclose-') as temporary:
         if pane_engine:   # 팩 데이터의 pane 기록(scripts/hooks/pane-session.py 가 쓰는 꼴) — 본체 .pack-data 링크로 찾는다
             sessions = case / 'pack-data/state/pane-sessions'; sessions.mkdir(parents=True)
             (sessions / 'p9.json').write_text(json.dumps({'pane': 'p9', 'engine': pane_engine}))
+            (body / '.pack-data').symlink_to(case / 'pack-data')
+        if background is not None:   # 차례 기록(scripts/lib/agent_turn.py) — 도는 백그라운드 명령 수
+            turns = case / 'pack-data/state/agent-turn'; turns.mkdir(parents=True)
+            (turns / 'p9.json').write_text(json.dumps({'pane': 'p9', 'state': 'done', 'background': background}))
             (body / '.pack-data').symlink_to(case / 'pack-data')
         (case / 'config').write_text(json.dumps({'states': states, 'label': label, 'inside': inside}))
         (case / 'clock').write_text('100')
@@ -91,7 +95,7 @@ clock=pathlib.Path(os.environ['TEST_CLOCK']);clock.write_text(str(int(clock.read
         # 5초 한도에서 12~15바퀴째에 끊겨 closed 가 없었다). 한도는 넉넉히 · 닫히면 바로 넘어가니 통과할 때 시간은 그대로다
         deadline = time.monotonic()+30
         while not (case/'closed').exists() and time.monotonic()<deadline:
-            if states[-1]=='gone' and (case/'polls').exists(): break
+            if states[-1]=='gone' and (case/'polls').exists() and int((case/'polls').read_text() or 0)>=len(states): break
             if '🧹' not in stdout: break
             time.sleep(0.02)
         check(name+' — 리뷰 결론 기록 성공', process.returncode==0 and 'Review result: 승인' in stdout)
@@ -113,6 +117,10 @@ clock=pathlib.Path(os.environ['TEST_CLOCK']);clock.write_text(str(int(clock.read
     check('명령 반환 후 그룹을 정리해도 감시는 살아남아 닫는다', (detached/'closed').exists())
     reset = run('작업·선택 대기 중 시간 초기화', ['idle','idle','working','idle','waiting','idle'])
     check('working·waiting 때 다시 세고 마지막 idle부터 60초', closed_at(reset)=='185')
+    busy = run('백그라운드 명령이 남음', ['idle'] * 20 + ['gone'], background=1)
+    check('백그라운드 명령이 남은 reviewer 는 쉬어도 닫지 않는다', not (busy/'closed').exists())
+    settled = run('백그라운드 명령 없음', ['idle'], background=0)
+    check('차례 기록에 백그라운드 명령이 없으면 그대로 60초 뒤 닫는다', closed_at(settled)=='160')
     ordinary = run('일반 pane 제외', ['idle'], label='🤖 fe · test')
     check('reviewer 이름표가 아니면 닫지 않는다', not (ordinary/'closed').exists())
     disabled = run('자동 닫기 끔', ['idle'], enabled='0')

@@ -379,5 +379,6 @@
   "Fix agent questions showing up one card each — several questions now arrive as one card in Work": "エージェントの質問が一件ずつ別カードで出る問題を修正 — 複数の質問を [作業] のカード一枚に",
   "Add reasons in Work Action required — Question, Prompt or Blocked with why it is blocked": "[作業] Action required に理由を追加 — Question・Prompt・Blocked",
   "Improve the Work button in the top bar — icon only, name in the tooltip": "上部の [作業] ボタンを改善 — アイコンのみ・名前はツールチップに",
-  "Fix high CPU use while agents work in visible panes — only changed lines are redrawn": "表示中の pane でエージェントが作業すると CPU 使用率が高くなる問題を修正 — 変わった行だけ再描画"
+  "Fix high CPU use while agents work in visible panes — only changed lines are redrawn": "表示中の pane でエージェントが作業すると CPU 使用率が高くなる問題を修正 — 変わった行だけ再描画",
+  "Fix agent panes closing while a background command is still running": "バックグラウンドコマンドの実行中にエージェントの pane が閉じる問題を修正"
 }
