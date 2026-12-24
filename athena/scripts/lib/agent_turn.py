@@ -2,7 +2,7 @@
 
 차례 상태 — <팩 데이터>/state/agent-turn/<pane>.json (위임 에이전트 pane 마다 하나 · Claude · Codex 모두)
   state: working(입력을 받아 일하는 중) · done(차례를 끝냄) · asking(고르기 질문을 [작업] 요청으로 올림) · waiting-permission(권한 창)
-  그 밖의 칸: pane · agent · plan · turn(입력마다 새 값) · background(도는 백그라운드 명령 수) · question(마지막 답 끝이 질문)
+  그 밖의 칸: pane · agent · plan · turn(입력마다 새 값) · background(도는 백그라운드 명령 수 — 도는지 확인하지 못한 것도 센다) · background_outputs(그 명령들의 출력 파일 — 현황판 · reviewer 감시가 background_now 로 다시 본다) · question(마지막 답 끝이 질문)
     · stop(⏸ 멈춤 이유) · requests(asking 때 연 요청 id) · first(pane 의 첫 차례) · quiet(끝 알림을 건너뛰는 차례 — 시작 안내 · 끝 알림 답) · at(ISO 시각) · ts(초)
     · done_notice(조용한 끝 알림 — 아테나 pane 에 넣지 않은 끝 줄 { id, turn, plan, line, summary, at, shown? } · 다음 입력에서 지운다)
     · done_missed(맡은 아테나에게 보이기 전에 다음 입력으로 지워진 done_notice 목록 — 아테나의 다음 입력에 붙이고 비운다)
@@ -27,6 +27,8 @@ import json
 import os
 import pathlib
 import re
+import shutil
+import subprocess
 import time
 import uuid
 
@@ -245,6 +247,39 @@ def drop_notice(notice_id: str) -> None:
         (folder / f'{notice_id}.json').unlink(missing_ok=True)
 
 
+def outputs_state(outputs: list) -> str:
+    """백그라운드 명령 출력 파일을 쥔 프로세스가 있나 — used(있다) · idle(모두 조회했고 없다) · unknown(확인 실패).
+    파일이 하나라도 없으면 unknown — 도는 중에 지워지거나 이름이 바뀌어도 프로세스는 산다. lsof 를 못 돌리거나 오류를 낸 것도 unknown"""
+    lsof = shutil.which('lsof', path=f"{os.environ.get('PATH', '')}:/usr/sbin:/usr/bin")
+    if not lsof:
+        return 'unknown'
+    files = [str(output) for output in outputs]
+    found = [file for file in files if os.path.exists(file)]
+    if not found:
+        return 'unknown'
+    try:
+        result = subprocess.run([lsof, '-w', '-t', '--', *found], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return 'unknown'
+    if result.stdout.strip():
+        return 'used'
+    # 쥔 프로세스가 없으면 아무 출력 없이 1 로 끝난다 — 조회 오류도 1 이지만 오류 글이 있다
+    clean = result.returncode == 1 and not result.stderr.strip()
+    return 'idle' if clean and len(found) == len(files) else 'unknown'
+
+
+def background_now(path: pathlib.Path) -> int:
+    """차례 기록의 background 를 지금 다시 본 수 — 닫기 판정(현황판 · reviewer 감시)이 같이 쓴다.
+    적힌 수는 차례가 끝날 때 센 값이라, 사용자가 화면(/tasks)에서 명령을 끄면 새 차례가 돌지 않아 남는다(2026-12-25 실측).
+    출력 파일을 모두 조회해 쥔 프로세스가 없을 때만 0 · 확인 실패나 경로가 없는 옛 기록은 적힌 수 그대로"""
+    turn = _load(path)
+    count = turn.get('background')
+    if not isinstance(count, int) or count <= 0:
+        return 0
+    outputs = turn.get('background_outputs')
+    return 0 if isinstance(outputs, list) and outputs and outputs_state(outputs) == 'idle' else count
+
+
 def _squash(text: str) -> str:
     return re.sub(r'\s+', ' ', str(text or '')).strip()
 
@@ -284,5 +319,9 @@ if __name__ == '__main__':
     import sys
     if len(sys.argv) == 5 and sys.argv[1] == '--patch':
         sys.exit(0 if patch_notice_file(pathlib.Path(sys.argv[2]), sys.argv[3], json.loads(sys.argv[4])) else 3)
-    print("사용: agent_turn.py --patch <lead-notices 폴더> <id> '<json>'", file=sys.stderr)
+    # 닫기 판정: python3 agent_turn.py --background <agent-turn/pane.json> — 지금 도는(또는 확인 못 한) 백그라운드 명령 수
+    if len(sys.argv) == 3 and sys.argv[1] == '--background':
+        print(background_now(pathlib.Path(sys.argv[2])))
+        sys.exit(0)
+    print("사용: agent_turn.py --patch <lead-notices 폴더> <id> '<json>' | --background <차례 기록 파일>", file=sys.stderr)
     sys.exit(2)

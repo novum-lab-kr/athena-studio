@@ -47,6 +47,9 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### New
 - Add Mac battery to the phone connection — shown on Home from the next phone app update
 
+### Fixed
+- Fix agent panes closing while a background command is still running
+
 ## 0.103 (v0.103.0 – · Dec 23, 2026)
 
 ### Improved

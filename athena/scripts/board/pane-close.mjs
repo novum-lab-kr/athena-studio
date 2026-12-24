@@ -18,6 +18,8 @@ import { isTemplatePlaceholder } from './plan-bind.mjs'
 //   자기 브랜치 PR 이 없거나 레포 · 브랜치를 못 읽으면 계획서 전체 기준 그대로(닫지 않는 쪽)
 //   오래 쉰 pane(2026-12-22 사용자 결정 — 머지할 PR 이 없는 조사 · 역할 논의 pane 이 계속 쌓였다): 계획서가 안 끝났어도 마지막 차례가 끝난 지
 //   REST_CLOSE_MS(24시간)가 넘으면 닫는다(restedLong). 나머지 조건(쉼 · 안 봄 · 선택 창 · 초안 · 요청 · 미커밋)은 그대로. 차례 기록이 없으면 닫지 않는다
+//   백그라운드 명령이 남은 pane(2026-12-25 — 폰 앱 빌드가 도는 pane 을 닫아 빌드가 끊겼다): 맡은 일이 끝났어도 닫지 않는다. 차례 기록의 background 로 본다
+//   (데몬 background_shells 는 화면 글자 추정이라 도는 중에도 0 일 수 있다). 명령이 끝나면 쉼을 처음부터 센다(값이 남아도 server.mjs settledTurn 이 출력 파일로 다시 본다). 기록이 없으면 이 조건은 보지 않는다
 
 /** 끝나고 이만큼 계속 쉬어야 닫는다 — 머지 직후 아테나가 이어 시킬 틈(ATHENA_BOARD_PANE_CLOSE_MS 로 바꾼다 · 시험) */
 export const CLOSE_AFTER_MS = 10 * 60 * 1000
@@ -80,12 +82,13 @@ export const inputOf = (agent, text) => {
 export const hasDraft = (agent, text) => text === null || inputOf(agent, text) !== ''
 
 /** 지금 닫아도 되나 — '' 또는 막는 까닭(로그 · 시험용 한 낱말)
- * @param {{ raw: { foreground_status?: string, agent_status?: string, focused?: boolean } | undefined, plansDone: boolean, rested?: boolean, menu: boolean, draft: boolean, request: boolean, dirty: boolean }} input
- *   raw — 데몬 pane(pane list) · plansDone — 이 pane 이 묶인 계획서가 모두 끝남 · rested — 24시간 쉼(restedLong · 계획서가 안 끝났어도 닫는다) · menu — 선택 창 · draft — 입력칸에 보내지 않은 글(또는 모름) · request — 이 pane 의 열린 요청 · dirty — 미커밋 변경(또는 모름) */
-export const closeBlock = ({ raw, plansDone, rested = false, menu, draft, request, dirty }) => {
+ * @param {{ raw: { foreground_status?: string, agent_status?: string, focused?: boolean } | undefined, plansDone: boolean, rested?: boolean, background?: boolean, menu: boolean, draft: boolean, request: boolean, dirty: boolean }} input
+ *   raw — 데몬 pane(pane list) · plansDone — 이 pane 이 묶인 계획서가 모두 끝남 · rested — 24시간 쉼(restedLong · 계획서가 안 끝났어도 닫는다) · background — 차례 기록에 도는 백그라운드 명령이 남음 · menu — 선택 창 · draft — 입력칸에 보내지 않은 글(또는 모름) · request — 이 pane 의 열린 요청 · dirty — 미커밋 변경(또는 모름) */
+export const closeBlock = ({ raw, plansDone, rested = false, background = false, menu, draft, request, dirty }) => {
   if (!raw) return 'gone'
   if (!plansDone && !rested) return 'plan-open'
   if (!paneIdle(raw)) return 'working'
+  if (background) return 'background'
   if (raw.focused) return 'focused'
   if (menu) return 'menu'
   if (draft) return 'draft'
