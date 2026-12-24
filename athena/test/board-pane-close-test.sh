@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 끝난 에이전트 pane 자동 닫기 — 진짜 현황판 서버(scripts/board/server.mjs closeFinishedPanes · scripts/board/pane-close.mjs) 한 주기.
-# 판정 함수는 board-auto-test.sh 가 보고 여기서는 서버가 화면에 넣는 것(pane close · 아테나 알림)을 본다. 임시 코어 사본 · 가짜 gh · 가짜 화면 CLI · 몇 초
+# 판정 함수는 board-auto-test.sh 가 보고 여기서는 서버가 화면에 넣는 것(pane close · 아테나 알림)을 본다. 임시 코어 사본 · 가짜 gh · 가짜 화면 CLI · 1~2분
 #   닫음: 계획서가 안 끝났어도 24시간 쉼(차례 기록) · PR 머지 + 쉼 · 뒤 셸만 돌고 앞은 쉼 · 계획서는 안 끝났어도 자기 브랜치 PR 이 모두 머지(pane 여럿 한 계획서) / 안 닫음: 사용자가 봄 · 미커밋 · 앞이 일함 · PR 열림 · 남은 단계 칸 · 열린 요청 · 입력칸 초안 · 화면 못 읽음 · 닫기 직전에 초안이 생김 · 아테나 pane ·
 #     백그라운드 명령이 남음(차례 기록 background — 계획서 전체 · 자기 브랜치 몫 · 닫기 직전 재확인 모두 · 명령이 끝나면 닫음) ·
 #     자기 브랜치 PR 열림 · 자기 브랜치를 가리키는 빈 칸 · 자기 브랜치 PR 없음 · 브랜치를 못 읽음(떨어진 HEAD)
@@ -12,8 +12,10 @@ SRC="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/athena-board-pane-close-test.XXXXXX")" && pwd -P)"
 SERVER_PID=''
 BACKGROUND_PID=''
+UNLINKED_PID=''
 cleanup() {
   [ -n "$BACKGROUND_PID" ] && kill "$BACKGROUND_PID" 2>/dev/null
+  [ -n "$UNLINKED_PID" ] && kill "$UNLINKED_PID" 2>/dev/null
   [ -n "$SERVER_PID" ] && { kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; }
   local learn_pid
   learn_pid="$(cat "$TMP/learn-queue/.watcher.lock/pid" 2>/dev/null)"
@@ -109,6 +111,7 @@ plan 20261112-race p16 7 '- [x] 구현'
 plan 20261225-build p31 7 '- [x] 구현'
 plan 20261225-build-race p33 7 '- [x] 구현'
 plan 20261225-build-killed p34 7 '- [x] 구현'
+plan 20261225-build-unlinked p35 7 '- [x] 구현'
 # 오래 쉰 pane(2026-12-22) — PR 이 열려 있고 단계가 남아 계획서는 안 끝났다. 차례 기록의 ts 로만 갈린다
 for pane in p25 p26 p27 p28 p29 p30; do plan "20261222-rest-$pane" "$pane" 9 '- [ ] 2단계 조사'; done
 mkdir -p "$CORE/agent-turn"
@@ -127,6 +130,11 @@ turn p33 done 0 0
 sleep 300 > "$TMP/p34.output" 2>&1 &
 BACKGROUND_PID=$!
 printf '{"pane":"p34","state":"done","ts":%s,"background":1,"background_outputs":["%s"]}\n' "$(date +%s)" "$TMP/p34.output" > "$CORE/agent-turn/p34.json"
+# p35 — 도는 중에 출력 파일이 지워졌다. 프로세스는 살아 있으니 확인 못 함으로 본다
+sleep 300 > "$TMP/p35.output" 2>&1 &
+UNLINKED_PID=$!
+rm "$TMP/p35.output"
+printf '{"pane":"p35","state":"done","ts":%s,"background":1,"background_outputs":["%s"]}\n' "$(date +%s)" "$TMP/p35.output" > "$CORE/agent-turn/p35.json"
 # 정식 계획서처럼 — 남은 단계 칸이 있어 계획서 전체는 안 끝났다. PR 줄은 ship.sh 모양 (<브랜치> → <base>, …) · p21 브랜치는 PR 7 줄에 있지만 HEAD 가 떨어졌다
 printf '%s\n' '# 여러 pane' '' '## Checkpoint' '- Status: in_progress' '- Agent: demo-fe' '- Lead pane: p1' \
   "- Work ref: $TMP/wt-a · 🌿 feat/multi-a · pane p17 (fe)" "- Work ref: $TMP/wt-b · 🌿 feat/multi-b · pane p18 (fe)" "- Work ref: $TMP/wt-c · 🌿 feat/multi-c · pane p19 (fe)" \
@@ -165,7 +173,7 @@ add('p13', {})
 add('p14', {})
 add('p15', {})
 add('p16', {})
-for (const id of ['p25', 'p26', 'p27', 'p28', 'p31', 'p33', 'p34']) add(id, {})
+for (const id of ['p25', 'p26', 'p27', 'p28', 'p31', 'p33', 'p34', 'p35']) add(id, {})
 add('p29', { cwd: `${tmp}/dirty`, foreground_cwd: `${tmp}/dirty` })
 add('p30', { focused: true })
 for (const [id, name] of [['p17', 'a'], ['p18', 'b'], ['p19', 'c'], ['p20', 'd'], ['p21', 'e'], ['p22', 'f'], ['p23', 'g'], ['p24', 'h'], ['p1.', 'i'], ['p32', 'j']]) add(id, { cwd: `${tmp}/wt-${name}`, foreground_cwd: `${tmp}/wt-${name}` })
@@ -174,13 +182,17 @@ FIXTURE
 SCREEN_LOG="$TMP/screen.log"
 : > "$SCREEN_LOG"
 PORT=$((47900 + RANDOM % 90))
+# 현황판 서버를 띄운다 — $1 은 닫기 전 쉼 시간(ms)
+start_server() {
 (cd "$CORE" && PATH="$TMP/bin:$PATH" HOME="$TMP/home" ATHENA_LEARN_QUEUE="$TMP/learn-queue" PYTHONDONTWRITEBYTECODE=1 \
   ATHENA_STUDIO=1 ATHENA_STUDIO_PANE_ID=p1 ATHENA_STUDIO_TAB_ID=t1 ATHENA_STUDIO_WORKSPACE_ID=w1 ATHENA_STUDIO_SOCKET=/tmp/athena-studio.sock \
   ATHENA_STUDIO_CLI="$TMP/bin/athena-studio-cli" ATHENA_STUDIO_ENDPOINT="$TMP/no-studio/daemon.json" \
-  FAKE_SCREEN_FIXTURE="$TMP/fixture" FAKE_SCREEN_LOG="$SCREEN_LOG" FAKE_ATHENA="$CORE" ATHENA_BOARD_PANE_CLOSE_MS=0 \
+  FAKE_SCREEN_FIXTURE="$TMP/fixture" FAKE_SCREEN_LOG="$SCREEN_LOG" FAKE_ATHENA="$CORE" ATHENA_BOARD_PANE_CLOSE_MS="$1" \
   ATHENA_BOARD_PORT=$PORT exec node scripts/board/server.mjs > "$TMP/server.log" 2>&1) &
 SERVER_PID=$!
 athena_test_guard "$SERVER_PID"
+}
+start_server 0
 # 두 주기 — 가짜 화면은 닫아도 pane 이 목록에 남으니 두 번째 주기에도 같은 판정을 한 번 더 본다
 for _ in $(seq 1 100); do
   [ "$(grep -c '끝난 pane 닫음' "$TMP/server.log" 2>/dev/null)" -ge 12 ] && break
@@ -220,7 +232,7 @@ check('계획서가 안 끝났어도 24시간 쉰 pane 은 닫고 Checkpoint 에
 for (const [pane, why] of [['p26', '23시간 쉼'], ['p27', '차례가 물음으로 멈춤'], ['p28', '백그라운드 명령이 남음'], ['p29', '24시간 쉬었지만 미커밋'], ['p30', '24시간 쉬었지만 사용자가 봄'], ['p11', '차례 기록 없음'], ['p1', '24시간 쉰 아테나 pane']]) {
   check(`${why} → 안 닫음(${pane})`, !closed.has(pane), [...closed].join(' '))
 }
-for (const [pane, why] of [['p31', '맡은 일은 끝났지만 백그라운드 명령이 남음'], ['p32', '자기 브랜치 몫은 끝났지만 백그라운드 명령이 남음'], ['p33', '닫기 직전 다시 보니 백그라운드 명령이 켜짐'], ['p34', '백그라운드 명령의 출력 파일을 쥔 프로세스가 있음']]) {
+for (const [pane, why] of [['p31', '맡은 일은 끝났지만 백그라운드 명령이 남음'], ['p32', '자기 브랜치 몫은 끝났지만 백그라운드 명령이 남음'], ['p33', '닫기 직전 다시 보니 백그라운드 명령이 켜짐'], ['p34', '백그라운드 명령의 출력 파일을 쥔 프로세스가 있음'], ['p35', '도는 중에 출력 파일이 지워져 확인 못 함']]) {
   check(`${why} → 안 닫음(${pane})`, !closed.has(pane), [...closed].join(' '))
 }
 check('닫기 직전 재확인이 백그라운드 명령을 본다(p33 — 취소 기록)', /p33 닫기 취소.*background/.test(log), log)
@@ -230,16 +242,46 @@ process.exit(fail)
 EOF
 FAIL=$?
 
-# 백그라운드 명령이 끝나면(새 차례가 끝나며 background 0) 그다음 수집에 닫는다
+# 명령이 끝나면 쉼을 처음부터 다시 센 뒤 닫는다 — 쉼 시간을 0 보다 크게 주고 새로 띄운다.
+# 수집 한 바퀴가 쉼 시간보다 길면 일찍 닫는 회귀를 못 잡는다 — 볼 pane 만 남겨 바퀴를 줄인다(맥이 바쁠 때 전체 pane 으로 11초 · 2026-12-25 실측)
+REST_SECS=15
+kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null
+node -e "
+const fs = require('node:fs')
+const [file] = process.argv.slice(1)
+const fixture = JSON.parse(fs.readFileSync(file, 'utf8'))
+fixture.panes = fixture.panes.filter((pane) => ['p1', 'p6', 'p31', 'p32', 'p34'].includes(pane.id))
+fs.writeFileSync(file, JSON.stringify(fixture))
+" "$TMP/fixture/pane_list.json"
+: > "$TMP/server.log"
+start_server $((REST_SECS * 1000))
+closed_after() { grep -q "🚪 끝난 pane 닫음 $1 " "$TMP/server.log"; }
+result() { if [ "$2" = 1 ]; then echo "  ✔ $1"; else echo "  ✖ $1"; FAIL=1; fi; }
+# p6(백그라운드 없음)이 닫혔으면 다른 pane 도 쉼 시간을 넘긴 것이다
+for _ in $(seq 1 300); do closed_after p6 && break; sleep 0.2; done
+closed_after p6 && passed=1 || passed=0
+result "쉼 시간을 채운 pane 은 닫음(p6)" "$passed"
+for pane in p31 p32 p34; do
+  closed_after "$pane" && passed=0 || passed=1
+  result "쉼 시간을 넘겨도 백그라운드 명령이 도는 동안 → 안 닫음($pane)" "$passed"
+done
+# p31 · p32 는 새 차례가 끝나며 background 0 · p34 는 기록은 1 그대로고 프로세스만 끝난다(사용자가 화면에서 끔)
+ENDED=$(date +%s)
 turn p31 done 0 0
 turn p32 done 0 0
-# 기록은 1 그대로 — 프로세스만 끝난다(사용자가 화면에서 끔)
 kill "$BACKGROUND_PID" 2>/dev/null; wait "$BACKGROUND_PID" 2>/dev/null
 BACKGROUND_PID=''
-closed_after() { grep -q "🚪 끝난 pane 닫음 $1 " "$TMP/server.log"; }
+early=''
+while [ $(($(date +%s) - ENDED)) -lt $((REST_SECS - 1)) ]; do
+  for pane in p31 p32 p34; do closed_after "$pane" && early="$early $pane"; done
+  sleep 0.2
+done
 for _ in $(seq 1 200); do closed_after p31 && closed_after p32 && closed_after p34 && break; sleep 0.2; done
 for pane in p31 p32 p34; do
-  if closed_after "$pane"; then echo "  ✔ 백그라운드 명령이 끝남 → 닫음($pane)"; else echo "  ✖ 백그라운드 명령이 끝남 → 닫음($pane)"; FAIL=1; fi
+  case "$early " in *" $pane "*) passed=0 ;; *) passed=1 ;; esac
+  result "명령이 끝난 뒤 새 쉼 시간이 차기 전 → 안 닫음($pane)" "$passed"
+  closed_after "$pane" && passed=1 || passed=0
+  result "새 쉼 시간이 찬 뒤 → 닫음($pane)" "$passed"
 done
 echo
 exit "$FAIL"

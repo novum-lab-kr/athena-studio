@@ -24,7 +24,8 @@
 백그라운드 명령이 아직 돌아도 그 차례는 알리고 줄 끝에 "(백그라운드 명령 N개 도는 중)" 을 붙인다 — 미루면 다음 Stop 이 안 와 알림이 영영 안 갔다.
   명령이 끝나 다음 Stop 이 오면 줄이 달라져 한 번 더 간다(같은 줄 중복 막기는 그대로).
   대기 목록 = 대화 기록(transcript_path)의 시작 기록(backgroundTaskId · /clear 뒤에는 task_status · 출력 파일) − 끝 기록(task-notification · TaskStop). 끝 기록이 영영 안 남는 경우가 있어
-  기록만 믿지 않고 출력 파일을 쥔 프로세스(lsof)가 있는 것만 "도는 중" 으로 센다. 확인하지 못하면 0개로 본다(개수 없이 알린다).
+  기록만 믿지 않고 출력 파일을 쥔 프로세스(lsof)가 있는 것만 "도는 중" 으로 센다. 확인하지 못한 것은 알림 줄 개수에서 빼고,
+  차례 기록(background · background_outputs)에는 남긴다 — 현황판이 다시 확인하기 전에 pane 을 닫지 않게.
 아테나 pane 이 선택 창(waiting)을 띄웠으면 뒤에서 닫힐 때까지 기다린다. 새 사용자 입력이 오면 옛 턴의 대기 알림은 버린다.
 넣기는 scripts/lead-send.py 와 같은 길(pane run · 대기열 · 담당 대화 확인) — Claude · Codex 아테나 창 모두.
 아테나 pane 이 닫혔으면 lead-send.py 가 떠 있는 아테나에게 넘기거나(계획서 Lead pane 을 바꾼다) 모아 둔다 — 계획서에 Lead pane 이 없으면 조용히 넘어간다. 어떤 오류도 세션을 막지 않는다(항상 exit 0).
@@ -510,26 +511,17 @@ def pending_outputs(transcript: pathlib.Path) -> list:
     return [output for task_id, output in started.items() if task_id not in finished]
 
 
-def output_in_use(output: str) -> bool:
-    """이 출력 파일에 쓰는 프로세스가 있나 — 파일이 없거나 lsof 를 못 돌리면 False"""
-    lsof = shutil.which('lsof', path=f"{os.environ.get('PATH', '')}:/usr/sbin:/usr/bin")
-    if not lsof or not os.path.exists(output):
-        return False
-    try:
-        return bool(subprocess.run([lsof, '-t', output], capture_output=True, text=True, timeout=5).stdout.strip())
-    except (OSError, subprocess.SubprocessError):
-        return False
-
-
-def background_outputs(event: dict) -> list:
-    """이 세션에서 아직 도는 백그라운드 명령의 출력 파일들 — 확인하지 못하면 빈 목록(개수 없이 알린다)"""
+def background_outputs(event: dict) -> tuple:
+    """이 세션의 끝나지 않은 백그라운드 명령 — (출력 파일들, 그중 도는 것이 확인된 수).
+    확인에 실패한 것(파일 없음 · lsof 실패)도 파일 목록에는 남긴다 — 현황판이 다시 확인하기 전에 pane 을 닫지 않게"""
     transcript = str(event.get('transcript_path') or '')
     if not transcript:
-        return []
+        return [], 0
     try:
-        return [output for output in pending_outputs(pathlib.Path(transcript)) if output_in_use(output)]
+        states = {output: agent_turn.outputs_state([output]) for output in pending_outputs(pathlib.Path(transcript))}
     except OSError:
-        return []
+        return [], 0
+    return [output for output, state in states.items() if state != 'idle'], list(states.values()).count('used')
 
 
 def save_state(path: pathlib.Path, state: dict) -> None:
@@ -634,15 +626,14 @@ def main() -> None:
     plan = str(load_json(base / 'pane-sessions' / f'{pane}.json').get('plan') or os.environ.get('ATHENA_PLAN') or '')
     reply = last_reply(event)
     stop = stop_reason(reply)
-    outputs = background_outputs(event)
-    background = len(outputs)
+    outputs, background = background_outputs(event)
     previous = agent_turn.read_turn(pane)
     # 같은 차례에 고르기 질문을 [작업] 요청으로 올렸으면 그 질문을 기다리며 멈춘 것 — asking 그대로
     asking = previous.get('state') == 'asking' and previous.get('turn') == initial['turn']
     question = asking or (not stop and agent_turn.ends_with_question(reply))
     try:
         agent_turn.write_turn(pane, state='asking' if asking else 'done', agent=agent, plan=plan, turn=initial['turn'],
-                              background=background, background_outputs=outputs, question=question, stop=stop)
+                              background=len(outputs), background_outputs=outputs, question=question, stop=stop)
     except Exception:
         pass
     if initial.get('skip') or not plan:

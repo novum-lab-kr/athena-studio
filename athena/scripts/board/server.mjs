@@ -567,20 +567,13 @@ const closeAfterEnv = Number(process.env.ATHENA_BOARD_PANE_CLOSE_MS)
 const closeTimer = createCloseTimer(process.env.ATHENA_BOARD_PANE_CLOSE_MS && closeAfterEnv >= 0 ? closeAfterEnv : CLOSE_AFTER_MS)
 const restCloseEnv = Number(process.env.ATHENA_BOARD_PANE_REST_MS)
 const restCloseMs = process.env.ATHENA_BOARD_PANE_REST_MS && restCloseEnv >= 0 ? restCloseEnv : REST_CLOSE_MS
-// 백그라운드 명령 출력 파일에 쓰는 프로세스가 지금도 있나 — 모두 없어야 false. lsof 를 못 돌리면 모르니 true(닫지 않는다)
-const outputsInUse = (outputs) => new Promise((resolve) => {
-  const files = outputs.filter((file) => existsSync(file))
-  if (!files.length) return resolve(false)
-  const env = { ...process.env, PATH: `${process.env.PATH ?? ''}:/usr/sbin:/usr/bin` }
-  // 쥔 프로세스가 없으면 출력 없이 1 로 끝난다
-  execFile('lsof', ['-t', '--', ...files], { encoding: 'utf8', timeout: 5000, env }, (error, stdout) => resolve(Boolean(String(stdout).trim()) || (error !== null && error.code !== 1)))
-})
-// 닫기 판정용 차례 기록 — background 는 차례가 끝날 때 센 값이라, 사용자가 화면(/tasks)에서 명령을 끄면 새 차례가 돌지 않아 1 로 남는다(2026-12-25 실측).
-// 훅이 적은 출력 파일(background_outputs)로 지금 도는지 다시 본다. 경로가 없는 옛 기록은 적힌 수를 그대로 믿는다
+// 닫기 판정용 차례 기록 — background 를 지금 다시 본 수로 바꾼다(scripts/lib/agent_turn.py background_now · reviewer 감시와 같은 판정).
+// 확인을 못 돌리면 적힌 수 그대로(닫지 않는다)
 const settledTurn = async (paneId) => {
   const turn = paneTurn(paneId)
-  const outputs = Array.isArray(turn?.background_outputs) ? turn.background_outputs : []
-  return turn?.background > 0 && outputs.length && !(await outputsInUse(outputs)) ? { ...turn, background: 0 } : turn
+  if (!(turn?.background > 0)) return turn
+  const out = await run('python3', [join(ROOT, 'scripts/lib/agent_turn.py'), '--background', join(BOOT_PATHS.state, 'agent-turn', `${paneId}.json`)], { timeout: 10_000 })
+  return out?.trim() === '0' ? { ...turn, background: 0 } : turn
 }
 // 자동 완료 앞의 조건과 같다(autoDonePlans) — PR 이 모두 머지(머지 없이 닫힌 것은 빼고 하나 이상) · 바로 머지 끝 · 남은 단계 칸 없음 · 사람이 되돌린 것 아님. Status done 이면 끝
 const planFinished = async (plan) => {

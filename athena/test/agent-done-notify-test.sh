@@ -239,6 +239,14 @@ PY
 turn_background() { python3 -c 'import json,sys;turn=json.load(open(sys.argv[1]));print(turn["background"],*turn["background_outputs"])' "$BODY/.pack-data/state/agent-turn/p9.json"; }
 hook stop "{\"transcript_path\":\"$CLEARED\"}"
 check "/clear 뒤 이어 도는 백그라운드 명령도 세고 출력 파일을 차례 기록에 적는다" "$(turn_background)" "1 $OUTPUT"
+# 확인 실패는 "안 돈다" 가 아니다 — 수와 경로를 남겨 현황판이 다시 보게 한다(알림 줄 개수에는 넣지 않는다)
+mkdir -p "$WORK/bad-lsof"; printf '#!/bin/sh\necho "lsof: 실패" >&2\nexit 1\n' > "$WORK/bad-lsof/lsof"; chmod +x "$WORK/bad-lsof/lsof"
+PATH="$WORK/bad-lsof:$PATH" hook stop "{\"transcript_path\":\"$CLEARED\"}"
+check "lsof 가 실패하면 확인 못 한 명령을 차례 기록에 남긴다" "$(turn_background)" "1 $OUTPUT"
+mv "$OUTPUT" "$OUTPUT.moved"
+hook stop "{\"transcript_path\":\"$CLEARED\"}"
+check "도는 중에 출력 파일이 없어져도 차례 기록에 남긴다" "$(turn_background)" "1 $OUTPUT"
+mv "$OUTPUT.moved" "$OUTPUT"
 printf '%s\n' '{"type":"queue-operation","content":"<task-notification>\n<task-id>task1</task-id>\n<status>killed</status>"}' >> "$CLEARED"
 hook stop "{\"transcript_path\":\"$CLEARED\"}"
 check "/clear 뒤 명령도 끝 기록이 있으면 세지 않는다" "$(turn_background)" "0"
