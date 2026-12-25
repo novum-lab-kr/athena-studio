@@ -34,6 +34,10 @@ check('빈 입력칸 → 안 떠 있음', !menuOpen(IDLE))
 check('못 읽음(null) → 안 떠 있음 — 지금처럼 바로', !menuOpen(null))
 check('창 글이 위로 밀려 끝 12줄 밖이면 → 안 떠 있음', !menuOpen(ASKING + '\n' + Array.from({ length: 12 }, (_, index) => `줄 ${index}`).join('\n')))
 
+const BLOCKED = ['╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions', '│ git push --force', '╰ ctrl+x y always · ctrl+x o once · ctrl+x d deny']
+const INPUT = ['', '────', '❯ ', '────', '  ⏵⏵ auto mode on']
+check('「Run anyway?」 상자 → 떠 있음', menuOpen([...BLOCKED, ...INPUT].join('\n')))
+check('답에 옮겨 적은 상자 글 → 안 떠 있음(글 전달을 미루지 않는다)', !menuOpen([...BLOCKED, '위 상자에서 고르면 됩니다.', ...INPUT].join('\n')))
 check('Codex 작업 중 esc to interrupt만으로는 메뉴로 보지 않는다', !menuOpen('› 입력\nWorking (2s • esc to interrupt)'))
 
 // sent — 전송 확인된 지시 · calls — 보내기 부른 기록(중복 입력 확인) · results — 다음 보내기 결과를 정한다('wait' · 실패 글)

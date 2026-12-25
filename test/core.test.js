@@ -306,6 +306,10 @@ test('claude 화면이 비어 있나 — 질문 · 고르기 창 · 쓰다 만 �
   assert.equal(core.claudeAtEmptyPrompt(`${rule}\n❯ 새 브랜치로 만들어줘\n${rule}\n${status}`), false)
   assert.equal(core.claudeAtEmptyPrompt(`☐ 다이어그램\n❯ 1. 나중에\n  2. 지금 그린다\n  3. Type something.\nEnter to select · ↑/↓ to navigate · Esc to cancel`), false)
   assert.equal(core.claudeAtEmptyPrompt('➜  demo git:(main)'), false)
+  // auto mode 「Run anyway?」 상자 — 입력칸이 비어도 떠 있으면 아니다 · 답에 옮겨 적은 글이면 빈 입력칸
+  const box = '╭ Run anyway? Auto mode blocked it: x\n│ ls\n╰ ctrl+x y always · ctrl+x o once · ctrl+x d deny'
+  assert.equal(core.claudeAtEmptyPrompt(`${box}\n\n${rule}\n❯ \n${rule}\n${status}`), false)
+  assert.equal(core.claudeAtEmptyPrompt(`${box}\n설명\n${rule}\n❯ \n${rule}\n${status}`), true)
   assert.equal(core.claudeAtEmptyPrompt(`${rule}\n❯ \n${rule}\n${status}\n  ⏺ main\n  ◯ general-purpose  지식 채우기 재개   4s · ↓ 85.7k tokens`), false)
 })
 

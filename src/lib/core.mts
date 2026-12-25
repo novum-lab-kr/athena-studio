@@ -317,12 +317,14 @@ export function agentAtEmptyPrompt(text: unknown, engine: unknown): boolean {
 
 // claude 화면이 "아무것도 안 하고 비어 있다" 인가 — 질문 · 고르기 창이 없고 입력칸이 비었을 때만(자리 글 Try "…" 는 빈 것으로).
 // 옛 데몬은 질문을 기다리는 것도 idle 로 볼 수 있다 — /exit 가 선택 창에 들어가지 않게 화면도 확인한다
-const PROMPT_MENU = /enter (?:to )?(?:select|confirm|submit answer)\b|esc (?:to )?(?:cancel|skip)\b|↑\/↓ to navigate|Do you want to|Type something\.|╰ ctrl\+x y .*ctrl\+x d deny/i
+const PROMPT_MENU = /enter (?:to )?(?:select|confirm|submit answer)\b|esc (?:to )?(?:cancel|skip)\b|↑\/↓ to navigate|Do you want to|Type something\./i
+// auto mode 가 막은 명령의 「Run anyway?」 상자 — 맺음 줄 바로 아래가 입력칸일 때만(prompt-menu.json blockedPattern 과 같은 글)
+const BLOCKED_PROMPT = /(?:^|\n)\s*╰ ctrl\+x y [^\n]*ctrl\+x d deny[^\n]*\n\s*─[^\n]*\n\s*❯/i
 const BACKGROUND_WORK = /·\s*[↓↑]\s*[\d.,]+k?\s*tokens|esc to interrupt/i
 export function claudeAtEmptyPrompt(text: unknown): boolean {
   const lines = String(text || '').split('\n').map((line) => line.replace(/\s+$/, '')).filter((line) => line.trim())
   const tail = lines.slice(-12)
-  if (tail.some((line) => PROMPT_MENU.test(line))) return false
+  if (tail.some((line) => PROMPT_MENU.test(line)) || BLOCKED_PROMPT.test(tail.join('\n'))) return false
   // 뒤에서 도는 하위 에이전트 · 셸(◯ … 1m 29s · ↓ 135.1k tokens) — 입력칸이 비어도 일하는 중
   if (tail.some((line) => BACKGROUND_WORK.test(line))) return false
   const prompt = [...tail].reverse().find((line) => /^\s*❯/.test(line))

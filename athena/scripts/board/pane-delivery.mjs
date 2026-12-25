@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs'
 // 질문 · 고르기 창 표시 — scripts/lib/prompt-menu.json 한 곳(scripts/lib/pane_request.py 와 같이 읽는다)
 const MENU = JSON.parse(readFileSync(new URL('../lib/prompt-menu.json', import.meta.url), 'utf8'))
 const PROMPT_MENU = new RegExp(MENU.pattern, 'i')
+const BLOCKED_MENU = new RegExp(MENU.blockedPattern, 'i') // 여러 줄에 걸친 판정 — 이어 붙인 글로 본다
 const MENU_TAIL_LINES = Number(MENU.tailLines)
 
 /**
@@ -23,14 +24,15 @@ const MENU_TAIL_LINES = Number(MENU.tailLines)
  * @param {unknown} text pane 화면 글
  * @param {unknown} [status] 데몬 agent_status
  */
-export const menuOpen = (text, status = '') =>
-  status === 'waiting' ||
-  String(text ?? '')
+export const menuOpen = (text, status = '') => {
+  if (status === 'waiting') return true
+  const tail = String(text ?? '')
     .split('\n')
     .map((line) => line.replace(/\s+$/, ''))
     .filter((line) => line.trim())
     .slice(-MENU_TAIL_LINES)
-    .some((line) => PROMPT_MENU.test(line))
+  return tail.some((line) => PROMPT_MENU.test(line)) || BLOCKED_MENU.test(tail.join('\n'))
+}
 
 /**
  * @typedef {{
