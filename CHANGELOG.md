@@ -50,6 +50,7 @@ All notable user-facing changes to Athena Studio. Internal refactors and tests a
 ### Fixed
 - Fix agent panes closing while a background command is still running
 - Fix missing Work request for commands blocked by auto mode
+- Fix slow phone reconnect after the Mac wakes or its network returns
 
 ## 0.103 (v0.103.0 – · Dec 23, 2026)
 

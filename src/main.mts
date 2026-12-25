@@ -4,7 +4,7 @@
 // Electron main 진입점(package.json main) — ES 모듈(.mts · 빌드 없음 · Electron 44 가 타입만 지우고 읽는다).
 // Electron 은 이 파일을 끝까지 읽은 뒤에 ready 를 낸다(2026-10-27 실측 — 맨 위 await 1.5초를 넣어도 ready 전) — 아래 app.setName · setPath 는 그대로 ready 전이다.
 // 가져온 모듈은 이 파일 본문보다 먼저 돈다 — src/main/*.mts 는 맨 위에서 함수 · 상수만 만든다(app 자리를 읽지 않는다)
-import { app, autoUpdater, BrowserWindow, Menu, Notification, dialog, globalShortcut, ipcMain, shell } from 'electron'
+import { app, autoUpdater, BrowserWindow, Menu, Notification, dialog, globalShortcut, ipcMain, powerMonitor, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, Session, WebContents } from 'electron'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
@@ -1293,6 +1293,8 @@ async function startMobileDevIfAsked(): Promise<void> {
   // athena:// 를 이 앱으로 — 모바일 길이 켜질 때만(주소 없이 켠 개발 앱은 등록하지 않는다)
   if (isMac) app.setAsDefaultProtocolClient('athena')
   for (const link of mobileLinks.splice(0)) mobileDev.handleLink(link)
+  // 잠자기에서 깸 — 잠든 사이 끊긴 relay 에 기다리지 않고 다시 붙는다
+  powerMonitor.on('resume', () => mobileDev?.relay.wake('resume'))
   sendMobileState()
 }
 const mobileState = () => (mobileDev ? mobileDev.view() : { enabled: false })
