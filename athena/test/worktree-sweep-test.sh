@@ -43,6 +43,7 @@ HOME="$TMP/home" git init -q --bare -b main "$TMP/origin.git"
 HOME="$TMP/home" git clone -q "$TMP/origin.git" "$REPO" 2>/dev/null
 printf 'node_modules\n.env\n.shots\nios\n*.local\n' > "$REPO/.gitignore"
 seq 1 60 > "$REPO/long.txt"
+for block in 1 2; do printf 'a\nb\nc\nvalue\nd\ne\nf\n'; done > "$REPO/twin.txt"
 g "$REPO" add . && g "$REPO" commit -qm init && g "$REPO" push -q origin main
 
 wt() { # wt <이름> [파일] [내용] — 브랜치를 따 파일 하나를 바꿔 커밋
@@ -64,7 +65,9 @@ wt changed long.txt "$(seq 1 59; echo sixty)"; printf 'more\n' > "$WT/changed/mo
 sed -i.bak 's/^1$/one/' "$REPO/long.txt" && rm -f "$REPO/long.txt.bak"; g "$REPO" commit -qam later; g "$REPO" push -q origin main; old "$WT/changed"
 #   다시 만들 수 있는 무시 파일 · 메인 체크아웃에 같은 내용이 있는 무시 파일
 wt rebuildable; squash rebuildable; mkdir -p "$WT/rebuildable/node_modules/pkg"; echo x > "$WT/rebuildable/node_modules/pkg/index.js"
-echo same > "$REPO/copy.local"; echo same > "$WT/rebuildable/copy.local"; old "$WT/rebuildable"
+echo same > "$REPO/copy.local"; echo same > "$WT/rebuildable/copy.local"
+ln -s "$TMP/shared.env" "$REPO/link.local"; ln -s "$TMP/shared.env" "$WT/rebuildable/link.local"
+head -c 100000 /dev/zero > "$REPO/big.local"; cp "$REPO/big.local" "$WT/rebuildable/big.local"; old "$WT/rebuildable"
 #   끝난 계획서만 가리킴
 wt doneplan; squash doneplan; old "$WT/doneplan"
 # 남길 것
@@ -72,14 +75,21 @@ wt fresh; squash fresh
 g "$REPO" worktree add -q -b feat/nocommit "$WT/nocommit" origin/main
 wt unmerged; old "$WT/unmerged"
 wt dirty; squash dirty; echo x >> "$WT/dirty/dirty.txt"; old "$WT/dirty"
-for name in envfile shots native used planpath planbranch plandot skipped assumed; do wt "$name"; squash "$name"; old "$WT/$name"; done
+for name in envfile shots native used planpath planbranch plandot skipped assumed linkonly otherlink bigtail noreflog; do wt "$name"; squash "$name"; old "$WT/$name"; done
 for name in skipped assumed; do echo local >> "$WT/$name/long.txt"; done
 g "$WT/skipped" update-index --skip-worktree long.txt; g "$WT/assumed" update-index --assume-unchanged long.txt
 echo 'KEY=fake' > "$WT/envfile/.env"
+ln -s "$TMP/shared.env" "$WT/linkonly/.env"; ln -s "$TMP/other.env" "$WT/otherlink/link.local"
+{ head -c 99999 /dev/zero; printf x; } > "$WT/bigtail/big.local"
+rm -f "$(HOME="$TMP/home" git -C "$WT/noreflog" rev-parse --absolute-git-dir)/logs/HEAD"
 mkdir -p "$WT/shots/.shots" "$WT/native/ios"; echo x > "$WT/shots/.shots/a.png"; echo x > "$WT/native/ios/Podfile"
 #   squash 와 공백만 다르면 같은 변경이 아니다(커밋 둘 — 하나면 git cherry 가 공백을 무시하고 먼저 반영됨으로 본다)
 wt spaces space.txt 'a  b'; echo two > "$WT/spaces/two.txt"; g "$WT/spaces" add .; g "$WT/spaces" commit -qm two
 printf 'a b\n' > "$REPO/space.txt"; echo two > "$REPO/two.txt"; g "$REPO" add .; g "$REPO" commit -qm spaces; g "$REPO" push -q origin main; old "$WT/spaces"
+#   같은 블록이 두 번 있는 파일 — 브랜치는 첫 블록, main 은 둘째 블록을 같은 내용으로 고침(patch-id 가 같다)
+g "$REPO" worktree add -q -b feat/twin "$WT/twin" origin/main
+for value in half done; do awk -v value="$value" 'NR==4{$0=value}1' "$WT/twin/twin.txt" > "$TMP/twin.new"; cp "$TMP/twin.new" "$WT/twin/twin.txt"; g "$WT/twin" commit -qam "$value"; done
+awk 'NR==11{$0="done"}1' "$REPO/twin.txt" > "$TMP/twin.new"; cp "$TMP/twin.new" "$REPO/twin.txt"; g "$REPO" commit -qam twin; g "$REPO" push -q origin main; old "$WT/twin"
 #   자리 밖 — 매일 검증용
 g "$REPO" worktree add -q --detach "$CORE/state/full-verify/demo-daily" origin/main; old "$CORE/state/full-verify/demo-daily"
 #   git 워크트리가 아닌 폴더
@@ -160,6 +170,11 @@ keep nocommit '24시간' '방금 만들어 커밋이 없음(main 과 같음)'
 keep unmerged '반영되지' 'main 에 반영 안 됨'
 keep spaces '반영되지' 'main 과 공백만 다름'
 keep dirty '커밋하지 않은' '커밋하지 않은 변경'
+keep twin '반영되지' 'main 이 같은 모양의 다른 블록을 고침'
+keep linkonly '.env' '무시된 링크 — 메인 체크아웃에 없음'
+keep otherlink 'link.local' '무시된 링크 — 메인 체크아웃과 가리키는 곳이 다름'
+keep bigtail 'big.local' '크기만 같고 끝이 다른 큰 무시 파일'
+keep noreflog '확인하지 못해' 'reflog 가 없어 마지막 커밋 때를 모름'
 keep envfile '.env' '다시 만들 수 없는 무시 파일 — .env'
 keep shots '.shots' '다시 만들 수 없는 무시 파일 — .shots 캡처'
 keep native 'ios' '모르는 무시 폴더'
@@ -191,6 +206,55 @@ PATH="$TMP/bin:$PATH" HOME="$TMP/home" node --input-type=module -e '
   await createWorktreeSweep({ roots: [roots], repoDirs: () => [repo], repoOf: () => ({ prBase: "main", direct: false }), plansDir, stateFile, readPanes: async () => [], stamp: () => "", canRun: () => true }).tick()' \
   "$SRC/scripts/board/worktree-sweep.mjs" "$WT" "$REPO" "$TMP/no-plans" "$TMP/no-plans.json"
 STATE="$TMP/no-plans.json"; keep noplans '계획서 폴더' '계획서 폴더가 없으면 남김'
+
+echo '── 판정하는 사이 바뀜 · 원격을 못 받음 · 메인 쪽 링크'
+OTHER="$TMP/other"; mkdir -p "$OTHER/plans/task" "$OTHER/switch" "$OTHER/offline" "$OTHER/alias"
+printf '# later\n\n## Checkpoint\n- Status: in_progress\n- Work ref: 메인 체크아웃 · 🌿 feat/later\n' > "$OTHER/plans/task/20261225-later.md"
+once() { # once <자리> <레포> [워크트리 새브랜치 old|now] — 한 바퀴. 뒤 셋을 주면 pane 목록을 읽을 때 브랜치를 바꾼다
+  STATE="$OTHER/$1.json"; rm -f "$STATE"
+  PATH="$TMP/bin:$PATH" HOME="$TMP/home" node --input-type=module -e '
+    import { execFileSync } from "node:child_process"
+    import { utimesSync } from "node:fs"
+    const { createWorktreeSweep } = await import(process.argv[1])
+    const [, , root, repo, plansDir, stateFile, path, branch, when] = process.argv
+    const git = (...args) => execFileSync("git", ["-C", path, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()
+    const readPanes = async () => {
+      if (path) {
+        git("switch", branch)
+        const old = new Date(Date.now() - 2 * 864e5)
+        if (when === "old") for (const name of ["HEAD", "commondir", "logs/HEAD"]) utimesSync(`${git("rev-parse", "--absolute-git-dir")}/${name}`, old, old)
+      }
+      return []
+    }
+    await createWorktreeSweep({ roots: [root], repoDirs: () => [repo], repoOf: () => ({ prBase: "main", direct: false }), plansDir, stateFile, readPanes, stamp: () => "", canRun: () => true }).tick()' \
+    "$SRC/scripts/board/worktree-sweep.mjs" "$OTHER/$1" "$2" "$OTHER/plans" "$STATE" "${@:3}"
+}
+WT="$OTHER/switch"
+g "$REPO" branch feat/later origin/main; g "$REPO" branch feat/plain origin/main
+g "$REPO" worktree add -q -b feat/before "$WT/planned" origin/main; old "$WT/planned"
+once switch "$REPO" "$WT/planned" feat/later old
+keep planned '20261225-later' '판정하는 사이 안 끝난 계획서의 브랜치로 바뀜'
+g "$REPO" worktree remove --force "$WT/planned"
+g "$REPO" worktree add -q "$WT/moved" feat/before; old "$WT/moved"
+once switch "$REPO" "$WT/moved" feat/plain now
+keep moved '24시간' '판정하는 사이 HEAD 가 움직임'
+
+WT="$OTHER/offline"
+HOME="$TMP/home" git clone -q "$TMP/origin.git" "$TMP/offline-main" 2>/dev/null
+g "$TMP/offline-main" worktree add -q -b feat/offline "$WT/merged" origin/main; old "$WT/merged"
+g "$TMP/offline-main" remote set-url origin "$TMP/none.git"
+once offline "$TMP/offline-main"
+keep merged '원격 기준 브랜치' '원격 main 을 새로 못 받으면 남김'
+g "$TMP/offline-main" remote set-url origin "$TMP/origin.git"
+once offline "$TMP/offline-main"
+gone merged; check '원격을 다시 받으면 지움' $?
+
+WT="$OTHER/alias"
+mkdir -p "$REPO/cfg"; echo x > "$REPO/cfg/base.txt"; g "$REPO" add cfg; g "$REPO" commit -qm cfg; g "$REPO" push -q origin main
+g "$REPO" worktree add -q -b feat/alias "$WT/only" origin/main; echo mine > "$WT/only/cfg/dev.local"; old "$WT/only"
+rm -rf "$REPO/cfg"; ln -s "$WT/only/cfg" "$REPO/cfg"
+once alias "$REPO"
+keep only 'cfg/dev.local' '메인 체크아웃 쪽이 이 워크트리를 가리키는 링크면 사본이 아님'
 
 if [ -n "$REAL_LSOF" ]; then
   echo '── 진짜 lsof'
