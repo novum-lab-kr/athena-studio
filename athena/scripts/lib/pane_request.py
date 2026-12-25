@@ -37,6 +37,7 @@ POLL_SECONDS = 2
 GIVE_UP_SECONDS = 6 * 3600
 CLOSED_READS = 2       # 창이 안 보이는 읽기가 이만큼 이어져야 닫힌 것으로(다시 그리는 순간을 닫힘으로 보지 않는다)
 SEEN_WAIT_SECONDS = 20  # 창이 아직 안 그려졌을 수 있어 기다려 주는 시간
+UNREADABLE_READS = GIVE_UP_SECONDS // POLL_SECONDS  # 확인한 상자를 보는 동안 화면을 이만큼 이어서 못 읽으면 데몬이 돌아오지 않는 것으로(횟수라 맥이 잔 시간은 안 센다)
 BLOCKED_IDLE_SECONDS = 20  # 차례가 끝나고 이만큼 쉬어도 상자가 없으면 상자 없는 차단이다(실측 — 상자는 끝난 뒤 1초 안에 뜬다)
 DETAIL_MAX = 300
 
@@ -362,6 +363,7 @@ def wait_blocked(pane: str):
         latest = read_blocked(pane)
         if latest.get('id') != event.get('id'):
             event, idle_since = latest, 0.0
+            continue   # 읽는 사이 또 막혔다 — 이 화면은 앞 차단의 것일 수 있어 버리고 다시 읽는다
         if state is True:
             return True, event
         if state == 'gone':
@@ -378,18 +380,21 @@ def wait_blocked(pane: str):
 
 def wait_box_gone(pane: str, event: dict) -> None:
     """상자가 사라질 때까지 — [작업] 에서 요청을 먼저 닫아도 상자는 그대로 떠 있으니 화면으로만 본다.
-    새 차단이 적혔으면 이 상자는 끝난 것이다(새 차례가 시작돼야 또 막힌다 — 두 상자 사이의 빈 화면을 못 봤어도 여기서 가른다)"""
-    deadline = time.time() + GIVE_UP_SECONDS
-    closed = 0
-    while time.time() < deadline and closed < CLOSED_READS:
+    새 차단이 적혔으면 이 상자는 끝난 것이다(새 차례가 시작돼야 또 막힌다 — 두 상자 사이의 빈 화면을 못 봤어도 여기서 가른다).
+    상자는 답할 때까지 남으니 지난 시간으로는 끝내지 않는다 — 화면을 계속 못 읽을 때만(UNREADABLE_READS) 그만둔다"""
+    closed = unreadable = 0
+    while closed < CLOSED_READS and unreadable < UNREADABLE_READS:
         time.sleep(POLL_SECONDS)
         if read_blocked(pane).get('id') != event.get('id'):
             return
         state, _ = blocked_pane(pane)
         if state == 'gone':
             return
-        if state is not None:
-            closed = 0 if state else closed + 1
+        if state is None:
+            unreadable += 1
+            continue
+        unreadable = 0
+        closed = 0 if state else closed + 1
 
 
 def show_blocked(pane: str, event: dict) -> None:

@@ -794,6 +794,26 @@ elif case == 'closed':  # [작업] 에서 요청을 먼저 답해도 상자는 �
     pr.watch_blocked(pane)
     expect('상자가 떠 있는 동안 waiting-permission', [name for name, _ in seen[1:8]] == ['waiting-permission'] * 7)
     expect('사라지면 done · 답은 그대로', state() == 'done' and requests()[0]['state'] == 'answered')
+elif case == 'swap':    # 첫 상자를 읽은 직후 두 번째 차단이 적혔고, 두 번째는 상자가 없다
+    deny('first-command'); agent_turn.write_turn(pane, state='done')
+    on_read[1] = lambda: (deny('second-command'), agent_turn.write_turn(pane, turn='t2', state='done'))
+    Backend.steps = [(BOX, 'waiting'), (INPUT, 'idle')]
+    pr.watch_blocked(pane)
+    expect('앞 상자로 새 명령의 요청을 열지 않는다', not requests() and state() == 'done' and not pr.blocked_file(pane).exists())
+elif case == 'away':    # 상자를 띄운 채 6시간 넘게 자리를 비웠다
+    deny('ls'); agent_turn.write_turn(pane, state='done')
+    real_time = pr.time.time
+    on_read[3] = lambda: setattr(pr.time, 'time', lambda: real_time() + pr.GIVE_UP_SECONDS + 3600)
+    Backend.steps = [(BOX, 'waiting')] * 7 + [(INPUT, 'idle')]
+    pr.watch_blocked(pane)
+    expect('6시간이 지나도 요청 · waiting-permission 그대로', seen[1:8] == [('waiting-permission', 1)] * 7)
+    expect('사라지면 거두고 done', state() == 'done' and [item['state'] for item in requests()] == ['cancelled'])
+elif case == 'dead':    # 상자를 보던 중 데몬이 사라져 돌아오지 않는다
+    deny('ls'); agent_turn.write_turn(pane, state='done')
+    pr.UNREADABLE_READS = 3
+    Backend.steps = [(BOX, 'waiting')] * 2 + [(None, 'unavailable')] * 9
+    pr.watch_blocked(pane)
+    expect('지킴이가 끝없이 남지 않는다', len(Backend.steps) == 6 and state() == 'done' and [item['state'] for item in requests()] == ['cancelled'])
 elif case == 'single':
     deny('ls')
     path = pr.blocked_file(pane)
@@ -818,6 +838,9 @@ blocked_check gone   "없는 pane 이라고 답하면 끝낸다"
 blocked_check late   "지우기 직전에 온 새 차단은 남겨 이어 본다"
 blocked_check next   "상자가 바로 다음 상자로 바뀌면 요청도 새 명령으로 바꾼다"
 blocked_check closed "[작업] 에서 요청을 먼저 닫아도 상자가 사라질 때까지 waiting-permission"
+blocked_check swap   "상자를 읽은 직후 또 막히면 그 화면을 버리고 새 차단으로 다시 읽는다"
+blocked_check away   "상자를 6시간 넘게 두어도 요청 · waiting-permission 을 유지한다"
+blocked_check dead   "데몬이 돌아오지 않으면 지킴이가 그만둔다"
 
 section "답이 ack 없이 남지 않게(2026-11-25)"
 # 서버 확인 요청은 받을 에이전트의 ack 가 없다(답을 쓰는 것은 ssh-run.sh 다시 실행) — 누가 답하든 바로 delivered
