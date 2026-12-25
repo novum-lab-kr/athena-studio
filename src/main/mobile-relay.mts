@@ -185,7 +185,7 @@ export function createMobileRelay(deps: RelayDeps) {
   let probeTimer: NodeJS.Timeout | null = null // 있으면 살아 있는지 보는 중
   let networkTimer: NodeJS.Timeout | null = null
   let lastNetwork = ''
-  const lostPeers = new Set<string>() // relay 가 끊겨 세션을 닫은 기기 — 다시 붙으면 hello 부터 하라고 알린다
+  const lostPeers = new Set<string>() // relay 가 끊겨 세션을 닫은 기기 — 새 세션이 설 때까지 다시 붙을 때마다 hello 부터 하라고 알린다
   let framesSeen = 0 // relay 에서 받은 글 수 — 살아 있는지 볼 때 늘었나만 본다
   let nextCallId = 1
   const calls = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>()
@@ -298,6 +298,7 @@ export function createMobileRelay(deps: RelayDeps) {
     })
     const session: PeerSession = { channel, bridge: null, resyncTimer: null }
     sessions.set(peer, session)
+    lostPeers.delete(peer)
     sendHandshake(peer, opened.reply)
     session.bridge = deps.createBridge(channel.transport, peer)
     if (away.has(peer)) {
@@ -409,6 +410,7 @@ export function createMobileRelay(deps: RelayDeps) {
   // 토큰 · 짝 열쇠를 버리고 로그아웃 상태로(맥 고정 열쇠는 둔다 — 새 기기로 다시 허용받으면 된다)
   function forget() {
     state = EMPTY_STATE()
+    lostPeers.clear()
     saveState()
     if (deps.onPeersChanged) deps.onPeersChanged()
   }
@@ -472,6 +474,7 @@ export function createMobileRelay(deps: RelayDeps) {
       case 'pair.removed':
         away.delete(peer)
         stopSession(peer, 'pair_removed')
+        lostPeers.delete(peer)
         if (state.peers[peer]) {
           delete state.peers[peer]
           saveState()
@@ -550,7 +553,7 @@ export function createMobileRelay(deps: RelayDeps) {
       calls.delete(id)
     }
     for (const peer of [...sessions.keys()]) {
-      lostPeers.add(peer)
+      if (state.peers[peer]) lostPeers.add(peer)
       stopSession(peer, 'relay_closed')
     }
     // relay 는 끊긴 쪽의 연결 요청을 취소한다 — 다시 붙으면 앱이 새로 요청한다
@@ -592,14 +595,29 @@ export function createMobileRelay(deps: RelayDeps) {
       if (framesSeen === before) dropSocket(own, why, true)
     }, probeMs)
     if (!authed) return
+    askAlive(own, why)
+  }
+
+  // 살아 있나 묻기 — 답이 없거나 보낼 수 없을 때만 버린다(relay 가 준 오류 답은 살아 있다는 뜻)
+  function askAlive(own: WebSocketLike, why: string) {
     call('devices.list', {}).catch((error) => {
-      if ((error as RelayCallError).code === 'timeout') dropSocket(own, why, true) // 오류 답도 살아 있다는 뜻
+      const { code } = error as RelayCallError
+      if (code === 'timeout' || code === 'offline') dropSocket(own, why, true)
     })
   }
 
+  // 지금 네트워크 — 못 읽으면 null(이번 것만 건너뛴다 · 네트워크가 바뀌는 중에 OS 조회가 실패할 수 있다)
+  function readNetwork(): string | null {
+    try {
+      return networkKey()
+    } catch {
+      return null
+    }
+  }
+
   function checkNetwork() {
-    const now = networkKey()
-    if (now === lastNetwork) return
+    const now = readNetwork()
+    if (now === null || now === lastNetwork) return
     lastNetwork = now
     if (now) wake('network')
   }
@@ -663,13 +681,9 @@ export function createMobileRelay(deps: RelayDeps) {
           changed()
           // relay 가 옛 연결을 치우기 전에 다시 붙으면 폰에 peer.offline · peer.online 이 가지 않는다 — 폰이 닫힌 세션을 계속 쓰지 않게 직접 알린다
           for (const peer of lostPeers) {
-            if (state.peers[peer] && !sessions.has(peer)) sendHandshake(peer, mobileCrypto.RESET)
+            sendHandshake(peer, mobileCrypto.RESET)
           }
-          lostPeers.clear()
-          heartbeatTimer = setInterval(() => {
-            // 답이 없으면 반쯤 끊긴 연결 — 버리고 다시 붙는다
-            call('devices.list', {}).catch(() => dropSocket(own, 'heartbeat', true))
-          }, heartbeatMs)
+          heartbeatTimer = setInterval(() => askAlive(own, 'heartbeat'), heartbeatMs)
         })
         .catch((error) => {
           log(`[mobile-relay] 로그인 실패 code=${(error as RelayCallError).code}`)
@@ -703,7 +717,7 @@ export function createMobileRelay(deps: RelayDeps) {
       macKey = loadMacKey(deps.dir)
       stopped = false
       replaced = false
-      lastNetwork = networkKey()
+      lastNetwork = readNetwork() ?? ''
       networkTimer = setInterval(checkNetwork, deps.networkPollMs ?? NETWORK_POLL_MS)
       networkTimer.unref()
       connect()
@@ -714,6 +728,7 @@ export function createMobileRelay(deps: RelayDeps) {
       const own = socket
       socket = null
       clearConnection()
+      lostPeers.clear()
       if (own) own.close()
       state = { token: result.token, deviceId: result.deviceId, account: result.account, name: cleanLabel(result.name), peers: {} }
       saveState()
@@ -737,6 +752,7 @@ export function createMobileRelay(deps: RelayDeps) {
       const own = socket
       socket = null
       clearConnection()
+      lostPeers.clear()
       if (own) own.close()
     },
     accept: (requestId: string) => answerPair(requestId, true),
@@ -745,6 +761,7 @@ export function createMobileRelay(deps: RelayDeps) {
     async removePeer(peer: string) {
       away.delete(peer)
       stopSession(peer, 'removed_here')
+      lostPeers.delete(peer)
       delete state.peers[peer]
       saveState()
       changed()

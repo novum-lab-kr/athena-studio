@@ -1129,11 +1129,69 @@ test('relay 다시 붙기 — 끊겨서 닫은 세션의 폰에만 hello 부터 
     world.relay.wake('resume')
     await world.connected(2)
     assert.deepEqual(resets(world.sockets[1]), ['dev-phone'], '세션이 있던 폰에만')
-    // 폰이 다시 hello 하기 전에 또 끊겼다 붙으면 — 닫은 세션이 없으니 또 보내지 않는다
+    // 그 RESET 이 폰에 닿기 전에 또 끊기면 — 새 세션이 설 때까지 붙을 때마다 다시 보낸다
     world.sockets[1].mode = 'silent'
     world.relay.wake('resume')
     await world.connected(3)
-    assert.deepEqual(resets(world.sockets[2]), [])
+    assert.deepEqual(resets(world.sockets[2]), ['dev-phone'], '유실된 RESET 을 다시')
+    // 폰이 새 세션을 맺은 뒤 허용을 해제하면 더 보내지 않는다
+    hello(world.sockets[2])
+    await waitFor(() => world.relay.status().sessions.length === 1, '새 폰 세션')
+    world.sockets[2].mode = 'silent'
+    world.relay.wake('resume')
+    await world.connected(4)
+    assert.deepEqual(resets(world.sockets[3]), ['dev-phone'])
+    await world.relay.removePeer('dev-phone')
+    world.sockets[3].mode = 'silent'
+    world.relay.wake('resume')
+    await world.connected(5)
+    assert.deepEqual(resets(world.sockets[4]), [], '해제한 폰에는 보내지 않는다')
+  } finally {
+    await world.done()
+  }
+})
+
+test('relay 다시 붙기 — 주기 물음에 relay 가 오류로 답해도 소켓과 폰 세션을 둔다', { timeout: 10_000 }, async () => {
+  await mobileCrypto.ready()
+  const phoneKeys = mobileCrypto.newKeyPair()
+  const world = await reconnectWorld({ heartbeatMs: 20 }, { 'dev-phone': { publicKey: mobileCrypto.toBase64(phoneKeys.publicKey), label: null, pairedAt: '2026-12-25T00:00:00.000Z', lastSeen: null } })
+  try {
+    await world.relay.start()
+    await world.connected(1)
+    const [first] = world.sockets
+    first.answer({ event: 'msg', from: 'dev-phone', data: mobileCrypto.encodeHandshake(mobileCrypto.helloMessage(mobileCrypto.newKeyPair().publicKey)) })
+    await waitFor(() => world.relay.status().sessions.length === 1, '폰 세션')
+    first.mode = 'error'
+    const asked = first.messages.length
+    await waitFor(() => first.messages.length >= asked + 3, '오류로 답한 물음 세 번')
+    await sleep(20)
+    assert.deepEqual([world.sockets.length, first.closes, world.relay.status().sessions], [1, 0, ['dev-phone']])
+  } finally {
+    await world.done()
+  }
+})
+
+test('relay 다시 붙기 — 네트워크 주소를 못 읽어도 시작하고 · 연결을 두고 · 다음 확인을 이어 간다', { timeout: 10_000 }, async () => {
+  let failing = true
+  let reads = 0
+  let address = '192.168.0.10'
+  const networkKey = () => {
+    reads += 1
+    if (failing) throw new Error('uv_interface_addresses')
+    return address
+  }
+  const world = await reconnectWorld({ networkKey })
+  try {
+    await world.relay.start()
+    await world.connected(1)
+    await waitFor(() => reads >= 4, '실패해도 계속 확인')
+    assert.deepEqual([world.sockets.length, world.sockets[0].closes], [1, 0])
+    failing = false
+    await sleep(100)
+    assert.equal(world.sockets.length, 1, '다시 읽혀도 멀쩡한 소켓은 그대로')
+    world.sockets[0].mode = 'silent'
+    address = '10.0.0.4'
+    await world.connected(2)
   } finally {
     await world.done()
   }
