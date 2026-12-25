@@ -6,6 +6,13 @@
       "ko": "폰 연결에 맥 배터리 추가 — 다음 폰 앱 업데이트부터 홈에 표시",
       "ja": "スマホ接続に Mac のバッテリーを追加 — 次のスマホアプリ更新からホームに表示",
       "zh": "手机连接新增 Mac 电池信息 — 下次手机应用更新后显示在首页"
+    },
+    {
+      "tag": "fixed",
+      "en": "Fix missing Work request for commands blocked by auto mode",
+      "ko": "auto mode 가 막은 명령의 「Run anyway?」 확인이 [작업] 에 안 뜨던 문제 수정",
+      "ja": "auto mode がブロックしたコマンドの「Run anyway?」確認が [作業] に出ない問題を修正",
+      "zh": "修复 auto mode 阻止命令后的「Run anyway?」确认未显示在 [工作] 的问题"
     }
   ],
   "0.103": [

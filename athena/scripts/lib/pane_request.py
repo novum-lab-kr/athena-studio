@@ -3,11 +3,13 @@
 - pane 알아내기 · 계획서 찾기 · 실패 흔적 (두 훅이 같은 규칙)
 - 창이 떠 있나 읽기(menu_open · pane_menu) — 글은 scripts/lib/prompt-menu.json 한 곳(현황판 pane-delivery.mjs 와 같이 읽는다) · 데몬 agent_status 'waiting' 도 창으로 친다(합집합)
 - 뒤에서 도는 지킴이(CLI `permission` · `close`) — 훅은 pane 의 창을 막지 않고 바로 끝나야 해서 요청 열기 · 닫기는 떨어져 나온 프로세스가 맡는다
+    blocked <pane>           — auto mode 가 막은 명령의 「Run anyway?」 상자가 보이면 요청을 열고, 사라지면 거둔다(pane 마다 하나만 돈다)
     permission <json 파일>   — 몇 초 기다려도 권한 창이 그대로면 요청을 열고, 창이 닫히면 요청을 거둔다
     close <pane> <요청 id>…  — 이미 열린 요청을 pane 의 창이 닫힐 때 거둔다
 
 요청은 알림 + 그 pane 으로 가는 길이다. 권한 창의 허용 · 거부를 [작업] 답으로 돌려주지 않는다 — 허용을 대신 누르는 길을 만들지 않는다.
 """
+import fcntl
 import json
 import os
 import pathlib
@@ -26,12 +28,14 @@ PANE_ID = re.compile(r'^[\w-]{1,32}$')
 # 질문 · 고르기 · 권한 창 표시 — scripts/lib/prompt-menu.json 한 곳(현황판 pane-delivery.mjs 와 같이 읽는다)
 _MENU = json.loads((pathlib.Path(__file__).resolve().parent / 'prompt-menu.json').read_text(encoding='utf-8'))
 PROMPT_MENU = re.compile(_MENU['pattern'], re.I)
+BLOCKED_MENU = re.compile(_MENU['blockedPattern'], re.I)
 MENU_TAIL_LINES = int(_MENU['tailLines'])
 GRACE_SECONDS = 4      # 권한 창이 이 시간 안에 닫히면(분류기 자동 허용 · 빠른 응답) 요청을 열지 않는다
 POLL_SECONDS = 2
 GIVE_UP_SECONDS = 6 * 3600
 CLOSED_READS = 2       # 창이 안 보이는 읽기가 이만큼 이어져야 닫힌 것으로(다시 그리는 순간을 닫힘으로 보지 않는다)
 SEEN_WAIT_SECONDS = 20  # 창이 아직 안 그려졌을 수 있어 기다려 주는 시간
+BLOCKED_IDLE_SECONDS = 20  # 차례가 끝나고 이만큼 쉬어도 상자가 없으면 상자 없는 차단이다(실측 — 상자는 끝난 뒤 1초 안에 뜬다)
 DETAIL_MAX = 300
 
 
@@ -122,6 +126,21 @@ def pane_menu(pane: str):
         return None
 
 
+def blocked_menu(pane: str):
+    """「Run anyway?」 상자만 본다 — 반환은 pane_menu 와 같다. 다른 권한 창이 떠 있어도 상자로 치지 않는다"""
+    try:
+        backend = screen.get_backend()
+        backend.get_pane(pane)
+    except Exception:
+        return 'gone'
+    try:
+        text = backend.read(pane, ['--lines', '20', '--source', 'visible'])
+    except Exception:
+        return None
+    lines = [line for line in str(text or '').split('\n') if line.strip()]
+    return any(BLOCKED_MENU.search(line) for line in lines[-MENU_TAIL_LINES:])
+
+
 def athena(args, timeout=30):
     """bin/athena 요청 명령 — --json 마지막 줄을 읽어 돌려준다(실패면 {})"""
     done = subprocess.run([str(ATHENA_DIR / 'bin' / 'athena'), *args, '--json'], capture_output=True, text=True, timeout=timeout)
@@ -180,14 +199,27 @@ PERMISSION = {
            'notice': '此请求只是通知 — 这里无法允许或拒绝。请点 [前往 pane]，在那个提示中选择。选择后此请求会自动关闭。',
            'title': '{pane} 正在等待权限批准 — {what}'},
 }
+# auto mode 가 막은 명령의 「Run anyway?」 상자 — 권한 창과 달리 차례가 이미 끝났다. 나머지 줄은 PERMISSION 을 같이 쓴다
+BLOCKED = {
+    'ko': {'waits': "auto mode 가 명령을 막았고, 그 pane 이 「Run anyway?」 상자를 띄우고 있어요. 차례는 이미 끝나서 고르지 않으면 이 명령은 실행되지 않은 채로 남아요.",
+           'title': '{pane} 에서 막힌 명령 확인 대기 — {what}'},
+    'en': {'waits': "Auto mode blocked the command, and that pane is showing a \"Run anyway?\" box. The turn has already ended, so the command stays unrun unless you choose.",
+           'title': 'Blocked command waiting in {pane} — {what}'},
+    'ja': {'waits': "auto mode がコマンドをブロックし、その pane に「Run anyway?」が表示されています。ターンはすでに終わっているため、選ばなければこのコマンドは実行されません。",
+           'title': '{pane} でブロックされたコマンドの確認待ち — {what}'},
+    'zh': {'waits': "auto mode 阻止了该命令，该 pane 正显示「Run anyway?」提示。本轮已结束，不选择则该命令不会执行。",
+           'title': '{pane} 中被阻止的命令等待确认 — {what}'},
+}
 # pane 에서 이미 골라 요청을 거둘 때의 사유([작업] 기록에 보인다)
 ANSWERED_IN_PANE = {'ko': 'pane 에서 이미 답했어요', 'en': 'Already answered in the pane', 'ja': 'pane ですでに回答しました', 'zh': '已在 pane 中回答'}
 
 
-def permission_text(event: dict, pane: str):
+def permission_text(event: dict, pane: str, blocked: bool = False):
     """권한 요청 → (제목, 본문). 내용은 한 줄 요약만 싣고(파일 쓰기의 content 같은 긴 글은 싣지 않는다) 비밀값은 가린다"""
     lang = language()
     say = PERMISSION.get(lang, PERMISSION['ko'])
+    if blocked:
+        say = {**say, **BLOCKED.get(lang, BLOCKED['ko'])}
     tool = str(event.get('tool_name') or say['tool'])
     what = WHAT.get(lang, WHAT['ko']).get(tool) or say['use'].format(tool=tool)
     tool_input = event.get('tool_input') if isinstance(event.get('tool_input'), dict) else {}
@@ -211,8 +243,9 @@ def request_state(request_id: str):
     return (athena(['request', 'show', request_id]).get('request') or {}).get('state')
 
 
-def close_when_gone(pane: str, ids, seen: bool = False) -> None:
+def close_when_gone(pane: str, ids, seen: bool = False, look=pane_menu) -> None:
     """pane 의 창이 닫히면(또는 pane 이 없어지면) 아직 열린 요청을 거둔다. 사람이 [작업] 에서 먼저 답했거나 닫혔으면 그대로 둔다.
+    look — 창을 읽는 함수(「Run anyway?」 상자는 blocked_menu).
     seen — 창이 떠 있는 것을 이미 봤나. 훅이 도구 실행 전에 불리면 창이 아직 안 그려졌을 수 있어, 한 번 보기 전의 빈 화면은 닫힘으로 세지 않는다(SEEN_WAIT_SECONDS 까지)"""
     started = time.time()
     deadline = started + GIVE_UP_SECONDS
@@ -221,7 +254,7 @@ def close_when_gone(pane: str, ids, seen: bool = False) -> None:
         time.sleep(POLL_SECONDS)
         if all(request_state(request_id) != 'open' for request_id in ids):
             return  # 모두 [작업] 에서 답했거나 닫혔다 — 거둘 것이 없다
-        state = pane_menu(pane)
+        state = look(pane)
         if state is None:
             continue
         if state is True:
@@ -236,6 +269,20 @@ def close_when_gone(pane: str, ids, seen: bool = False) -> None:
             athena(['request', 'cancel', request_id, '--reason', pick(ANSWERED_IN_PANE)])
 
 
+def open_notice(pane: str, event: dict, blocked: bool = False) -> str:
+    """[작업] 요청을 연다 → 요청 id(못 열면 '')"""
+    title, body = permission_text(event, pane, blocked)
+    command = ['request', 'open', '--kind', 'question', '--title', title, '--body', body, '--pane', pane, '--key', f'perm:{pane}']
+    plan = plan_of(pane)
+    if plan:
+        command += ['--plan', plan]
+    result = athena(command)
+    if not result.get('ok'):
+        log_failure(result.get('message') or '권한 확인 요청을 열지 못했다')
+        return ''
+    return result['request']['id']
+
+
 def watch_permission(payload_path: str) -> None:
     """권한 요청 지킴이 — 잠깐 기다려 창이 그대로면 요청을 열고, 창이 닫히면 거둔다"""
     payload = json.loads(pathlib.Path(payload_path).read_text(encoding='utf-8'))
@@ -244,22 +291,94 @@ def watch_permission(payload_path: str) -> None:
     time.sleep(GRACE_SECONDS)
     if pane_menu(pane) is not True:
         return  # 이미 닫혔거나 pane 이 없다 — 빠르게 지나간 창은 올리지 않는다
-    title, body = permission_text(payload['event'], pane)
-    command = ['request', 'open', '--kind', 'question', '--title', title, '--body', body, '--pane', pane, '--key', f'perm:{pane}']
-    plan = plan_of(pane)
-    if plan:
-        command += ['--plan', plan]
-    result = athena(command)
-    if not result.get('ok'):
-        log_failure(result.get('message') or '권한 확인 요청을 열지 못했다')
+    request_id = open_notice(pane, payload['event'])
+    if request_id:
+        close_when_gone(pane, [request_id], seen=True)
+
+
+def blocked_file(pane: str):
+    base = pack_state()
+    return base / 'blocked-prompts' / f'{pane}.json' if base and PANE_ID.match(pane) else None
+
+
+def save_blocked(pane: str, event: dict) -> bool:
+    """막힌 명령을 pane 마다 파일 하나에(최신 것만 · 본인만 읽기) — 지킴이가 읽고 지운다. 옛 구조(팩 데이터 없음)면 False"""
+    path = blocked_file(pane)
+    if path is None:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(f'.{pane}.{os.getpid()}.tmp')
+    with open(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as handle:
+        json.dump(event, handle, ensure_ascii=False)
+    os.replace(temp, path)
+    return True
+
+
+def wait_blocked(pane: str) -> bool:
+    """상자가 보이면 True. 상자는 차례가 끝난 뒤에 뜨니 일하는 동안은 기다리고, 끝난 채로 쉬는데도 없으면(상자 없는 차단) False"""
+    deadline = time.time() + GIVE_UP_SECONDS
+    idle_since = 0.0
+    while time.time() < deadline:
+        state = blocked_menu(pane)
+        if state is True:
+            return True
+        if state == 'gone':
+            return False
+        try:
+            info = screen.get_backend().get_pane(pane) or {}
+        except Exception:
+            return False
+        if (info.get('foreground_status') or info.get('agent_status')) in ('working', 'waiting'):
+            idle_since = 0.0   # 같은 차례에서 다른 확인 창(waiting)이 떠 있어도 차례는 안 끝났다
+        elif not idle_since:
+            idle_since = time.time()
+        elif time.time() - idle_since >= BLOCKED_IDLE_SECONDS:
+            return False
+        time.sleep(POLL_SECONDS)
+    return False
+
+
+def notice_blocked(pane: str) -> None:
+    """막힌 명령 하나 — 상자가 보이면 요청을 열고 차례 상태를 waiting-permission 으로, 사라지면 둘 다 되돌린다"""
+    path = blocked_file(pane)
+    shown = wait_blocked(pane)
+    try:
+        event = json.loads(path.read_text(encoding='utf-8'))   # 한 차례에 여러 번 막혔으면 마지막 것
+    finally:
+        path.unlink(missing_ok=True)
+    if not shown:
         return
-    close_when_gone(pane, [result['request']['id']], seen=True)
+    import agent_turn  # 늦게 — 못 불러와도 이 모듈을 쓰는 다른 훅은 그대로 돈다
+    turn = str(agent_turn.read_turn(pane).get('turn') or '') if os.environ.get('ATHENA_AGENT') else ''
+    waiting = agent_turn.swap_state(pane, turn, 'done', 'waiting-permission')
+    try:
+        request_id = open_notice(pane, event, blocked=True)
+        if request_id:
+            close_when_gone(pane, [request_id], seen=True, look=blocked_menu)
+    finally:
+        if waiting:
+            agent_turn.swap_state(pane, turn, 'waiting-permission', 'done')
+
+
+def watch_blocked(pane: str) -> None:
+    """pane 마다 지킴이 하나 — 이미 돌면 적어 둔 파일을 그 지킴이가 이어 본다. 잠금을 놓은 뒤 파일을 다시 봐서 그 사이 온 차단을 놓치지 않는다"""
+    path = blocked_file(pane)
+    while path is not None and path.exists():
+        with open(path.with_name(f'.{pane}.lock'), 'w') as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return
+            if path.exists():
+                notice_blocked(pane)
 
 
 def main(argv) -> None:
     mode = argv[0] if argv else ''
     if mode == 'permission' and len(argv) == 2:
         watch_permission(argv[1])
+    elif mode == 'blocked' and len(argv) == 2:
+        watch_blocked(argv[1])
     elif mode == 'close' and len(argv) >= 3:
         close_when_gone(argv[1], argv[2:])
 

@@ -65,6 +65,7 @@ check("아테나 세션 — 프로젝트 설정에는 긴 출력 줄이기 훅 �
 for agent in ("fe", "reviewer"):
     for mode in ("inline", "context"):
         check(f"{agent} — {mode} 에 권한 확인 알림(PermissionRequest) 훅", commands(settings(mode, agent)["hooks"].get("PermissionRequest", [])) == ["permission-to-request.py"])
+        check(f"{agent} — {mode} 에 막힌 명령 알림(PermissionDenied) 훅", commands(settings(mode, agent)["hooks"].get("PermissionDenied", [])) == ["permission-to-request.py"])
 check("fe — 끝 알림(prompt · stop)", [c for c in commands(fe["hooks"]["UserPromptSubmit"]) if c.startswith("agent-done-notify")] != [] and "Stop" in fe["hooks"])
 # 팩 permissionsAllow — 키가 없으면 permissions 칸이 없고, 있으면 그 레포 담당 에이전트에게만 두 경로 모두 들어간다
 for mode in ("inline", "context"):

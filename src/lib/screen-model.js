@@ -210,6 +210,16 @@ const WAIT_FOOTER = /\benter (to )?(select|confirm|submit answer)\b|\besc (to )?
 const WAIT_CURSOR = /^\s*[❯›]\s*\S/
 const WAIT_FOOTER_LINES = 3
 const WAIT_CURSOR_LINES = 20
+// auto mode 가 명령을 막은 뒤의 「Run anyway?」 상자(2026-12-25 · Claude Code 2.1.358 실측) — 다른 창과 달리 입력칸 위에 떠서 맺음 줄 아래에 입력칸 · 상태 줄이 남는다.
+// 맺음 줄 바로 아래가 입력칸(줄 · ❯)일 때만 — 대화 본문에 옮겨 적은 같은 글은 잡지 않는다
+const BLOCKED_FOOTER = /^\s*╰ ctrl\+x y .*ctrl\+x d deny/
+const BLOCKED_LINES = 12
+/** @param {string[]} lines 빈 줄을 뺀 화면 줄 */
+function blockedPrompt(lines) {
+  const tail = lines.slice(-BLOCKED_LINES)
+  const footer = tail.findLastIndex((line) => BLOCKED_FOOTER.test(line))
+  return footer >= 0 && /^\s*─+/.test(tail[footer + 1] || '') && /^\s*❯/.test(tail[footer + 2] || '')
+}
 
 // 알림만 위한 분류다. 화면에는 원래 요청 ID가 없으므로 이 결과로 응답 키를 만들지 않는다.
 // 보고된 Codex Browser/시작 신뢰창은 커서 없이 숫자 선택지와 별도 맺음말을 쓴다.
@@ -241,6 +251,7 @@ function permissionPrompt(text) {
 function waitingForInput(text) {
   if (permissionPrompt(text)) return true
   const lines = String(text || '').split('\n').filter((line) => line.trim())
+  if (blockedPrompt(lines)) return true
   const footer = lines.slice(-WAIT_FOOTER_LINES)
   if (footer.some((line) => WORKING_MARK.test(line) && !/enter to submit answer/i.test(line))) return false
   // 긴 창은 제목이 화면 밖일 수 있다. 종류는 몰라도 관찰된 footer+숫자 선택지는 입력 대기다.

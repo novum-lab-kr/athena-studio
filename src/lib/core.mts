@@ -317,7 +317,7 @@ export function agentAtEmptyPrompt(text: unknown, engine: unknown): boolean {
 
 // claude 화면이 "아무것도 안 하고 비어 있다" 인가 — 질문 · 고르기 창이 없고 입력칸이 비었을 때만(자리 글 Try "…" 는 빈 것으로).
 // 옛 데몬은 질문을 기다리는 것도 idle 로 볼 수 있다 — /exit 가 선택 창에 들어가지 않게 화면도 확인한다
-const PROMPT_MENU = /enter (?:to )?(?:select|confirm|submit answer)\b|esc (?:to )?(?:cancel|skip)\b|↑\/↓ to navigate|Do you want to|Type something\./i
+const PROMPT_MENU = /enter (?:to )?(?:select|confirm|submit answer)\b|esc (?:to )?(?:cancel|skip)\b|↑\/↓ to navigate|Do you want to|Type something\.|╰ ctrl\+x y .*ctrl\+x d deny/i
 const BACKGROUND_WORK = /·\s*[↓↑]\s*[\d.,]+k?\s*tokens|esc to interrupt/i
 export function claudeAtEmptyPrompt(text: unknown): boolean {
   const lines = String(text || '').split('\n').map((line) => line.replace(/\s+$/, '')).filter((line) => line.trim())

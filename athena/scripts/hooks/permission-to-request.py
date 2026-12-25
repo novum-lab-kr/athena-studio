@@ -7,6 +7,8 @@
 이 훅이 불리는 때는 Claude Code 가 사람에게 물으려 할 때뿐이다(허용 규칙 · 자동 허용 도구는 이 훅까지 오지 않는다).
 창이 몇 초 안에 닫히면(분류기가 곧 허용하는 등) 요청을 열지 않는다 — 뒤에서 도는 지킴이(scripts/lib/pane_request.py)가 기다렸다 본다. 훅 자체는 바로 끝난다.
 같은 pane 의 권한 창은 요청 하나(--key perm:<pane>)를 고쳐 쓴다 — 연달아 떠도 팝업이 쌓이지 않는다.
+auto mode 가 명령을 막으면 PermissionRequest 대신 PermissionDenied 가 불리고, 「Run anyway?」 상자는 차례가 끝난 뒤에 뜬다(상자가 안 뜨는 차단도 있다 · 2026-12-25 실측).
+  그때는 막힌 명령만 적어 두고 지킴이가 상자가 화면에 보일 때 요청을 연다 — 차례 상태도 지킴이가 적는다(여기서 적으면 끝 훅이 done 으로 덮는다).
 대상 둘(인자로 가른다 — 같은 세션에 두 설정이 겹쳐 실려도 한 번만): 위임 에이전트(인자 없음 · ATHENA_AGENT 있음 · 차례 상태를 waiting-permission 으로) · 아테나 pane(인자 `lead` · ATHENA_AGENT 없음).
 어떤 실패도 창을 막지 않는다(항상 exit 0 · 출력 없음).
 """
@@ -34,8 +36,13 @@ def main() -> None:
     tool_input = event.get('tool_input') if isinstance(event.get('tool_input'), dict) else {}
     # 쓸 칸만 넘긴다 — 파일 쓰기의 content 같은 긴 글 · 비밀이 섞일 수 있는 글을 디스크에 두지 않는다
     shown = {key: tool_input[key] for key in pane_request.DETAIL_KEYS if key in tool_input}
+    detail = {'tool_name': event.get('tool_name'), 'tool_input': shown}
+    if event.get('hook_event_name') == 'PermissionDenied':
+        if pane_request.save_blocked(pane, detail):
+            pane_request.spawn(['blocked', pane])
+        return
     with tempfile.NamedTemporaryFile('w', suffix='.json', prefix='athena-perm-', delete=False, encoding='utf-8') as handle:
-        json.dump({'pane': pane, 'event': {'tool_name': event.get('tool_name'), 'tool_input': shown}}, handle)
+        json.dump({'pane': pane, 'event': detail}, handle)
         payload = handle.name
     os.chmod(payload, 0o600)
     pane_request.spawn(['permission', payload])

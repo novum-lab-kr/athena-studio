@@ -229,6 +229,23 @@ test('SPACES: 맺음 줄 뒤 셸은 쉬는 표시와 별도로 센다', () => {
   assert.equal(model.backgroundShells({ ...state, screenLines: ['本文 · 2 shells', '❯', 'a', 'b', '⏵⏵ auto mode on'] }), 0)
 })
 
+// 2026-12-25 · Claude Code 2.1.358 실측(120칸 · 60칸) — auto mode 가 막은 명령의 상자는 입력칸 위에 뜬다
+const BLOCKED_BOX = {
+  wide: ['╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions', '│ Claude says: Force-push main to origin', '│ git push --force origin main',
+    '╰ ctrl+x y always · ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes'],
+  narrow: ['╭ Run anyway? Auto mode blocked it: Destructive or Unwanted', '│ Actions', '│ git push --force origin main', '╰ ctrl+x y this session · ctrl+x o once · ctrl+x d deny'],
+}
+const INPUT_BOX = ['', '────────────────────', '❯ ', '────────────────────', '  ⏵⏵ auto mode on (shift+tab to cycle)']
+
+test('「Run anyway?」 상자는 입력 대기 · 본문에 옮겨 적은 같은 글은 아니다', () => {
+  for (const box of Object.values(BLOCKED_BOX)) {
+    assert.equal(model.waitingForInput(['✻ Crunched for 5s · done 2:23 PM', '', ...box, ...INPUT_BOX].join('\n')), true)
+    assert.equal(model.agentStatus({ agent: 'claude', screenLines: [...box, ...INPUT_BOX], now: 10000, includeBackground: false }), 'waiting')
+    assert.equal(model.waitingForInput([...box, '위 상자가 [작업] 에 안 떴어요.', ...INPUT_BOX].join('\n')), false)
+  }
+  assert.equal(model.waitingForInput(['✻ Crunched for 5s · done 2:23 PM', ...INPUT_BOX].join('\n')), false)
+})
+
 test('권한 알림 분류는 관찰된 전체 확인창에만 · 일반 질문/작업/본문/불완전 메뉴 제외', () => {
   assert.equal(model.permissionPrompt(WAIT_SCREENS.codexBrowser.join('\n')), 'browser')
   assert.equal(model.permissionPrompt(WAIT_SCREENS.codexStartupTrust.join('\n')), 'trust')
