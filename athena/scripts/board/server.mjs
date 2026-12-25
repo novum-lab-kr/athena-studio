@@ -68,6 +68,7 @@ import { codexMemorySources } from './codex-memory.mjs'
 import { createGithubIssueWatch, GITHUB_ISSUES_EVERY_MS, watchedRepos } from './github-issues.mjs'
 import { frontValue } from '../lib/front-value.mjs'
 import { cleanupWorktree, withCleanupLine, worktreePathsOf } from './worktree-cleanup.mjs'
+import { createWorktreeSweep, SWEEP_TICK_MS } from './worktree-sweep.mjs'
 import { branchFinished, CLOSE_AFTER_MS, closeBlock, createCloseTimer, hasDraft, openStepsFor, paneIdle, prBranchesOf, REST_CLOSE_MS, restedLong } from './pane-close.mjs'
 import { languageOf, readDictionaries, translate } from './i18n.mjs'
 import { autoDoneDone, autoReopenedFor, clearReopened, needsAutoReopen, reopenLines, boardPaneOf, boundPaneIds, checkpointOf, DONE_KEEP_DAYS, field, followUpDue, followUpIssue, hasOpenSteps, issueLinksOf, nextPaneWatch, plain, TEMPLATE_PLACEHOLDER_LINES, planFiles, planRefs, progressOf, PROTECTED_BRANCH, readPaneSessions, statusOf } from './plan-bind.mjs'
@@ -1815,6 +1816,23 @@ const openHermesPane = async (issueId, text) => {
   return { pane }
 }
 
+// 워크트리 자리 훑기(worktree-sweep.mjs) — 계획서 정리가 놓친 머지된 워크트리를 하나씩 지우고, 남긴 이유는 기록 파일에
+const worktreeSweep = createWorktreeSweep({
+  roots: WORKTREE_ROOTS,
+  repoDirs: () => config.repos.map((repo) => join(ROOT, 'repos', repo.name)),
+  repoOf: repoOfMain,
+  plansDir: join(ROOT, 'plans'),
+  stateFile: BOOT_PACK ? join(BOOT_PATHS.state, 'worktree-sweep.json') : join(ROOT, '.board-worktree-sweep.json'),
+  // 에이전트 pane 만이 아니라 모든 pane(cleanupPlanWorktrees 와 같다)
+  readPanes: async () => {
+    const listed = await screen(['pane', 'list'])
+    return Array.isArray(listed?.panes) ? listed.panes : null
+  },
+  stamp,
+  canRun: () => !staleGeneration(),
+  everyMs: Number(process.env.ATHENA_WORKTREE_SWEEP_MS) || undefined,
+})
+
 // GitHub 이슈 감시(github-issues.mjs) — 팩 레포에 "githubIssues": true 를 켠 것만. 처음 본 열린 이슈를 issues/ 로 가져오고
 // 위 openHermesPane(현황판 [작업 시작 → 아테나] 와 같은 길)으로 새 아테나 pane 에 맡긴다. 규칙 정본 docs/github-issues.md
 const githubIssues = createGithubIssueWatch({
@@ -2314,6 +2332,7 @@ createServer((request, response) => {
   setInterval(() => githubIssues.tick(), GITHUB_ISSUES_EVERY_MS)
   handoffs.tick()
   setInterval(() => handoffs.tick(), HANDOFF_EVERY_MS)
+  setInterval(() => worktreeSweep.tick(), Number(process.env.ATHENA_WORKTREE_SWEEP_MS) || SWEEP_TICK_MS)
   // 하루 한 번 재사용 없는 전체 검증(scripts/full-verify.mjs --daily) — 한 시간마다 띄우고 오늘 이미 돈 레포 · 끈 팩(dailyVerify: false)은 그쪽이 건너뛴다.
   // 켜자마자는 안 띄운다(시험 · 잠깐 켠 현황판이 무거운 검증을 시작하지 않게)
   setInterval(() => {

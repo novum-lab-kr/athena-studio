@@ -20,7 +20,7 @@ git init -q --bare -b main "$TMP/origin.git"
 git clone -q "$TMP/origin.git" "$TMP/main" 2>/dev/null
 printf 'a\n' > "$TMP/main/a.txt"; printf 'b\n' > "$TMP/main/b.txt"
 # 링크도 무시되게 끝 슬래시 없이 — `node_modules/` 면 링크는 추적 안 된 파일이라 정리가 '커밋하지 않은 변경' 으로 남긴다(그것도 안전)
-printf 'node_modules\n' > "$TMP/main/.gitignore"
+printf 'node_modules\n.env\n' > "$TMP/main/.gitignore"
 g "$TMP/main" add . && g "$TMP/main" commit -qm init && g "$TMP/main" push -q origin main
 
 # 워크트리 하나 — origin/main 에서 브랜치를 따 파일 하나를 바꿔 커밋
@@ -61,6 +61,16 @@ wt issuelocal l.txt l1
 #    (2026-11-27 syung 메인 node_modules 가 비워진 일의 의심 경로 — 정리는 링크를 따라가지 않음을 확인 · 실제 원인은 확인 못 함)
 mkdir -p "$TMP/main/node_modules/pkg"; printf 'x\n' > "$TMP/main/node_modules/pkg/index.js"
 wt linked m.txt m1; squash linked; ln -s "$TMP/main/node_modules" "$TMP/worktrees/linked/node_modules"
+# ⑬ 커밋 둘을 squash 한 뒤 main 이 같은 파일을 또 바꿈 — 지움 · 다시 만들 수 없는 무시 파일이 있으면 남김
+for name in resquash resquashenv; do
+  wt "$name" "$name.txt" one; printf 'two\n' > "$TMP/worktrees/$name/$name-2.txt"; g "$TMP/worktrees/$name" add .; g "$TMP/worktrees/$name" commit -qm two; squash "$name"
+  printf 'later\n' > "$TMP/main/$name.txt"; g "$TMP/main" commit -qam later; g "$TMP/main" push -q origin main
+done
+echo 'KEY=fake' > "$TMP/worktrees/resquashenv/.env"
+# ⑭ 머지된 PR head · 파일 내용으로 반영을 확인해도 무시 파일(.env)이 있으면 남김
+wt prenv prenv.txt one; g "$TMP/worktrees/prenv" push -q origin feat/prenv
+wt contentenv contentenv.txt one; squash contentenv
+for name in prenv contentenv; do echo 'KEY=fake' > "$TMP/worktrees/$name/.env"; done
 
 node --input-type=module - "$SRC/scripts/board/worktree-cleanup.mjs" "$TMP" <<'EOF'
 const [modPath, tmp] = process.argv.slice(2)
@@ -117,8 +127,16 @@ result = await cleanupWorktree({ path: W('issuelocal') })
 check('이슈 워크트리 — 안 올린 커밋 → 남김(push 이유)', result.state === 'kept' && result.reason.startsWith('push 하지 않은 커밋이 1개'), show(result))
 result = await plan('linked')
 check('node_modules 가 메인 쪽 링크 → 워크트리 지움 · 링크 너머(메인 node_modules)는 그대로', result.state === 'removed' && !existsSync(W('linked')) && existsSync(`${tmp}/main/node_modules/pkg/index.js`), `${show(result)} · 메인 쪽: ${existsSync(`${tmp}/main/node_modules`) ? readdirSync(`${tmp}/main/node_modules`).join(',') : '없음'}`)
+result = await plan('resquash')
+check('squash 뒤 main 이 같은 파일을 또 바꿈 → 지움', result.state === 'removed' && !existsSync(W('resquash')), show(result))
+result = await plan('resquashenv')
+check('그때 다시 만들 수 없는 무시 파일(.env)이 있으면 → 남김', result.state === 'kept' && result.reason.includes('.env') && existsSync(`${W('resquashenv')}/.env`), show(result))
+result = await plan('prenv', { mergedHeads: [head('prenv')] })
+check('머지된 PR head 여도 .env 가 있으면 → 남김', result.state === 'kept' && result.reason.includes('.env') && existsSync(`${W('prenv')}/.env`), show(result))
+result = await plan('contentenv')
+check('파일 내용으로 반영을 확인해도 .env 가 있으면 → 남김', result.state === 'kept' && result.reason.includes('.env') && existsSync(`${W('contentenv')}/.env`), show(result))
 check('지운 뒤 worktree prune — 목록에 지운 폴더가 없음', !listed().includes(W('ffmerged')) && !listed().includes(W('issueok')))
-check('워크트리 자리에 지운 것만 빠짐', JSON.stringify(readdirSync(`${tmp}/worktrees`).sort()) === JSON.stringify(['busy', 'direct', 'dirty', 'extra', 'issuelocal', 'notmerged', 'untracked']), readdirSync(`${tmp}/worktrees`).join(','))
+check('워크트리 자리에 지운 것만 빠짐', JSON.stringify(readdirSync(`${tmp}/worktrees`).sort()) === JSON.stringify(['busy', 'contentenv', 'direct', 'dirty', 'extra', 'issuelocal', 'notmerged', 'prenv', 'resquashenv', 'untracked']), readdirSync(`${tmp}/worktrees`).join(','))
 
 // ── Work ref 줄 → 워크트리 경로 · 계획서 한 줄 ──
 const refs = '/x/wt/a · 🌿 feat/a · pane p1 (fe)\nathena-studio 메인 체크아웃 · main\n/x/wt/b · 🌿 feat/b\n/x/wt/a · 🌿 feat/a · pane p2 (fe)'
