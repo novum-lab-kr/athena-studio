@@ -74,6 +74,11 @@ def auto_compact_window(hermes, agent):
     return json.loads((pathlib.Path(hermes) / ".claude/settings.json").read_text(encoding="utf-8")).get("autoCompactWindow")
 
 
+def permission_denied(hermes):
+    """auto mode 가 명령을 막음 → 차례가 끝난 뒤 뜨는 「Run anyway?」 상자를 [작업] 알림으로(같은 훅 — 상자가 화면에 보일 때만 연다)"""
+    return permission_request(hermes)
+
+
 def permissions_allow(hermes, agent):
     """이 에이전트가 맡은 레포의 팩 "permissionsAllow"(Claude Code permissions.allow 규칙) — 설정을 못 읽으면 없는 것으로(권한을 넓히지 않는 쪽)"""
     try:
@@ -123,6 +128,7 @@ def inline_settings(hermes, agent):
         "PreToolUse": pre_tool_use(hermes, agent),
         "PostToolUse": post_tool_use(hermes, agent),
         "PermissionRequest": permission_request(hermes),
+        "PermissionDenied": permission_denied(hermes),
         "SessionStart": [{"hooks": [pane_session(hermes)]}],
         "UserPromptSubmit": [{"hooks": [pane_session(hermes)] + notify_prompt}],
     }

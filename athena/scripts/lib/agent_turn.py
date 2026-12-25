@@ -8,7 +8,7 @@
     · done_missed(맡은 아테나에게 보이기 전에 다음 입력으로 지워진 done_notice 목록 — 아테나의 다음 입력에 붙이고 비운다)
     읽는 곳: 현황판 server.mjs withDoneNotice(카드 알약 · 앱 트레이 맥 알림) · 아테나 pane 입력 훅 pane-session.py(take_done_notices — 맡은 계획서 것만 한 줄씩)
   "끝났다" 는 이 파일의 state 하나로 정한다 — 쓰는 곳: agent-done-notify.py(prompt → working · stop → done/asking) ·
-  ask-to-request.py(asking) · permission-to-request.py(waiting-permission). 읽는 곳: 현황판 server.mjs reconcileTurns
+  ask-to-request.py(asking) · permission-to-request.py(waiting-permission) · pane_request.py 지킴이(「Run anyway?」 상자가 떠 있는 동안 done → waiting-permission · 닫히면 done). 읽는 곳: 현황판 server.mjs reconcileTurns
 
 아테나 알림 받음 기록 — <팩 데이터>/state/lead-notices/<id>.json
   { id, kind(turn · unconfirmed · menu · idle), lead, text, plan, pane, from, turn, sent_at, pending?, received_at?, resent_at?, closed_at?, request?(연 요청 id · 받아서 거뒀으면 cancelled) }
@@ -98,6 +98,21 @@ def write_turn(pane: str, **fields) -> dict:
         data['ts'] = time.time()
         _save(folder / f'{pane}.json', data)
     return data
+
+
+def swap_state(pane: str, turn: str, before: str, after: str) -> bool:
+    """같은 차례(turn)가 아직 before 일 때만 after 로 — 그 사이 새 입력으로 바뀐 상태를 지킴이가 덮지 않게 잠금 안에서 견준다"""
+    base = pack_state()
+    if base is None or not turn or after not in STATES:
+        return False
+    folder = base / 'agent-turn'
+    with pane_lock(folder, pane):
+        data = _load(folder / f'{pane}.json')
+        if data.get('turn') != turn or data.get('state') != before:
+            return False
+        data.update(state=after, at=datetime.datetime.now(datetime.timezone.utc).isoformat(), ts=time.time())
+        _save(folder / f'{pane}.json', data)
+    return True
 
 
 def keep_missed(pane: str) -> list:

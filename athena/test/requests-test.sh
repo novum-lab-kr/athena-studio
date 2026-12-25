@@ -674,6 +674,174 @@ perm_watch "1 1 1" "ls" yes > "$WORK/pw3.out"
 check "[작업] 에서 먼저 답하면 거두지 않는다(answered 로 남아 전달을 기다린다)" 'perm_list | python3 -c "import json,sys; r=json.load(sys.stdin)[$PBEFORE2]; sys.exit(0 if r[\"state\"]==\"answered\" else 1)"' "$(perm_list)"
 check "권한 알림은 pane 에 키를 보내거나 허용을 돌려주지 않는다(코드에 send_keys · send_text · permissionDecision · behavior 없음)" '! grep -q "send_keys\|send_text\|permissionDecision\|behavior" scripts/hooks/permission-to-request.py scripts/lib/pane_request.py'
 
+section "auto mode 가 막은 명령의 「Run anyway?」 상자 알림(PermissionDenied · pane_request.py blocked)"
+# 상자는 차례가 끝난 뒤에 뜨고 안 뜨는 차단도 있다(2026-12-25 실측) — 훅은 막힌 명령만 적고, 지킴이가 상자가 보일 때 요청을 연다
+blocked_py() { # $1=시나리오 — 가짜 화면으로 훅 · 지킴이를 돌리고 어긋난 것을 찍는다
+  python3 - "$1" <<'PYBLOCKED'
+import fcntl, importlib.util, io, json, os, sys
+sys.path.insert(0, 'scripts/lib')
+import agent_turn, pane_request as pr
+case, pane = sys.argv[1], 'pgb' + sys.argv[1]
+pr.POLL_SECONDS = 0.05; pr.BLOCKED_IDLE_SECONDS = 0.3
+os.environ['ATHENA_AGENT'] = 'athena-studio-fe'
+INPUT = '\n────────\n❯ \n────────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n'
+BOX = ('✻ done 2:23 PM\n\n╭ Run anyway? Auto mode blocked it: Destructive or Unwanted Actions\n│ git push --force origin main\n'
+       '╰ ctrl+x y always · ctrl+x o once · ctrl+x d deny · https://code.claude.com/docs/en/permission-modes\n' + INPUT)
+def state(): return agent_turn.read_turn(pane).get('state')
+def requests(): return [item for item in pr.athena(['request', 'list', '--all']).get('requests', []) if item.get('pane') == pane]
+def deny(command):
+    spec = importlib.util.spec_from_file_location('hook', 'scripts/hooks/permission-to-request.py'); hook = importlib.util.module_from_spec(spec); spec.loader.exec_module(hook)
+    hook.pane_request.caller_pane = lambda session='': pane
+    spawned = []
+    hook.pane_request.spawn = lambda args: spawned.append(list(args))
+    sys.argv = ['permission-to-request.py']
+    sys.stdin = io.StringIO(json.dumps({'hook_event_name': 'PermissionDenied', 'tool_name': 'Bash', 'tool_input': {'command': command, 'content': 'SECRET_BODY_TEXT'}, 'reason': 'x'}))
+    hook.main()
+    return spawned
+seen = []
+class Backend:
+    """steps — 화면을 읽을 때마다 하나씩: (글, 상태) · 마지막 것은 계속"""
+    steps = []
+    def get_pane(self, _pane):
+        if self.steps[0][0] is None:   # 화면 계층 오류 — 상태 칸이 오류 코드
+            raise pr.screen.ScreenError(self.steps.pop(0)[1], '가짜 오류')
+        return {'foreground_status': self.steps[0][1]}
+    def read(self, _pane, _options):
+        text = self.steps[0][0]
+        if len(self.steps) > 1: self.steps.pop(0)
+        seen.append((state(), len([item for item in requests() if item['state'] == 'open'])))
+        if case == 'turn' and len(seen) == 3: agent_turn.write_turn(pane, turn='t2', state='working')
+        hook = on_read.pop(len(seen), None)
+        if hook: hook()
+        return text
+on_read = {}   # 화면을 n 번째 읽은 직후에 할 일
+pr.screen.get_backend = lambda: Backend()
+agent_turn.write_turn(pane, turn='t1', state='working')
+def expect(name, value):
+    if not value: print(name, seen, state(), requests())
+if case == 'hook':
+    spawned = deny('git push --force origin main')
+    path = pr.blocked_file(pane)
+    expect('지킴이 인자', spawned == [['blocked', pane]])
+    expect('차례 상태를 적지 않는다', state() == 'working')
+    expect('본인만 읽는 파일', path.stat().st_mode & 0o777 == 0o600)
+    expect('쓸 칸만', 'git push' in path.read_text() and 'SECRET_BODY_TEXT' not in path.read_text())
+    deny('export API_TOKEN=abcd1234efgh5678ijkl && git push --force')
+    expect('비밀값은 가려서 적는다', 'abcd1234efgh5678ijkl' not in path.read_text() and '***' in path.read_text() and 'git push' in path.read_text())
+    deny('echo ' + 'x' * 270 + ' API_TOKEN=abcd1234efgh5678ijkl9012mnop')
+    expect('300자 경계에 걸친 비밀값도 앞부분이 안 남는다', 'abcd' not in path.read_text())
+elif case == 'nobox':
+    deny('ls'); agent_turn.write_turn(pane, state='done')
+    Backend.steps = [(INPUT, 'idle')]
+    pr.watch_blocked(pane)
+    expect('요청 없음', not requests()); expect('done 그대로', state() == 'done'); expect('파일 지움', not pr.blocked_file(pane).exists())
+elif case in ('box', 'turn', 'other'):
+    deny('export API_TOKEN=abcd1234efgh5678ijkl && git push --force'); agent_turn.write_turn(pane, state='done')
+    wait = [(INPUT, 'waiting')] * 12 if case == 'other' else [(INPUT, 'working')]   # other — 쉼 기준(0.3초)보다 오래 다른 확인 창이 떠 있다
+    Backend.steps = wait + [(BOX, 'waiting')] * 3 + [(INPUT, 'idle')]
+    pr.watch_blocked(pane)
+    found = requests()
+    expect('요청 하나 · 사라지면 거둠', len(found) == 1 and found[0]['state'] == 'cancelled' and found[0]['dedupeKey'] == f'perm:{pane}' and not found[0]['options'])
+    body = found[0]['body'] if found else ''
+    expect('글', found and '막힌 명령' in found[0]['title'] and 'Run anyway?' in body and 'abcd1234efgh5678ijkl' not in body and '허용 · 거부를 할 수 없어요' in body)
+    if case == 'turn': expect('새 차례의 상태를 덮지 않는다', state() == 'working' and agent_turn.read_turn(pane).get('turn') == 't2')
+    else:
+        expect('떠 있는 동안 waiting-permission', ('waiting-permission', 1) in seen)
+        expect('사라지면 done', state() == 'done')
+elif case == 'quote':   # 답에 상자 글을 옮겨 적은 화면 — 상자가 아니다
+    quoted = BOX.replace(INPUT, '\n위 상자에서 고르면 됩니다.\n' + INPUT)
+    expect('공용 판정', not pr.menu_open(quoted) and pr.menu_open(BOX))
+    deny('ls'); agent_turn.write_turn(pane, state='done')
+    Backend.steps = [(quoted, 'idle')]
+    pr.watch_blocked(pane)
+    expect('요청 없음', not requests())
+elif case == 'flaky':   # 데몬을 바꿔 끼우는 동안의 실패는 pane 이 없는 것이 아니다
+    deny('git push --force'); agent_turn.write_turn(pane, state='done')
+    Backend.steps = [(None, 'unavailable'), (None, 'backend'), (INPUT, 'idle'), (BOX, 'waiting'), (None, 'unavailable'), (None, 'unavailable'), (BOX, 'waiting'), (BOX, 'waiting'), (INPUT, 'idle')]
+    pr.watch_blocked(pane)
+    found = requests()
+    expect('요청 하나 · 상자가 떠 있는 동안 그대로', len(found) == 1 and found[0]['state'] == 'cancelled' and seen[3] == ('waiting-permission', 1))
+elif case == 'gone':
+    deny('ls')
+    Backend.steps = [(None, 'not_found'), (BOX, 'waiting')]
+    pr.watch_blocked(pane)
+    expect('pane 이 없으면 끝', not requests() and not pr.blocked_file(pane).exists())
+elif case == 'late':    # 첫 차단이 상자 없이 끝난 직후(지우기 직전) 두 번째 차단이 적힌다
+    deny('first-command'); agent_turn.write_turn(pane, state='done')
+    Backend.steps = [(INPUT, 'idle')]
+    drop = pr.drop_blocked
+    def drop_after_new(target, event):
+        pr.drop_blocked = drop
+        deny('second-command')
+        Backend.steps = [(INPUT, 'working'), (BOX, 'waiting'), (BOX, 'waiting'), (INPUT, 'idle')]
+        drop(target, event)
+    pr.drop_blocked = drop_after_new
+    pr.watch_blocked(pane)
+    found = requests()
+    expect('두 번째 차단의 요청', len(found) == 1 and 'second-command' in found[0]['body']); expect('파일 지움', not pr.blocked_file(pane).exists())
+elif case == 'next':    # 첫 상자가 사라진 화면을 못 본 채 두 번째 상자가 떴다
+    deny('first-command'); agent_turn.write_turn(pane, state='done')
+    on_read[3] = lambda: (deny('second-command'), agent_turn.write_turn(pane, turn='t2', state='done'))
+    Backend.steps = [(BOX, 'waiting')] * 6 + [(INPUT, 'idle')]
+    pr.watch_blocked(pane)
+    found = sorted(requests(), key=lambda item: 'second-command' in item['body'])
+    expect('요청이 새 명령으로 바뀐다', len(found) == 2 and 'first-command' in found[0]['body'] and 'second-command' in found[1]['body'] and all(item['state'] == 'cancelled' for item in found))
+    expect('늘 하나만 열려 있다', max(count for _, count in seen) == 1 and seen[-3] == ('waiting-permission', 1))
+elif case == 'closed':  # [작업] 에서 요청을 먼저 답해도 상자는 그대로 떠 있다
+    deny('ls'); agent_turn.write_turn(pane, state='done')
+    on_read[3] = lambda: [pr.athena(['request', 'answer', item['id'], '--by', 'app', '--text', '확인']) for item in requests()]
+    Backend.steps = [(BOX, 'waiting')] * 7 + [(INPUT, 'idle')]
+    pr.watch_blocked(pane)
+    expect('상자가 떠 있는 동안 waiting-permission', [name for name, _ in seen[1:8]] == ['waiting-permission'] * 7)
+    expect('사라지면 done · 답은 그대로', state() == 'done' and requests()[0]['state'] == 'answered')
+elif case == 'swap':    # 첫 상자를 읽은 직후 두 번째 차단이 적혔고, 두 번째는 상자가 없다
+    deny('first-command'); agent_turn.write_turn(pane, state='done')
+    on_read[1] = lambda: (deny('second-command'), agent_turn.write_turn(pane, turn='t2', state='done'))
+    Backend.steps = [(BOX, 'waiting'), (INPUT, 'idle')]
+    pr.watch_blocked(pane)
+    expect('앞 상자로 새 명령의 요청을 열지 않는다', not requests() and state() == 'done' and not pr.blocked_file(pane).exists())
+elif case == 'away':    # 상자를 띄운 채 6시간 넘게 자리를 비웠다
+    deny('ls'); agent_turn.write_turn(pane, state='done')
+    real_time = pr.time.time
+    on_read[3] = lambda: setattr(pr.time, 'time', lambda: real_time() + pr.GIVE_UP_SECONDS + 3600)
+    Backend.steps = [(BOX, 'waiting')] * 7 + [(INPUT, 'idle')]
+    pr.watch_blocked(pane)
+    expect('6시간이 지나도 요청 · waiting-permission 그대로', seen[1:8] == [('waiting-permission', 1)] * 7)
+    expect('사라지면 거두고 done', state() == 'done' and [item['state'] for item in requests()] == ['cancelled'])
+elif case == 'dead':    # 상자를 보던 중 데몬이 사라져 돌아오지 않는다
+    deny('ls'); agent_turn.write_turn(pane, state='done')
+    pr.UNREADABLE_READS = 3
+    Backend.steps = [(BOX, 'waiting')] * 2 + [(None, 'unavailable')] * 9
+    pr.watch_blocked(pane)
+    expect('지킴이가 끝없이 남지 않는다', len(Backend.steps) == 6 and state() == 'done' and [item['state'] for item in requests()] == ['cancelled'])
+elif case == 'single':
+    deny('ls')
+    path = pr.blocked_file(pane)
+    Backend.steps = [(BOX, 'waiting')]
+    with open(path.with_name(f'.{pane}.lock'), 'w') as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        pr.watch_blocked(pane)
+    expect('이미 도는 지킴이가 있으면 물러난다', not seen and not requests() and path.exists())
+print('끝')
+PYBLOCKED
+}
+blocked_check() { local out; out="$(blocked_py "$1" 2>&1)"; check "$2" '[ "$out" = 끝 ]' "$out"; }
+blocked_check hook   "훅 — 막힌 명령만 0600 파일에 적고 지킴이(blocked)를 띄운다 · 차례 상태는 안 적는다"
+blocked_check nobox  "상자가 안 뜨는 차단은 요청을 열지 않는다"
+blocked_check box    "상자가 보이면 요청 하나 + waiting-permission, 사라지면 요청을 거두고 done 으로"
+blocked_check turn   "상자가 떠 있는 사이 새 차례가 시작됐으면 그 상태를 덮지 않는다"
+blocked_check other  "같은 차례에 다른 확인 창이 오래 떠 있어도 뒤에 뜬 상자를 놓치지 않는다"
+blocked_check single "pane 마다 지킴이 하나"
+blocked_check quote  "답에 옮겨 적은 상자 글은 상자가 아니다(맺음 줄 바로 아래가 입력칸일 때만)"
+blocked_check flaky  "데몬이 잠깐 답하지 않아도 막힌 명령을 버리지 않고 다시 본다"
+blocked_check gone   "없는 pane 이라고 답하면 끝낸다"
+blocked_check late   "지우기 직전에 온 새 차단은 남겨 이어 본다"
+blocked_check next   "상자가 바로 다음 상자로 바뀌면 요청도 새 명령으로 바꾼다"
+blocked_check closed "[작업] 에서 요청을 먼저 닫아도 상자가 사라질 때까지 waiting-permission"
+blocked_check swap   "상자를 읽은 직후 또 막히면 그 화면을 버리고 새 차단으로 다시 읽는다"
+blocked_check away   "상자를 6시간 넘게 두어도 요청 · waiting-permission 을 유지한다"
+blocked_check dead   "데몬이 돌아오지 않으면 지킴이가 그만둔다"
+
 section "답이 ack 없이 남지 않게(2026-11-25)"
 # 서버 확인 요청은 받을 에이전트의 ack 가 없다(답을 쓰는 것은 ssh-run.sh 다시 실행) — 누가 답하든 바로 delivered
 SC="$(A request open --kind decision --title "서버 web: 명령 실행 확인" --option 실행 --option 취소 --key "server-cmd:web:abc" | field request.id)"

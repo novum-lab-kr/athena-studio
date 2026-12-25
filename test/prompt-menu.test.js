@@ -13,4 +13,7 @@ test('core.mts PROMPT_MENU 와 prompt-menu.json pattern 이 같다', () => {
   assert.ok(found, 'core.mts 에서 PROMPT_MENU 를 찾지 못했다')
   // 정규식 글자 그대로 비교 — 앱은 / 를 \/ 로 쓴다
   assert.strictEqual(found[1].replace(/\\\//g, '/'), menu.pattern)
+  const blocked = source.match(/^const BLOCKED_PROMPT = \/(.+)\/i$/m)
+  assert.ok(blocked, 'core.mts 에서 BLOCKED_PROMPT 를 찾지 못했다')
+  assert.strictEqual(blocked[1], menu.blockedPattern)
 })
