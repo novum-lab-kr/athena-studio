@@ -12,7 +12,7 @@ const path = require('path')
 const { pathToFileURL } = require('url')
 const protocol = require('../src/lib/protocol')
 const mobileCrypto = require('../src/lib/mobile-crypto.mts')
-const { createMobileRelay, loadMacKey } = require('../src/main/mobile-relay.mts')
+const { BACKOFF_MS, createMobileRelay, loadMacKey, networkAddresses } = require('../src/main/mobile-relay.mts')
 const { PushMissed } = require('../src/lib/push-model.mts')
 const { createLoginFlow, relayWebBase } = require('../src/main/mobile-login.mts')
 const { createMobileBridge } = require('../src/main/mobile-bridge.mts')
@@ -963,4 +963,173 @@ test('relay 뒤로 간 폰 — features · 세션 유지 · 기기별 기억 · 
     await relay.stop()
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+// ── 다시 붙기 — 깨어남 · 네트워크 복귀 · 답 없는 소켓. 가짜 소켓은 서버가 답하지 않는 연결처럼 close() 를 불러도 onclose 를 내지 않는다
+//   mode: ok(로그인 · 물음에 답) · silent(열리지만 답 없음) · stuck(열리지 않음) · refused(바로 끊김)
+async function reconnectWorld(extra = {}) {
+  await mobileCrypto.ready()
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asd-mrwake-'))
+  fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ token: 'fake-token', deviceId: 'dev-mac', account: 'dev:tester', name: null, peers: {} }))
+  const world = { mode: 'ok', address: '192.168.0.10', sockets: [] }
+  class QuietSocket {
+    constructor() {
+      this.readyState = 0
+      this.sent = []
+      this.closes = 0
+      this.mode = world.mode
+      world.sockets.push(this)
+      setTimeout(() => {
+        if (this.mode === 'refused') {
+          this.readyState = 3
+          if (this.onclose) this.onclose({ code: 1006 })
+        } else if (this.mode !== 'stuck') {
+          this.readyState = 1
+          if (this.onopen) this.onopen({})
+        }
+      })
+    }
+    send(data) {
+      const message = JSON.parse(data)
+      this.sent.push(message.op)
+      if (this.mode === 'ok') this.answer({ id: message.id, ok: true, result: { deviceId: 'dev-mac', account: 'dev:tester' } })
+      if (this.mode === 'error') this.answer({ id: message.id, ok: false, error: { code: 'failed' } })
+    }
+    answer(message) {
+      setTimeout(() => this.onmessage({ data: JSON.stringify(message) }))
+    }
+    close() {
+      this.closes += 1
+      this.readyState = 2
+    }
+  }
+  const relay = createMobileRelay({
+    url: 'ws://127.0.0.1:1/ws', dir, log: () => {}, WebSocketImpl: QuietSocket,
+    heartbeatMs: 60_000, backoffMs: [60_000], probeMs: 40, replyTimeoutMs: 150, networkPollMs: 5, networkKey: () => world.address,
+    createBridge: () => ({ stop: async () => {}, openPanes: () => [], resyncPane: async () => {}, setAway: () => {} }),
+    ...extra,
+  })
+  const connected = (count) => waitFor(() => world.sockets.length === count && relay.status().connected, `소켓 ${count}개째로 붙기`, 2000)
+  return Object.assign(world, { relay, connected, done: async () => { await relay.stop(); fs.rmSync(dir, { recursive: true, force: true }) } })
+}
+
+test('relay 다시 붙기 — 기다리던 중 깨어나거나 네트워크가 돌아오면 대기를 건너뛴다', { timeout: 10_000 }, async () => {
+  const world = await reconnectWorld()
+  try {
+    world.mode = 'refused'
+    await world.relay.start()
+    await waitFor(() => world.sockets[0].readyState === 3, '첫 연결 거절')
+    await sleep(30)
+    assert.equal(world.sockets.length, 1, '60초 대기 중')
+    world.relay.wake('resume')
+    await waitFor(() => world.sockets.length === 2 && world.sockets[1].readyState === 3, '깨어나면 바로')
+    world.address = ''
+    await sleep(30)
+    assert.equal(world.sockets.length, 2, '네트워크가 없어진 것만으로는 붙지 않는다')
+    world.mode = 'ok'
+    world.address = '192.168.0.10'
+    await world.connected(3)
+  } finally {
+    await world.done()
+  }
+})
+
+test('relay 다시 붙기 — 깨어났을 때 소켓이 죽었으면 onclose 없이도 새로 붙고, 멀쩡하면 끊지 않는다', { timeout: 10_000 }, async () => {
+  const world = await reconnectWorld()
+  try {
+    await world.relay.start()
+    await world.connected(1)
+    const [first] = world.sockets
+    world.relay.wake('resume')
+    world.address = '10.0.0.2'
+    await sleep(250)
+    assert.deepEqual([world.sockets.length, first.closes], [1, 0], '답하는 소켓은 그대로')
+    first.mode = 'error'
+    world.relay.wake('resume')
+    await sleep(250)
+    assert.deepEqual([world.sockets.length, first.closes], [1, 0], '오류 답도 살아 있다는 뜻')
+
+    // 물음의 답은 늦지만 다른 글은 온다 — 짧은 한도로는 끊지 않는다
+    first.mode = 'silent'
+    world.relay.wake('resume')
+    first.answer({ event: 'peer.online', peer: 'dev-phone' })
+    await sleep(80)
+    assert.deepEqual([world.sockets.length, first.closes], [1, 0], '느릴 뿐인 소켓은 그대로')
+    await world.connected(2) // 끝내 답이 없으면(replyTimeoutMs) 새로
+
+    world.sockets[1].mode = 'silent'
+    world.relay.wake('resume')
+    world.relay.wake('resume')
+    await world.connected(3)
+    assert.equal(world.sockets[1].closes, 1)
+  } finally {
+    await world.done()
+  }
+})
+
+test('relay 다시 붙기 — 신호가 없어도 답 없는 소켓(살아 있나 물음 · 안 열림 · 로그인 답 없음)을 버리고 다시 붙는다', { timeout: 10_000 }, async () => {
+  const world = await reconnectWorld({ heartbeatMs: 20, replyTimeoutMs: 40, openTimeoutMs: 40, backoffMs: [5] })
+  try {
+    world.mode = 'stuck'
+    await world.relay.start()
+    world.mode = 'silent'
+    await waitFor(() => world.sockets.length === 2, '안 열리는 소켓을 버림')
+    world.mode = 'ok'
+    await world.connected(3)
+    world.sockets[2].mode = 'silent'
+    await world.connected(4)
+  } finally {
+    await world.done()
+  }
+})
+
+test('relay 다시 붙기 — 로그아웃 · 다른 곳에서 붙음 · 멈춤이면 깨어나도 붙지 않는다', { timeout: 10_000 }, async () => {
+  for (const how of ['logout', 'logging_out', 'replaced', 'stopped']) {
+    const world = await reconnectWorld(how === 'logging_out' ? { remoteLogout: () => new Promise(() => {}), logoutWaitMs: 150 } : {})
+    try {
+      await world.relay.start()
+      await world.connected(1)
+      const [first] = world.sockets
+      let leaving = null
+      if (how === 'logout') await world.relay.signOut()
+      if (how === 'logging_out') {
+        first.mode = 'silent'
+        world.relay.wake('resume') // 살아 있는지 묻는 사이 로그아웃을 누름
+        leaving = world.relay.signOut()
+      }
+      if (how === 'replaced') first.onclose({ code: 4001 })
+      if (how === 'stopped') await world.relay.stop()
+      world.relay.wake('resume')
+      world.address = '10.0.0.3'
+      await sleep(100)
+      await leaving
+      await sleep(60)
+      assert.equal(world.sockets.length, 1, how)
+    } finally {
+      await world.done()
+    }
+  }
+})
+
+test('relay 다시 붙기 — 대기를 흩뜨린다(정한 값의 절반부터 · 최대 10초)', { timeout: 10_000 }, async (t) => {
+  assert.equal(Math.max(...BACKOFF_MS), 10_000)
+  t.mock.method(Math, 'random', () => 0)
+  const world = await reconnectWorld({ backoffMs: [400] })
+  try {
+    world.mode = 'refused'
+    await world.relay.start()
+    await waitFor(() => world.sockets[0].readyState === 3, '첫 연결 거절')
+    const from = performance.now()
+    await waitFor(() => world.sockets.length === 2, '다시 붙기')
+    const waited = performance.now() - from
+    assert.ok(waited >= 150 && waited < 390, `기다린 시간 ${waited}ms`)
+  } finally {
+    await world.done()
+  }
+})
+
+test('네트워크 주소 — 루프백 · 링크 로컬은 빼고 순서와 상관없이 같은 글', () => {
+  const info = (address, internal = false) => ({ address, internal })
+  assert.equal(networkAddresses({ lo0: [info('127.0.0.1', true)], awdl0: [info('fe80::1')], en1: [info('169.254.3.4')] }), '')
+  assert.equal(networkAddresses({ en0: [info('fe80::2'), info('192.168.0.10')], utun3: [info('100.64.0.1')] }), networkAddresses({ utun3: [info('100.64.0.1')], en0: [info('192.168.0.10')] }))
 })

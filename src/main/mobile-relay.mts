@@ -7,6 +7,7 @@
 // 남기는 것: 상태 폴더(0700) 안 mac-key.json(맥 고정 X25519 열쇠) · relay.json(세션 토큰 · 기기 id · 계정 · 이름 · 허용한 기기의 공개 열쇠 · 푸시 공개 열쇠 · 이름 · 마지막 접속) — 모두 0600.
 // 로그에는 기기 id · 크기 · 개수 · 오류 코드만(세션 토큰 · 비밀 열쇠 · 난수 · 인증번호 · 메시지 본문 · 푸시 알림 글은 남기지 않는다).
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import * as mobileCrypto from '../lib/mobile-crypto.mts'
 import { pushCryptoReady, sealPush } from '../lib/push-crypto.mts'
@@ -22,7 +23,11 @@ export type { BridgeHandle }
 export const HEARTBEAT_MS = 30_000 // 살아 있나 — 30초마다 devices.list(브라우저식 WebSocket 은 ping 을 못 보내고 relay ping 에는 pong 을 저절로 한다)
 export const REPLY_TIMEOUT_MS = 10_000
 export const RESYNC_DELAY_MS = 1000 // msg.dropped 뒤 그 기기의 열린 pane 다시 맞추기(Q5)
-export const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000] // 다시 붙기(최대 30초 · 4-7)
+// 다시 붙기 대기 — 실제로는 그 절반~전부에서 고른다(relay 가 꺼졌다 켜질 때 맥들이 한꺼번에 몰리지 않게). 최대 10초는 폰 앱(relayClient.ts)과 같다
+export const BACKOFF_MS = [1000, 2000, 4000, 8000, 10000]
+export const OPEN_TIMEOUT_MS = 10_000 // 소켓이 이 안에 안 열리면 버리고 다시(받기만 하고 답이 없는 서버 · 망)
+export const PROBE_MS = 3000 // 깨어남 · 네트워크 바뀜 뒤 이 안에 아무 글도 안 오면 죽은 소켓으로 본다
+export const NETWORK_POLL_MS = 2000 // 맥 주소가 바뀌었나(노드에는 바뀜 알림이 없다)
 const KEY_FILE = 'mac-key.json'
 const STATE_FILE = 'relay.json'
 export const PAIR_TTL_MS = 5 * 60_000 // relay 연결 요청 만료(5분) — [허용] 창의 남은 시간
@@ -70,6 +75,16 @@ export type RelayDeps = {
   replyTimeoutMs?: number
   resyncDelayMs?: number
   backoffMs?: number[]
+  openTimeoutMs?: number
+  probeMs?: number
+  networkPollMs?: number
+  networkKey?: () => string // 지금 맥 주소들(빈 글 = 네트워크 없음) — 시험이 바꿔 끼운다
+}
+
+// 지금 붙은 네트워크의 주소들 — 루프백 · 링크 로컬은 뺀다(네트워크 없이도 남아 있다)
+export function networkAddresses(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces()): string {
+  const usable = Object.values(interfaces).flatMap((list) => list || []).filter((info) => !info.internal && !/^(fe[89ab]|169\.254\.)/i.test(info.address))
+  return usable.map((info) => info.address).sort().join(',')
 }
 
 class RelayCallError extends Error {
@@ -154,6 +169,9 @@ export function createMobileRelay(deps: RelayDeps) {
   let loggedOutByRelay = false // 로그아웃 중 relay 가 4004 로 끊음(답보다 먼저 와도 성공으로 친다)
   const resyncDelayMs = deps.resyncDelayMs ?? RESYNC_DELAY_MS
   const backoffMs = deps.backoffMs ?? BACKOFF_MS
+  const openTimeoutMs = deps.openTimeoutMs ?? OPEN_TIMEOUT_MS
+  const probeMs = deps.probeMs ?? PROBE_MS
+  const networkKey = deps.networkKey ?? networkAddresses
   let macKey: KeyPair | null = null
   let state: SavedState = loadState(deps.dir)
   let socket: WebSocketLike | null = null
@@ -163,6 +181,11 @@ export function createMobileRelay(deps: RelayDeps) {
   let attempt = 0
   let reconnectTimer: NodeJS.Timeout | null = null
   let heartbeatTimer: NodeJS.Timeout | null = null
+  let openTimer: NodeJS.Timeout | null = null
+  let probeTimer: NodeJS.Timeout | null = null // 있으면 살아 있는지 보는 중
+  let networkTimer: NodeJS.Timeout | null = null
+  let lastNetwork = ''
+  let framesSeen = 0 // relay 에서 받은 글 수 — 살아 있는지 볼 때 늘었나만 본다
   let nextCallId = 1
   const calls = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>()
   const sessions = new Map<string, PeerSession>()
@@ -516,6 +539,10 @@ export function createMobileRelay(deps: RelayDeps) {
     away.clear() // 다시 붙으면 relay 가 아직 뒤에 있는 기기를 새로 알린다
     if (heartbeatTimer) clearInterval(heartbeatTimer)
     heartbeatTimer = null
+    if (openTimer) clearTimeout(openTimer)
+    openTimer = null
+    if (probeTimer) clearTimeout(probeTimer)
+    probeTimer = null
     for (const [id, waiting] of calls) {
       clearTimeout(waiting.timer)
       waiting.reject(new RelayCallError('offline', 'relay 연결이 끊겼어요'))
@@ -527,9 +554,55 @@ export function createMobileRelay(deps: RelayDeps) {
     changed()
   }
 
+  // 붙어도 되나 — 꺼짐 · 다른 곳에서 붙음(4001) · 로그아웃(하는 중 포함)이면 아니다
+  const mayConnect = () => !stopped && !replaced && !signingOut && Boolean(state.token)
+
+  // 답 없는 소켓을 버린다 — 상대가 답하지 않으면 close() 를 불러도 onclose 가 오지 않아 기다리면 다시 붙지 못한다
+  function dropSocket(own: WebSocketLike, why: string, retryNow: boolean) {
+    if (socket !== own) return
+    socket = null
+    clearConnection()
+    own.close()
+    log(`[mobile-relay] relay 답 없음 — 연결 버림 까닭=${why}`)
+    if (!mayConnect()) return
+    if (retryNow) connect()
+    else scheduleReconnect()
+  }
+
+  // 깨어남 · 네트워크 바뀜 — 기다리던 중이면 바로 붙고, 소켓이 있으면 살아 있는지 보고 죽었을 때만 새로 붙는다
+  function wake(why: string) {
+    if (!mayConnect()) return
+    attempt = 0
+    if (reconnectTimer) clearTimeout(reconnectTimer)
+    reconnectTimer = null
+    const own = socket
+    if (!own) {
+      log(`[mobile-relay] 바로 다시 붙기 까닭=${why}`)
+      return connect()
+    }
+    if (probeTimer) return
+    const before = framesSeen
+    probeTimer = setTimeout(() => {
+      probeTimer = null
+      // 다른 글이라도 왔으면 느릴 뿐 살아 있다 — 끊지 않고 아래 물음의 답 한도(replyTimeoutMs)까지 둔다
+      if (framesSeen === before) dropSocket(own, why, true)
+    }, probeMs)
+    if (!authed) return
+    call('devices.list', {}).catch((error) => {
+      if ((error as RelayCallError).code === 'timeout') dropSocket(own, why, true) // 오류 답도 살아 있다는 뜻
+    })
+  }
+
+  function checkNetwork() {
+    const now = networkKey()
+    if (now === lastNetwork) return
+    lastNetwork = now
+    if (now) wake('network')
+  }
+
   function scheduleReconnect() {
-    if (stopped || replaced || reconnectTimer || !state.token) return
-    const delay = backoffMs[Math.min(attempt, backoffMs.length - 1)] ?? 30000
+    if (reconnectTimer || !mayConnect()) return
+    const delay = (backoffMs[Math.min(attempt, backoffMs.length - 1)] ?? 10_000) * (0.5 + Math.random() / 2)
     attempt += 1
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null
@@ -546,8 +619,11 @@ export function createMobileRelay(deps: RelayDeps) {
       return scheduleReconnect()
     }
     socket = own
+    openTimer = setTimeout(() => dropSocket(own, 'open_timeout', false), openTimeoutMs)
     own.onmessage = (event) => {
-      if (socket === own) onFrame(event.data)
+      if (socket !== own) return
+      framesSeen += 1
+      onFrame(event.data)
     }
     own.onerror = () => {}
     own.onclose = (event) => {
@@ -572,6 +648,8 @@ export function createMobileRelay(deps: RelayDeps) {
     }
     own.onopen = () => {
       if (socket !== own) return
+      if (openTimer) clearTimeout(openTimer)
+      openTimer = null
       authenticate()
         .then((ok) => {
           if (socket !== own || !ok) return
@@ -580,15 +658,13 @@ export function createMobileRelay(deps: RelayDeps) {
           log(`[mobile-relay] 붙음 device=${state.deviceId} 허용 기기 ${Object.keys(state.peers).length}개`)
           changed()
           heartbeatTimer = setInterval(() => {
-            call('devices.list', {}).catch(() => {
-              // 답이 없으면 반쯤 끊긴 연결 — 끊고 다시 붙는다
-              if (socket === own) own.close()
-            })
+            // 답이 없으면 반쯤 끊긴 연결 — 버리고 다시 붙는다
+            call('devices.list', {}).catch(() => dropSocket(own, 'heartbeat', true))
           }, heartbeatMs)
         })
         .catch((error) => {
           log(`[mobile-relay] 로그인 실패 code=${(error as RelayCallError).code}`)
-          if (socket === own) own.close()
+          dropSocket(own, 'auth', false)
         })
     }
   }
@@ -618,8 +694,12 @@ export function createMobileRelay(deps: RelayDeps) {
       macKey = loadMacKey(deps.dir)
       stopped = false
       replaced = false
+      lastNetwork = networkKey()
+      networkTimer = setInterval(checkNetwork, deps.networkPollMs ?? NETWORK_POLL_MS)
+      networkTimer.unref()
       connect()
     },
+    wake,
     // 웹 로그인으로 받은 토큰 — 저장하고 붙는다(로그인할 때마다 새 기기라 앞 짝은 버린다)
     signIn(result: SignInResult) {
       const own = socket
@@ -641,6 +721,8 @@ export function createMobileRelay(deps: RelayDeps) {
     },
     async stop() {
       stopped = true
+      if (networkTimer) clearInterval(networkTimer)
+      networkTimer = null
       if (reconnectTimer) clearTimeout(reconnectTimer)
       reconnectTimer = null
       const own = socket

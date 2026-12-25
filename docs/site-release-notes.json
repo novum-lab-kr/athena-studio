@@ -13,6 +13,13 @@
       "ko": "auto mode 가 막은 명령의 「Run anyway?」 확인이 [작업] 에 안 뜨던 문제 수정",
       "ja": "auto mode がブロックしたコマンドの「Run anyway?」確認が [作業] に出ない問題を修正",
       "zh": "修复 auto mode 阻止命令后的「Run anyway?」确认未显示在 [工作] 的问题"
+    },
+    {
+      "tag": "fixed",
+      "en": "Fix slow phone reconnect after the Mac wakes or its network returns",
+      "ko": "맥이 잠자기에서 깨거나 네트워크가 돌아온 뒤 폰 연결이 늦던 문제 수정",
+      "ja": "Mac のスリープ解除やネットワーク復帰の後、スマホの再接続が遅い問題を修正",
+      "zh": "修复 Mac 唤醒或网络恢复后手机重新连接缓慢的问题"
     }
   ],
   "0.103": [
