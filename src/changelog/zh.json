@@ -1,4 +1,5 @@
 {
+  "Fix merged worktrees piling up on disk \u2014 hourly cleanup, unsaved work kept": "修复已合并的工作树未删除而堆积的问题 — 每小时清理 · 保留未保存的工作",
   "Add Mac battery to the phone connection \u2014 shown on Home from the next phone app update": "手机连接新增 Mac 电池信息 — 下次手机应用更新后显示在首页",
   "Fix phone app reconnecting on every return from background — from the next phone app update": "修复手机应用每次从后台返回都要重新连接的问题 — 下次手机应用更新后生效",
   "Improve Board issue list — three columns: Action required, In progress, Backlog": "改版看板问题列表 — Action required、In progress、Backlog 三列",

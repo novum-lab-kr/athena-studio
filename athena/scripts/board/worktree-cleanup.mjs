@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * 현황판 — 끝난 작업의 워크트리 정리 한 곳(server.mjs 가 쓴다 — 이슈 [아카이브] · 이슈 지우기 · 계획서 자동 완료 · 자동 보관).
+ * 현황판 — 끝난 작업의 워크트리 정리 한 곳(server.mjs 가 쓴다 — 이슈 [아카이브] · 이슈 지우기 · 계획서 자동 완료 · 자동 보관 ·
+ * 워크트리 자리 훑기 worktree-sweep.mjs).
  *
  * 2026-11-02 — 팩 워크트리가 ~170개(74GB) 쌓였다. 이슈에서 시작한 작업만 정리하고 대화 · /call 로 시작한 계획서는 자동 완료돼도 남았다.
  * 그래서 계획서 Work ref 의 워크트리도 같은 함수로 판정해 지운다. 하나라도 안 맞으면 지우지 않고 이유를 돌려준다.
@@ -10,13 +11,13 @@
  *   2. 미커밋 변경 · 추적 안 된 파일이 없다
  *   3. 그 폴더를 cwd · foreground_cwd 로 쓰는 pane 이 없다(화면 목록을 못 읽으면 모르니 지우지 않는다)
  *   4. 브랜치 변경이 prBase 에 반영됐다 — 머지된 PR 의 head 가 지금 HEAD 이거나 · git cherry origin/<prBase> HEAD 에 + 가 없거나 ·
- *      (squash) 브랜치가 바꾼 파일의 내용이 origin/<prBase> 와 같다
+ *      (squash) 브랜치가 바꾼 파일의 내용이 origin/<prBase> 와 같거나 · 브랜치 전체 변경이 origin/<prBase> 의 커밋 하나와 같다(patch-id)
  *   5. push 안 된 커밋이 없다 — 단 4 를 내용(cherry · 파일 비교)으로 확인했으면 그 커밋 내용은 이미 원격 prBase 에 있으니 남겨도 지운다
  *      (PR 끔 바로 머지는 작업 브랜치를 push 하지 않고 squash 커밋만 prBase 에 올린다 — scripts/pr-auto.mjs directMerge)
  * 이슈 워크트리(옛 판정 그대로)는 2 · 5 만 본다.
  * 지우기는 git worktree remove(강제 아님) → 빈 폴더만 남았으면 지움 → git worktree prune. 브랜치는 지우지 않는다.
  */
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync, readdirSync, realpathSync, rmdirSync } from 'node:fs'
 import { basename, dirname, sep } from 'node:path'
 
@@ -27,6 +28,35 @@ const git = (dir, args, timeout = 15_000) =>
     const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o ConnectTimeout=10' }
     execFile('git', ['-C', dir, ...args], { encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024, env }, (error, stdout) => resolve(error ? null : stdout))
   })
+
+/** git 명령 출력(diff · log -p) → 커밋마다 patch-id. 큰 diff 를 메모리에 담지 않게 파이프로 잇는다. 하나라도 실패하면 null
+ * @param {string} dir @param {string[]} args @returns {Promise<string[] | null>} */
+const patchIds = (dir, args) =>
+  new Promise((resolve) => {
+    // 공백만 다른 변경을 같다고 보지 않게 --verbatim
+    const source = spawn('git', ['-C', dir, ...args], { stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 })
+    const sink = spawn('git', ['-C', dir, 'patch-id', '--verbatim'], { stdio: ['pipe', 'pipe', 'ignore'], timeout: 60_000 })
+    let out = ''
+    sink.stdout.setEncoding('utf8').on('data', (chunk) => { out += chunk })
+    sink.stdin.on('error', () => {}) // 받는 쪽이 먼저 끝나면(EPIPE) 아래 종료 코드로 안다
+    source.stdout.pipe(sink.stdin)
+    const closed = [source, sink].map((child) => new Promise((done) => child.on('error', () => done(1)).on('close', (code) => done(code ?? 1))))
+    Promise.all(closed).then((codes) => resolve(codes.every((code) => code === 0) ? out.split('\n').map((line) => line.split(' ')[0] ?? '').filter(Boolean) : null))
+  })
+
+/** 브랜치 전체 변경이 base 의 커밋 하나(squash)와 같은가 — 머지 뒤 base 가 같은 파일을 또 바꿨어도 안다.
+ * 바이너리는 patch-id 가 내용을 견주지 못하니 있으면 아님
+ * @param {string} path @param {string} fork @param {string} base @param {string[]} files */
+const squashedInto = async (path, fork, base, files) => {
+  const numstat = await git(path, ['diff', '--no-ext-diff', '--no-renames', '--numstat', fork, 'HEAD'])
+  if (numstat === null || numstat.split('\n').some((line) => line.startsWith('-\t-\t'))) return false
+  const format = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--full-index']
+  const [mine] = (await patchIds(path, ['diff', ...format, fork, 'HEAD'])) ?? []
+  if (!mine) return false
+  // 그 파일을 건드린 커밋만 — 커밋의 변경은 전부(--full-diff) 견준다
+  const theirs = await patchIds(path, ['log', '-p', '--full-diff', '--no-merges', '--format=commit %H', ...format, `${fork}..${base}`, '--', ...files])
+  return theirs?.includes(mine) ?? false
+}
 
 /** @param {string} path */
 const realOf = (path) => {
@@ -39,24 +69,28 @@ const inside = (child, parent) => child === parent || child.startsWith(parent.en
  * @param {string} workRefs planRefs().workRefs(줄바꿈으로 이은 것) @returns {string[]} */
 export const worktreePathsOf = (workRefs) => [...new Set(workRefs.split('\n').map((line) => line.trim().match(/^(\S+)/)?.[1] ?? '').filter((path) => path.startsWith('/')))]
 
+/** @param {string} dir @param {string} prBase */
+export const fetchPrBase = (dir, prBase) => git(dir, ['fetch', '--quiet', 'origin', prBase], 45_000)
+
 /** 브랜치 변경이 origin/<prBase> 에 반영됐나 — 'pr' 머지된 PR 의 head · 'content' cherry · 파일 내용 · '' 아님
- * @param {string} path @param {string} head @param {string} prBase @param {string[]} mergedHeads @returns {Promise<'pr' | 'content' | ''>} */
-const mergedBy = async (path, head, prBase, mergedHeads) => {
+ * @param {string} path @param {string} head @param {string} prBase @param {string[]} mergedHeads @param {boolean} fetchBase @returns {Promise<'pr' | 'content' | ''>} */
+const mergedBy = async (path, head, prBase, mergedHeads, fetchBase) => {
   if (mergedHeads.includes(head)) return 'pr'
   if (!prBase) return ''
   // 원격 prBase 를 새로 받는다(Actions 머지 · 다른 맥에서 머지) — 못 받으면 있는 ref 로(옛 ref 면 반영 안 됨으로 보여 남길 뿐이다)
-  await git(path, ['fetch', '--quiet', 'origin', prBase], 45_000)
+  if (fetchBase) await fetchPrBase(path, prBase)
   const base = `origin/${prBase}`
   if ((await git(path, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`])) === null) return ''
   const cherry = await git(path, ['cherry', base, 'HEAD'])
   if (cherry === null) return ''
   if (!cherry.split('\n').some((line) => line.startsWith('+'))) return 'content'
-  // squash 머지 — 커밋은 달라도 브랜치가 바꾼 파일이 지금 prBase 와 같으면 반영된 것(그 뒤 prBase 가 같은 파일을 또 바꿨으면 다르게 보여 남긴다)
+  // squash 머지 — 커밋은 달라도 브랜치가 바꾼 파일이 지금 prBase 와 같으면 반영된 것. 그 뒤 prBase 가 같은 파일을 또 바꿨으면 다르게 보이니 커밋 하나와 견준다
   const fork = (await git(path, ['merge-base', base, 'HEAD']))?.trim()
   if (!fork) return ''
   const files = (await git(path, ['-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', fork, 'HEAD']))?.split('\n').filter(Boolean)
   if (!files?.length) return ''
-  return (await git(path, ['diff', '--quiet', base, 'HEAD', '--', ...files])) === null ? '' : 'content'
+  if ((await git(path, ['diff', '--quiet', base, 'HEAD', '--', ...files])) !== null) return 'content'
+  return (await squashedInto(path, fork, base, files)) ? 'content' : ''
 }
 
 /**
@@ -70,12 +104,15 @@ const mergedBy = async (path, head, prBase, mergedHeads) => {
  *   mergedHeads?: string[],
  *   panes?: ScreenPane[] | null,
  *   checkPanes?: boolean,
+ *   fetchBase?: boolean,
+ *   guard?: () => Promise<string>,
  * }} options
  *   roots — 이 안의 워크트리만(없으면 따지지 않음) · repoOf — 메인 체크아웃 → 팩 레포 설정(requireMerged 일 때 · null 이면 팩 레포 아님) ·
- *   panes — 지금 화면 pane 전부(checkPanes 일 때 · null = 못 읽음)
+ *   panes — 지금 화면 pane 전부(checkPanes 일 때 · null = 못 읽음) · fetchBase — 원격 prBase 를 새로 받을지(훑기는 레포마다 한 번만 받는다) ·
+ *   guard — 다른 판정을 다 지난 뒤 지우기 직전에 한 번 더(남길 이유 · 없으면 '')
  * @returns {Promise<CleanupResult>}
  */
-export const cleanupWorktree = async ({ path, roots, repoOf, requireMerged = false, mergedHeads = [], panes = null, checkPanes = false }) => {
+export const cleanupWorktree = async ({ path, roots, repoOf, requireMerged = false, mergedHeads = [], panes = null, checkPanes = false, fetchBase = true, guard }) => {
   if (!existsSync(path)) return { state: 'missing' }
   const real = realOf(path)
   const dirs = (await git(path, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']))?.trim().split('\n')
@@ -101,15 +138,21 @@ export const cleanupWorktree = async ({ path, roots, repoOf, requireMerged = fal
     if (user) return { state: 'kept', reason: `pane ${user.id} 이 이 폴더에서 쓰는 중이라 지우지 않았어요` }
   }
   let merged = /** @type {'pr' | 'content' | ''} */ ('')
+  let head = ''
   if (requireMerged) {
-    const head = (await git(path, ['rev-parse', 'HEAD']))?.trim() ?? ''
-    merged = head ? await mergedBy(path, head, prBase, mergedHeads) : ''
+    head = (await git(path, ['rev-parse', 'HEAD']))?.trim() ?? ''
+    merged = head ? await mergedBy(path, head, prBase, mergedHeads, fetchBase) : ''
     if (!merged) return { state: 'kept', reason: `브랜치 변경이 ${prBase || 'prBase'} 에 반영되지 않아 지우지 않았어요` }
   }
   // 에이전트가 로컬 커밋을 할 수 있으니, 원격 어디에도 없는 커밋이 있으면 지우지 않는다(내용이 prBase 에 있는 것은 빼고 — 위 5)
   const unpushed = ((await git(path, ['rev-list', '--count', 'HEAD', '--not', '--remotes'])) ?? '1').trim()
   if (unpushed !== '0' && merged !== 'content') return { state: 'kept', reason: `push 하지 않은 커밋이 ${unpushed}개 있어서 지우지 않았어요` }
-  if ((await git(mainDir, ['worktree', 'remove', path], 60_000)) === null) return { state: 'kept', reason: '워크트리를 지우지 못했어요 (git worktree remove 실패)' }
+  const blocked = await guard?.()
+  if (blocked) return { state: 'kept', reason: blocked }
+  // 판정하는 사이 커밋이 생겼으면 위 판정은 옛 HEAD 의 것이다 — 떨어진 HEAD 의 커밋은 지우면 가리키는 브랜치도 없다
+  if (requireMerged && (await git(path, ['rev-parse', 'HEAD']))?.trim() !== head) return { state: 'kept', reason: '판정하는 사이 HEAD 가 바뀌어 지우지 않았어요' }
+  // node_modules 가 큰 폴더는 1분을 넘길 수 있다 — 도중에 끊으면 반쯤 지워진 채 남는다
+  if ((await git(mainDir, ['worktree', 'remove', path], 10 * 60_000)) === null) return { state: 'kept', reason: '워크트리를 지우지 못했어요 (git worktree remove 실패)' }
   // 빈 폴더 잔여물만 — 안에 무엇이 남았으면 두고 본다
   try { if (existsSync(path) && !readdirSync(path).length) rmdirSync(path) } catch { /* 남겨 둔다 */ }
   await git(mainDir, ['worktree', 'prune'])
