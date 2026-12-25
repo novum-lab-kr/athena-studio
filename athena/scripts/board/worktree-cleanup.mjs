@@ -14,7 +14,7 @@
  *      (squash) 브랜치가 바꾼 파일의 내용이 origin/<prBase> 와 같거나 · 브랜치 전체 변경이 origin/<prBase> 의 커밋 하나와 같다(patch-id 로 찾고 트리로 확인)
  *   5. push 안 된 커밋이 없다 — 단 4 를 내용(cherry · 파일 비교)으로 확인했으면 그 커밋 내용은 이미 원격 prBase 에 있으니 남겨도 지운다
  *      (PR 끔 바로 머지는 작업 브랜치를 push 하지 않고 squash 커밋만 prBase 에 올린다 — scripts/pr-auto.mjs directMerge)
- *   6. 4 를 커밋 하나와 견줘 확인했거나 훑기면(keepIgnored) 다시 만들 수 없을지 모르는 무시 파일이 없다 — git worktree remove 는 무시 파일을 경고 없이 같이 지운다
+ *   6. 다시 만들 수 없을지 모르는 무시 파일이 없다 — git worktree remove 는 무시 파일을 경고 없이 같이 지운다
  * 이슈 워크트리(옛 판정 그대로)는 2 · 5 만 본다.
  * 지우기는 git worktree remove(강제 아님) → 빈 폴더만 남았으면 지움 → git worktree prune. 브랜치는 지우지 않는다.
  */
@@ -134,8 +134,9 @@ const preciousIgnored = async (path, mainDir) => {
  * @param {string} workRefs planRefs().workRefs(줄바꿈으로 이은 것) @returns {string[]} */
 export const worktreePathsOf = (workRefs) => [...new Set(workRefs.split('\n').map((line) => line.trim().match(/^(\S+)/)?.[1] ?? '').filter((path) => path.startsWith('/')))]
 
-/** @param {string} dir @param {string} prBase */
-export const fetchPrBase = (dir, prBase) => git(dir, ['fetch', '--quiet', 'origin', prBase], 45_000)
+/** 받을 자리(origin/<prBase>)를 적어 준다 — 이름만 주면 추적 범위(remote.origin.fetch)를 좁힌 레포는 성공해도 FETCH_HEAD 에만 받아 판정이 옛 ref 를 본다
+ * @param {string} dir @param {string} prBase */
+export const fetchPrBase = (dir, prBase) => git(dir, ['fetch', '--quiet', 'origin', `+refs/heads/${prBase}:refs/remotes/origin/${prBase}`], 45_000)
 
 /** 브랜치 변경이 origin/<prBase> 에 반영됐나 — 'pr' 머지된 PR 의 head · 'content' cherry · 파일 내용 · 'squash' prBase 의 커밋 하나와 같음 · '' 아님
  * @param {string} path @param {string} head @param {string} prBase @param {string[]} mergedHeads @param {boolean} fetchBase @returns {Promise<'pr' | 'content' | 'squash' | ''>} */
@@ -170,16 +171,14 @@ const mergedBy = async (path, head, prBase, mergedHeads, fetchBase) => {
  *   panes?: ScreenPane[] | null,
  *   checkPanes?: boolean,
  *   fetchBase?: boolean,
- *   keepIgnored?: boolean,
  *   guard?: () => Promise<string>,
  * }} options
  *   roots — 이 안의 워크트리만(없으면 따지지 않음) · repoOf — 메인 체크아웃 → 팩 레포 설정(requireMerged 일 때 · null 이면 팩 레포 아님) ·
  *   panes — 지금 화면 pane 전부(checkPanes 일 때 · null = 못 읽음) · fetchBase — 원격 prBase 를 새로 받을지(훑기는 레포마다 한 번만 받는다) ·
- *   keepIgnored — 다시 만들 수 없을지 모르는 무시 파일이 있으면 남긴다(커밋 하나와 견줘 반영을 확인한 것은 이 값과 상관없이 본다)
  *   guard — 다른 판정을 다 지난 뒤 지우기 직전에 한 번 더(남길 이유 · 없으면 '')
  * @returns {Promise<CleanupResult>}
  */
-export const cleanupWorktree = async ({ path, roots, repoOf, requireMerged = false, mergedHeads = [], panes = null, checkPanes = false, fetchBase = true, keepIgnored = false, guard }) => {
+export const cleanupWorktree = async ({ path, roots, repoOf, requireMerged = false, mergedHeads = [], panes = null, checkPanes = false, fetchBase = true, guard }) => {
   if (!existsSync(path)) return { state: 'missing' }
   const real = realOf(path)
   const dirs = (await git(path, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']))?.trim().split('\n')
@@ -214,7 +213,7 @@ export const cleanupWorktree = async ({ path, roots, repoOf, requireMerged = fal
   // 에이전트가 로컬 커밋을 할 수 있으니, 원격 어디에도 없는 커밋이 있으면 지우지 않는다(내용이 prBase 에 있는 것은 빼고 — 위 5)
   const unpushed = ((await git(path, ['rev-list', '--count', 'HEAD', '--not', '--remotes'])) ?? '1').trim()
   if (unpushed !== '0' && merged !== 'content' && merged !== 'squash') return { state: 'kept', reason: `push 하지 않은 커밋이 ${unpushed}개 있어서 지우지 않았어요` }
-  if (keepIgnored || merged === 'squash') {
+  if (requireMerged) {
     const precious = await preciousIgnored(path, mainDir)
     if (!precious) return { state: 'kept', reason: '무시 파일 목록을 읽지 못해 지우지 않았어요' }
     if (precious.length) return { state: 'kept', reason: `다시 만들 수 없을지 모르는 무시 파일이 있어서 지우지 않았어요 — ${precious.slice(0, 5).join(', ')}${precious.length > 5 ? ` 외 ${precious.length - 5}개` : ''}` }

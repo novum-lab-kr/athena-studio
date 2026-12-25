@@ -11,7 +11,7 @@
  *   - 만들었거나 HEAD 가 움직인 지 24시간이 안 됨(커밋이 없으면 prBase 와 같아 머지된 것으로 보인다 · reflog 가 없으면 알 수 없어 남긴다)
  *   - 끝나지 않은 계획서(plans/)가 그 폴더나 브랜치를 가리킴
  *   - git 이 무시하는 파일 중 다시 만들 수 있다고 아는 이름도, 메인 체크아웃에 사본이 있는 것도 아닌 것(.env · 캡처 등 —
- *     worktree-cleanup.mjs keepIgnored)
+ *     worktree-cleanup.mjs preciousIgnored)
  *   - 변경이 git status 에 안 보이게 표시한 추적 파일이 있음(skip-worktree · assume-unchanged)
  *   - 그 폴더를 작업 폴더로 쓰거나 안의 파일을 연 프로그램이 있음(lsof)
  * 매일 검증용(state/full-verify)은 자리 밖이라 보지 않는다. 남긴 이유 · 지운 것은 기록 파일(stateFile)에.
@@ -159,7 +159,7 @@ export const createWorktreeSweep = ({ roots, repoDirs, repoOf, plansDir, stateFi
       if (!canRun()) return '현황판의 팩이 바뀌어 지우지 않았어요'
       return inUseReason(path) // 판정하는 사이 브랜치 · 계획서가 바뀌었을 수 있다
     }
-    const result = await cleanupWorktree({ path, roots, repoOf, requireMerged: true, panes: await readPanes(), checkPanes: true, fetchBase: false, keepIgnored: true, guard })
+    const result = await cleanupWorktree({ path, roots, repoOf, requireMerged: true, panes: await readPanes(), checkPanes: true, fetchBase: false, guard })
     if (result.state === 'missing') return null
     return result.state === 'kept' ? result.reason : ''
   }

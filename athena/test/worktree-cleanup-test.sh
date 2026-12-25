@@ -67,6 +67,10 @@ for name in resquash resquashenv; do
   printf 'later\n' > "$TMP/main/$name.txt"; g "$TMP/main" commit -qam later; g "$TMP/main" push -q origin main
 done
 echo 'KEY=fake' > "$TMP/worktrees/resquashenv/.env"
+# ⑭ 머지된 PR head · 파일 내용으로 반영을 확인해도 무시 파일(.env)이 있으면 남김
+wt prenv prenv.txt one; g "$TMP/worktrees/prenv" push -q origin feat/prenv
+wt contentenv contentenv.txt one; squash contentenv
+for name in prenv contentenv; do echo 'KEY=fake' > "$TMP/worktrees/$name/.env"; done
 
 node --input-type=module - "$SRC/scripts/board/worktree-cleanup.mjs" "$TMP" <<'EOF'
 const [modPath, tmp] = process.argv.slice(2)
@@ -127,8 +131,12 @@ result = await plan('resquash')
 check('squash 뒤 main 이 같은 파일을 또 바꿈 → 지움', result.state === 'removed' && !existsSync(W('resquash')), show(result))
 result = await plan('resquashenv')
 check('그때 다시 만들 수 없는 무시 파일(.env)이 있으면 → 남김', result.state === 'kept' && result.reason.includes('.env') && existsSync(`${W('resquashenv')}/.env`), show(result))
+result = await plan('prenv', { mergedHeads: [head('prenv')] })
+check('머지된 PR head 여도 .env 가 있으면 → 남김', result.state === 'kept' && result.reason.includes('.env') && existsSync(`${W('prenv')}/.env`), show(result))
+result = await plan('contentenv')
+check('파일 내용으로 반영을 확인해도 .env 가 있으면 → 남김', result.state === 'kept' && result.reason.includes('.env') && existsSync(`${W('contentenv')}/.env`), show(result))
 check('지운 뒤 worktree prune — 목록에 지운 폴더가 없음', !listed().includes(W('ffmerged')) && !listed().includes(W('issueok')))
-check('워크트리 자리에 지운 것만 빠짐', JSON.stringify(readdirSync(`${tmp}/worktrees`).sort()) === JSON.stringify(['busy', 'direct', 'dirty', 'extra', 'issuelocal', 'notmerged', 'resquashenv', 'untracked']), readdirSync(`${tmp}/worktrees`).join(','))
+check('워크트리 자리에 지운 것만 빠짐', JSON.stringify(readdirSync(`${tmp}/worktrees`).sort()) === JSON.stringify(['busy', 'contentenv', 'direct', 'dirty', 'extra', 'issuelocal', 'notmerged', 'prenv', 'resquashenv', 'untracked']), readdirSync(`${tmp}/worktrees`).join(','))
 
 // ── Work ref 줄 → 워크트리 경로 · 계획서 한 줄 ──
 const refs = '/x/wt/a · 🌿 feat/a · pane p1 (fe)\nathena-studio 메인 체크아웃 · main\n/x/wt/b · 🌿 feat/b\n/x/wt/a · 🌿 feat/a · pane p2 (fe)'

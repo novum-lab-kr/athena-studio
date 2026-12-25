@@ -249,6 +249,19 @@ g "$TMP/offline-main" remote set-url origin "$TMP/origin.git"
 once offline "$TMP/offline-main"
 gone merged; check '원격을 다시 받으면 지움' $?
 
+#   추적 범위가 다른 브랜치뿐인 레포 — 합친 뒤 원격 main 을 되돌림. 로컬 origin/main 은 합친 판 그대로다
+WT="$OTHER/narrow"; mkdir -p "$WT"
+HOME="$TMP/home" git clone -q --bare "$TMP/origin.git" "$TMP/narrow.git"
+HOME="$TMP/home" git clone -q "$TMP/narrow.git" "$TMP/narrow-main" 2>/dev/null
+BEFORE="$(HOME="$TMP/home" git -C "$TMP/narrow-main" rev-parse origin/main)"
+g "$TMP/narrow-main" worktree add -q -b feat/narrow "$WT/reverted" origin/main
+echo one > "$WT/reverted/narrow.txt"; g "$WT/reverted" add narrow.txt; g "$WT/reverted" commit -qm narrow
+g "$WT/reverted" push -q origin HEAD:main HEAD:refs/heads/feat/narrow; old "$WT/reverted"
+g "$TMP/narrow-main" config remote.origin.fetch '+refs/heads/other:refs/remotes/origin/other'
+g "$TMP/narrow.git" update-ref refs/heads/main "$BEFORE"
+once narrow "$TMP/narrow-main"
+keep reverted '반영되지' '추적 범위를 좁힌 레포 — 원격 main 을 되돌렸으면 남김'
+
 WT="$OTHER/alias"
 mkdir -p "$REPO/cfg"; echo x > "$REPO/cfg/base.txt"; g "$REPO" add cfg; g "$REPO" commit -qm cfg; g "$REPO" push -q origin main
 g "$REPO" worktree add -q -b feat/alias "$WT/only" origin/main; echo mine > "$WT/only/cfg/dev.local"; old "$WT/only"
