@@ -382,5 +382,6 @@
   "Improve the Work button in the top bar — icon only, name in the tooltip": "改进顶部 [工作] 按钮 — 只显示图标,名称在提示中",
   "Fix high CPU use while agents work in visible panes — only changed lines are redrawn": "修复可见 pane 中代理工作时 CPU 占用过高的问题 — 只重绘变化的行",
   "Fix agent panes closing while a background command is still running": "修复后台命令仍在运行时代理 pane 被关闭的问题",
-  "Fix missing Work request for commands blocked by auto mode": "修复 auto mode 阻止命令后的「Run anyway?」确认未显示在 [工作] 的问题"
+  "Fix missing Work request for commands blocked by auto mode": "修复 auto mode 阻止命令后的「Run anyway?」确认未显示在 [工作] 的问题",
+  "Fix slow phone reconnect after the Mac wakes or its network returns": "修复 Mac 唤醒或网络恢复后手机重新连接缓慢的问题"
 }

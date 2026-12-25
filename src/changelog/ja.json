@@ -382,5 +382,6 @@
   "Improve the Work button in the top bar — icon only, name in the tooltip": "上部の [作業] ボタンを改善 — アイコンのみ・名前はツールチップに",
   "Fix high CPU use while agents work in visible panes — only changed lines are redrawn": "表示中の pane でエージェントが作業すると CPU 使用率が高くなる問題を修正 — 変わった行だけ再描画",
   "Fix agent panes closing while a background command is still running": "バックグラウンドコマンドの実行中にエージェントの pane が閉じる問題を修正",
-  "Fix missing Work request for commands blocked by auto mode": "auto mode がブロックしたコマンドの「Run anyway?」確認が [作業] に出ない問題を修正"
+  "Fix missing Work request for commands blocked by auto mode": "auto mode がブロックしたコマンドの「Run anyway?」確認が [作業] に出ない問題を修正",
+  "Fix slow phone reconnect after the Mac wakes or its network returns": "Mac のスリープ解除やネットワーク復帰の後、スマホの再接続が遅い問題を修正"
 }
