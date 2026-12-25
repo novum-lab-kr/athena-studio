@@ -967,15 +967,15 @@ test('relay 뒤로 간 폰 — features · 세션 유지 · 기기별 기억 · 
 
 // ── 다시 붙기 — 깨어남 · 네트워크 복귀 · 답 없는 소켓. 가짜 소켓은 서버가 답하지 않는 연결처럼 close() 를 불러도 onclose 를 내지 않는다
 //   mode: ok(로그인 · 물음에 답) · silent(열리지만 답 없음) · stuck(열리지 않음) · refused(바로 끊김)
-async function reconnectWorld(extra = {}) {
+async function reconnectWorld(extra = {}, peers = {}) {
   await mobileCrypto.ready()
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asd-mrwake-'))
-  fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ token: 'fake-token', deviceId: 'dev-mac', account: 'dev:tester', name: null, peers: {} }))
+  fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ token: 'fake-token', deviceId: 'dev-mac', account: 'dev:tester', name: null, peers }))
   const world = { mode: 'ok', address: '192.168.0.10', sockets: [] }
   class QuietSocket {
     constructor() {
       this.readyState = 0
-      this.sent = []
+      this.messages = []
       this.closes = 0
       this.mode = world.mode
       world.sockets.push(this)
@@ -991,7 +991,8 @@ async function reconnectWorld(extra = {}) {
     }
     send(data) {
       const message = JSON.parse(data)
-      this.sent.push(message.op)
+      this.messages.push(message)
+      if (message.id === undefined) return
       if (this.mode === 'ok') this.answer({ id: message.id, ok: true, result: { deviceId: 'dev-mac', account: 'dev:tester' } })
       if (this.mode === 'error') this.answer({ id: message.id, ok: false, error: { code: 'failed' } })
     }
@@ -1108,6 +1109,33 @@ test('relay 다시 붙기 — 로그아웃 · 다른 곳에서 붙음 · 멈춤�
     } finally {
       await world.done()
     }
+  }
+})
+
+test('relay 다시 붙기 — 끊겨서 닫은 세션의 폰에만 hello 부터 다시 하라고 알린다', { timeout: 10_000 }, async () => {
+  await mobileCrypto.ready()
+  const phoneKeys = mobileCrypto.newKeyPair()
+  const peer = { publicKey: mobileCrypto.toBase64(phoneKeys.publicKey), label: null, pairedAt: '2026-12-25T00:00:00.000Z', lastSeen: null }
+  const world = await reconnectWorld({}, { 'dev-phone': peer, 'dev-idle': peer })
+  const hello = (socket) => socket.answer({ event: 'msg', from: 'dev-phone', data: mobileCrypto.encodeHandshake(mobileCrypto.helloMessage(mobileCrypto.newKeyPair().publicKey)) })
+  const resets = (socket) => socket.messages.filter((message) => message.op === 'msg' && mobileCrypto.decodeData(message.args.data).message?.hs === 'reset').map((message) => message.args.to)
+  try {
+    await world.relay.start()
+    await world.connected(1)
+    assert.deepEqual(resets(world.sockets[0]), [], '처음 붙을 때는 보내지 않는다')
+    hello(world.sockets[0])
+    await waitFor(() => world.relay.status().sessions.length === 1, '폰 세션')
+    world.sockets[0].mode = 'silent'
+    world.relay.wake('resume')
+    await world.connected(2)
+    assert.deepEqual(resets(world.sockets[1]), ['dev-phone'], '세션이 있던 폰에만')
+    // 폰이 다시 hello 하기 전에 또 끊겼다 붙으면 — 닫은 세션이 없으니 또 보내지 않는다
+    world.sockets[1].mode = 'silent'
+    world.relay.wake('resume')
+    await world.connected(3)
+    assert.deepEqual(resets(world.sockets[2]), [])
+  } finally {
+    await world.done()
   }
 })
 

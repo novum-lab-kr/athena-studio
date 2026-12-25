@@ -185,6 +185,7 @@ export function createMobileRelay(deps: RelayDeps) {
   let probeTimer: NodeJS.Timeout | null = null // 있으면 살아 있는지 보는 중
   let networkTimer: NodeJS.Timeout | null = null
   let lastNetwork = ''
+  const lostPeers = new Set<string>() // relay 가 끊겨 세션을 닫은 기기 — 다시 붙으면 hello 부터 하라고 알린다
   let framesSeen = 0 // relay 에서 받은 글 수 — 살아 있는지 볼 때 늘었나만 본다
   let nextCallId = 1
   const calls = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>()
@@ -548,7 +549,10 @@ export function createMobileRelay(deps: RelayDeps) {
       waiting.reject(new RelayCallError('offline', 'relay 연결이 끊겼어요'))
       calls.delete(id)
     }
-    for (const peer of [...sessions.keys()]) stopSession(peer, 'relay_closed')
+    for (const peer of [...sessions.keys()]) {
+      lostPeers.add(peer)
+      stopSession(peer, 'relay_closed')
+    }
     // relay 는 끊긴 쪽의 연결 요청을 취소한다 — 다시 붙으면 앱이 새로 요청한다
     pendingPairs.clear()
     changed()
@@ -657,6 +661,11 @@ export function createMobileRelay(deps: RelayDeps) {
           attempt = 0
           log(`[mobile-relay] 붙음 device=${state.deviceId} 허용 기기 ${Object.keys(state.peers).length}개`)
           changed()
+          // relay 가 옛 연결을 치우기 전에 다시 붙으면 폰에 peer.offline · peer.online 이 가지 않는다 — 폰이 닫힌 세션을 계속 쓰지 않게 직접 알린다
+          for (const peer of lostPeers) {
+            if (state.peers[peer] && !sessions.has(peer)) sendHandshake(peer, mobileCrypto.RESET)
+          }
+          lostPeers.clear()
           heartbeatTimer = setInterval(() => {
             // 답이 없으면 반쯤 끊긴 연결 — 버리고 다시 붙는다
             call('devices.list', {}).catch(() => dropSocket(own, 'heartbeat', true))
